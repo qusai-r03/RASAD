@@ -6,6 +6,7 @@ import '../../app/router.dart';
 import '../../core/services/employee_home_service.dart';
 import '../../core/theme/app_theme.dart';
 import '../../models/report_model.dart';
+import 'widgets/area_statistics_section.dart';
 
 class EmployeeHomeScreen extends StatefulWidget {
   const EmployeeHomeScreen({super.key});
@@ -48,9 +49,9 @@ class _EmployeeHomeScreenState extends State<EmployeeHomeScreen> {
             }
 
             if (snapshot.hasError || !snapshot.hasData) {
-              return Center(
+              return const Center(
                 child: Padding(
-                  padding: const EdgeInsets.all(24),
+                  padding: EdgeInsets.all(24),
                   child: Text(
                     'تعذر تحميل بيانات الموظف.\n'
                     'تأكد من وجود حساب الموظف وبلديته في Firestore.',
@@ -82,12 +83,16 @@ class _EmployeeHomeScreenState extends State<EmployeeHomeScreen> {
                       ),
                     ],
                   ),
+
                   const SizedBox(height: 12),
+
                   const Text(
                     'مرحباً بك في رصد!',
                     style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800),
                   ),
+
                   const SizedBox(height: 6),
+
                   Text(
                     'لوحة موظف البلدية: ${data.municipalityId}',
                     style: const TextStyle(
@@ -95,7 +100,10 @@ class _EmployeeHomeScreenState extends State<EmployeeHomeScreen> {
                       fontSize: 14,
                     ),
                   ),
+
                   const SizedBox(height: 22),
+
+                  // Report status counters
                   Row(
                     children: [
                       Expanded(
@@ -129,13 +137,23 @@ class _EmployeeHomeScreenState extends State<EmployeeHomeScreen> {
                       ),
                     ],
                   ),
+
                   const SizedBox(height: 20),
+
                   FilledButton.icon(
                     onPressed: _comingSoon,
                     icon: const Icon(Icons.map_outlined),
                     label: const Text('عرض الخريطة'),
                   ),
+
+                  // Week 3: Area Statistics
                   const SizedBox(height: 24),
+
+                  const AreaStatisticsSection(statistics: []),
+
+                  // Recent Reports
+                  const SizedBox(height: 24),
+
                   Row(
                     children: [
                       const Text(
@@ -152,7 +170,9 @@ class _EmployeeHomeScreenState extends State<EmployeeHomeScreen> {
                       ),
                     ],
                   ),
+
                   const SizedBox(height: 10),
+
                   if (data.latestReports.isEmpty)
                     Container(
                       padding: const EdgeInsets.all(24),
