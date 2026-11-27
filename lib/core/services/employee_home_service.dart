@@ -37,9 +37,16 @@ class EmployeeHomeService {
     // Newest reports first.
     reports.sort((a, b) => b.createdAt.compareTo(a.createdAt));
 
+    // Normalize different status formats before counting.
+    String normalizeStatus(String value) {
+      return value.trim().toLowerCase().replaceAll(RegExp(r'[\s_-]+'), '');
+    }
+
     int countStatus(String status) {
+      final target = normalizeStatus(status);
+
       return reports
-          .where((report) => report.status.trim().toLowerCase() == status)
+          .where((report) => normalizeStatus(report.status) == target)
           .length;
     }
 
