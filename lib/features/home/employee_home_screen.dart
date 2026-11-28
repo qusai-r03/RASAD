@@ -63,10 +63,12 @@ class _EmployeeHomeScreenState extends State<EmployeeHomeScreen> {
         child: FutureBuilder<EmployeeHomeData>(
           future: _homeData,
           builder: (context, snapshot) {
+            // Loading State
             if (snapshot.connectionState != ConnectionState.done) {
               return const Center(child: CircularProgressIndicator());
             }
 
+            // Error State and Retry
             if (snapshot.hasError || !snapshot.hasData) {
               return Center(
                 child: Padding(
@@ -107,6 +109,7 @@ class _EmployeeHomeScreenState extends State<EmployeeHomeScreen> {
                   physics: const AlwaysScrollableScrollPhysics(),
                   padding: const EdgeInsets.all(16),
                   children: [
+                    // Employee Header
                     Row(
                       children: [
                         const CircleAvatar(
@@ -150,7 +153,7 @@ class _EmployeeHomeScreenState extends State<EmployeeHomeScreen> {
 
                     const SizedBox(height: 22),
 
-                    // Report status counters
+                    // Report Status Counters
                     Row(
                       children: [
                         Expanded(
@@ -187,6 +190,7 @@ class _EmployeeHomeScreenState extends State<EmployeeHomeScreen> {
 
                     const SizedBox(height: 20),
 
+                    // Map Button
                     FilledButton.icon(
                       onPressed: _comingSoon,
                       icon: const Icon(Icons.map_outlined),
@@ -220,6 +224,7 @@ class _EmployeeHomeScreenState extends State<EmployeeHomeScreen> {
 
                     const SizedBox(height: 10),
 
+                    // Empty State
                     if (data.latestReports.isEmpty)
                       Container(
                         padding: const EdgeInsets.all(24),
@@ -247,6 +252,7 @@ class _EmployeeHomeScreenState extends State<EmployeeHomeScreen> {
     );
   }
 
+  // Report Status Counter Card
   Widget _statCard({
     required int value,
     required String label,
@@ -287,6 +293,7 @@ class _EmployeeHomeScreenState extends State<EmployeeHomeScreen> {
     );
   }
 
+  // Recent Report Card
   Widget _reportCard(ReportModel report) {
     return Card(
       margin: const EdgeInsets.only(bottom: 10),
@@ -309,7 +316,10 @@ class _EmployeeHomeScreenState extends State<EmployeeHomeScreen> {
           report.status,
           style: const TextStyle(color: AppColors.muted, fontSize: 12),
         ),
-        onTap: () => context.go('/reports'),
+
+        // Week 3: Navigate to the selected report details.
+        onTap: () =>
+            context.push('/reports/${Uri.encodeComponent(report.reportId)}'),
       ),
     );
   }
