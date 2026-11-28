@@ -16,19 +16,38 @@ class EmployeeHomeScreen extends StatefulWidget {
 }
 
 class _EmployeeHomeScreenState extends State<EmployeeHomeScreen> {
-  late final Future<EmployeeHomeData> _homeData;
+  late Future<EmployeeHomeData> _homeData;
 
   @override
   void initState() {
     super.initState();
+    _homeData = _loadDashboard();
+  }
 
+  Future<EmployeeHomeData> _loadDashboard() {
     final uid = FirebaseAuth.instance.currentUser?.uid;
     final appUser = roleService.getCurrentUser();
 
     if (uid == null || appUser == null || appUser.id != uid) {
-      _homeData = Future.error(StateError('Employee session is unavailable.'));
-    } else {
-      _homeData = EmployeeHomeService().load(uid);
+      return Future.error(StateError('Employee session is unavailable.'));
+    }
+
+    return EmployeeHomeService().load(uid);
+  }
+
+  Future<void> _refreshDashboard() async {
+    if (!mounted) return;
+
+    final future = _loadDashboard();
+
+    setState(() {
+      _homeData = future;
+    });
+
+    try {
+      await future;
+    } catch (_) {
+      // FutureBuilder displays the loading error.
     }
   }
 
@@ -49,13 +68,30 @@ class _EmployeeHomeScreenState extends State<EmployeeHomeScreen> {
             }
 
             if (snapshot.hasError || !snapshot.hasData) {
-              return const Center(
+              return Center(
                 child: Padding(
-                  padding: EdgeInsets.all(24),
-                  child: Text(
-                    'تعذر تحميل بيانات الموظف.\n'
-                    'تأكد من وجود حساب الموظف وبلديته في Firestore.',
-                    textAlign: TextAlign.center,
+                  padding: const EdgeInsets.all(24),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(
+                        Icons.error_outline,
+                        size: 42,
+                        color: Colors.redAccent,
+                      ),
+                      const SizedBox(height: 12),
+                      const Text(
+                        'تعذر تحميل بيانات الموظف.\n'
+                        'تأكد من وجود حساب الموظف وبلديته في Firestore.',
+                        textAlign: TextAlign.center,
+                      ),
+                      const SizedBox(height: 16),
+                      FilledButton.icon(
+                        onPressed: _refreshDashboard,
+                        icon: const Icon(Icons.refresh),
+                        label: const Text('إعادة المحاولة'),
+                      ),
+                    ],
                   ),
                 ),
               );
@@ -65,132 +101,144 @@ class _EmployeeHomeScreenState extends State<EmployeeHomeScreen> {
 
             return Directionality(
               textDirection: TextDirection.rtl,
-              child: ListView(
-                padding: const EdgeInsets.all(16),
-                children: [
-                  Row(
-                    children: [
-                      const CircleAvatar(
-                        radius: 22,
-                        backgroundColor: Color(0xFFE3EEF3),
-                        child: Icon(Icons.person, color: Color(0xFF1E4D5C)),
-                      ),
-                      const Spacer(),
-                      IconButton(
-                        onPressed: () => context.go('/profile'),
-                        icon: const Icon(Icons.account_circle_outlined),
-                        tooltip: 'الملف الشخصي',
-                      ),
-                    ],
-                  ),
-
-                  const SizedBox(height: 12),
-
-                  const Text(
-                    'مرحباً بك في رصد!',
-                    style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800),
-                  ),
-
-                  const SizedBox(height: 6),
-
-                  Text(
-                    'لوحة موظف البلدية: ${data.municipalityId}',
-                    style: const TextStyle(
-                      color: AppColors.muted,
-                      fontSize: 14,
+              child: RefreshIndicator(
+                onRefresh: _refreshDashboard,
+                child: ListView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: const EdgeInsets.all(16),
+                  children: [
+                    Row(
+                      children: [
+                        const CircleAvatar(
+                          radius: 22,
+                          backgroundColor: Color(0xFFE3EEF3),
+                          child: Icon(Icons.person, color: Color(0xFF1E4D5C)),
+                        ),
+                        const Spacer(),
+                        IconButton(
+                          onPressed: _refreshDashboard,
+                          icon: const Icon(Icons.refresh),
+                          tooltip: 'تحديث البيانات',
+                        ),
+                        IconButton(
+                          onPressed: () => context.go('/profile'),
+                          icon: const Icon(Icons.account_circle_outlined),
+                          tooltip: 'الملف الشخصي',
+                        ),
+                      ],
                     ),
-                  ),
 
-                  const SizedBox(height: 22),
+                    const SizedBox(height: 12),
 
-                  // Report status counters
-                  Row(
-                    children: [
-                      Expanded(
-                        child: _statCard(
-                          value: data.pendingCount,
-                          label: 'بلاغات جديدة',
-                          icon: Icons.description_outlined,
-                          background: AppColors.newBg,
-                          foreground: AppColors.newFg,
+                    const Text(
+                      'مرحباً بك في رصد!',
+                      style: TextStyle(
+                        fontSize: 24,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+
+                    const SizedBox(height: 6),
+
+                    Text(
+                      'لوحة موظف البلدية: ${data.municipalityId}',
+                      style: const TextStyle(
+                        color: AppColors.muted,
+                        fontSize: 14,
+                      ),
+                    ),
+
+                    const SizedBox(height: 22),
+
+                    // Report status counters
+                    Row(
+                      children: [
+                        Expanded(
+                          child: _statCard(
+                            value: data.pendingCount,
+                            label: 'بلاغات جديدة',
+                            icon: Icons.description_outlined,
+                            background: AppColors.newBg,
+                            foreground: AppColors.newFg,
+                          ),
                         ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: _statCard(
-                          value: data.inProgressCount,
-                          label: 'قيد المعالجة',
-                          icon: Icons.schedule,
-                          background: AppColors.progressBg,
-                          foreground: AppColors.progressFg,
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: _statCard(
+                            value: data.inProgressCount,
+                            label: 'قيد المعالجة',
+                            icon: Icons.schedule,
+                            background: AppColors.progressBg,
+                            foreground: AppColors.progressFg,
+                          ),
                         ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: _statCard(
-                          value: data.resolvedCount,
-                          label: 'مكتملة',
-                          icon: Icons.check_circle_outline,
-                          background: AppColors.doneBg,
-                          foreground: AppColors.doneFg,
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: _statCard(
+                            value: data.resolvedCount,
+                            label: 'مكتملة',
+                            icon: Icons.check_circle_outline,
+                            background: AppColors.doneBg,
+                            foreground: AppColors.doneFg,
+                          ),
                         ),
-                      ),
-                    ],
-                  ),
+                      ],
+                    ),
 
-                  const SizedBox(height: 20),
+                    const SizedBox(height: 20),
 
-                  FilledButton.icon(
-                    onPressed: _comingSoon,
-                    icon: const Icon(Icons.map_outlined),
-                    label: const Text('عرض الخريطة'),
-                  ),
+                    FilledButton.icon(
+                      onPressed: _comingSoon,
+                      icon: const Icon(Icons.map_outlined),
+                      label: const Text('عرض الخريطة'),
+                    ),
 
-                  // Week 3: Area Statistics
-                  const SizedBox(height: 24),
+                    // Week 3: Area Statistics UI
+                    const SizedBox(height: 24),
 
-                  const AreaStatisticsSection(statistics: []),
+                    const AreaStatisticsSection(statistics: []),
 
-                  // Recent Reports
-                  const SizedBox(height: 24),
+                    // Recent Reports
+                    const SizedBox(height: 24),
 
-                  Row(
-                    children: [
-                      const Text(
-                        'أحدث البلاغات',
-                        style: TextStyle(
-                          fontSize: 17,
-                          fontWeight: FontWeight.w800,
+                    Row(
+                      children: [
+                        const Text(
+                          'أحدث البلاغات',
+                          style: TextStyle(
+                            fontSize: 17,
+                            fontWeight: FontWeight.w800,
+                          ),
                         ),
-                      ),
-                      const Spacer(),
-                      TextButton(
-                        onPressed: () => context.go('/reports'),
-                        child: const Text('عرض الكل'),
-                      ),
-                    ],
-                  ),
-
-                  const SizedBox(height: 10),
-
-                  if (data.latestReports.isEmpty)
-                    Container(
-                      padding: const EdgeInsets.all(24),
-                      decoration: BoxDecoration(
-                        color: AppColors.primarySoft,
-                        borderRadius: BorderRadius.circular(16),
-                      ),
-                      child: const Center(
-                        child: Text(
-                          'لا توجد بلاغات لهذه البلدية حالياً',
-                          textAlign: TextAlign.center,
+                        const Spacer(),
+                        TextButton(
+                          onPressed: () => context.go('/reports'),
+                          child: const Text('عرض الكل'),
                         ),
-                      ),
-                    )
-                  else
-                    for (final report in data.latestReports)
-                      _reportCard(report),
-                ],
+                      ],
+                    ),
+
+                    const SizedBox(height: 10),
+
+                    if (data.latestReports.isEmpty)
+                      Container(
+                        padding: const EdgeInsets.all(24),
+                        decoration: BoxDecoration(
+                          color: AppColors.primarySoft,
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                        child: const Center(
+                          child: Text(
+                            'لا توجد بلاغات لهذه البلدية حالياً',
+                            textAlign: TextAlign.center,
+                          ),
+                        ),
+                      )
+                    else
+                      for (final report in data.latestReports)
+                        _reportCard(report),
+                  ],
+                ),
               ),
             );
           },
