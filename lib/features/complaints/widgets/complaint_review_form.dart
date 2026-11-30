@@ -29,6 +29,7 @@ class _ComplaintReviewFormState extends State<ComplaintReviewForm> {
   String? _category;
   String? _priority;
   bool _busy = false;
+  bool _isSubmitting = false;
   String? _error;
 
   bool get _canReview =>
@@ -70,6 +71,7 @@ class _ComplaintReviewFormState extends State<ComplaintReviewForm> {
         setState(() => _error = errors.join('\n'));
         return;
       }
+      setState(() => _isSubmitting = true);
       await widget.onSubmit(draft);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
@@ -82,7 +84,12 @@ class _ComplaintReviewFormState extends State<ComplaintReviewForm> {
         setState(() => _error = 'Review failed. Check permissions or connection and retry.');
       }
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _isSubmitting = false;
+        });
+      }
     }
   }
 
@@ -132,7 +139,7 @@ class _ComplaintReviewFormState extends State<ComplaintReviewForm> {
               onPressed: enabled ? () => _review(false) : null,
               child: const Text('Reject'),
             ),
-            if (_busy) const LinearProgressIndicator(),
+            if (_isSubmitting) const LinearProgressIndicator(key: Key('review-saving')),
           ],
         ),
       ),

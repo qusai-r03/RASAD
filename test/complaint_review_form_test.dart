@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:city_issue_reporter/features/complaints/logic/complaint_review_draft.dart';
 import 'package:city_issue_reporter/features/complaints/widgets/complaint_review_form.dart';
 import 'package:flutter/material.dart';
@@ -70,6 +72,31 @@ void main() {
     await tap(tester, 'confirm-review');
     expect(find.byKey(const Key('review-error')), findsOneWidget);
     expect(tester.widget<ElevatedButton>(find.byKey(const Key('review-approve'))).onPressed, isNotNull);
+  });
+
+  testWidgets('loading starts only after confirmation and blocks duplicate submission', (tester) async {
+    final completion = Completer<void>();
+    var calls = 0;
+    await mount(tester, (_) {
+      calls++;
+      return completion.future;
+    }, category: 'pothole', priority: 'medium');
+
+    await tap(tester, 'review-approve');
+    expect(find.byKey(const Key('review-saving')), findsNothing);
+    expect(calls, 0);
+
+    await tester.tap(find.byKey(const Key('confirm-review')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.byKey(const Key('review-saving')), findsOneWidget);
+    expect(tester.widget<ElevatedButton>(find.byKey(const Key('review-approve'))).onPressed, isNull);
+    expect(tester.widget<OutlinedButton>(find.byKey(const Key('review-reject'))).onPressed, isNull);
+    expect(calls, 1);
+
+    completion.complete();
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('review-saving')), findsNothing);
   });
 
   testWidgets('already reviewed complaint disables both decisions', (tester) async {
