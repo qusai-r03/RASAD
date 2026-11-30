@@ -5,6 +5,8 @@ import '../../../core/services/report_service.dart';
 import '../../../models/report_model.dart';
 import '../../../models/user_role.dart';
 
+import '../logic/complaint_review_draft.dart';
+import '../widgets/complaint_review_form.dart';
 import '../widgets/employee_report_editing_panel.dart';
 import '../widgets/employee_report_review_panel.dart';
 import '../widgets/official_category_editor.dart';
@@ -37,6 +39,13 @@ class _ReportDetailsScreenState extends State<ReportDetailsScreen> {
       _useFirebaseEmulators && _classificationWritesRequested;
   String? _previewReviewStatus;
   String? _previewOfficialCategory;
+  ComplaintReviewDraft? _week4ReviewDraft;
+
+  // Opt-in local preview; keep the Week 3 flow available until integration.
+  static const bool _week4ReviewPreview = bool.fromEnvironment(
+    'ENABLE_WEEK4_REVIEW_PREVIEW',
+    defaultValue: false,
+  );
 
   bool _isUpdatingReport = false;
 
@@ -58,6 +67,7 @@ class _ReportDetailsScreenState extends State<ReportDetailsScreen> {
     if (oldWidget.reportId != widget.reportId) {
       _previewReviewStatus = null;
       _previewOfficialCategory = null;
+      _week4ReviewDraft = null;
 
       _reportFuture = _reportService.getReportById(widget.reportId);
     }
@@ -166,6 +176,21 @@ class _ReportDetailsScreenState extends State<ReportDetailsScreen> {
     });
   }
 
+  // Local-only Week 4 decision. Never invokes a database write.
+  Future<void> _previewWeek4Decision(
+    String reportId,
+    ComplaintReviewDraft draft,
+  ) async {
+    if (!_isEmployee || !_week4ReviewPreview || !mounted ||
+        widget.reportId != reportId || _isUpdatingReport ||
+        _week4ReviewDraft != null) {
+      throw StateError('Review preview unavailable.');
+    }
+    final errors = draft.validate();
+    if (errors.isNotEmpty) throw ArgumentError(errors.join('\n'));
+    setState(() => _week4ReviewDraft = draft);
+  }
+
   String _formatDate(DateTime date) {
     return '${date.day}/${date.month}/${date.year}';
   }
@@ -246,6 +271,7 @@ class _ReportDetailsScreenState extends State<ReportDetailsScreen> {
                   report.officialCategory ?? report.category,
                 ),
                 _detailRow('Status', report.status),
+                if (_isEmployee) _detailRow('Review status', report.reviewStatus ?? 'awaiting_review'),
                 _detailRow('Priority', report.priority),
                 _detailRow('Created', _formatDate(report.createdAt)),
                 _detailRow('Description', report.description),
@@ -301,6 +327,34 @@ class _ReportDetailsScreenState extends State<ReportDetailsScreen> {
 
           const SizedBox(height: 16),
 
+          if (_week4ReviewPreview) ...[
+            ComplaintReviewForm(
+              key: ValueKey('week4-review-${report.reportId}'),
+              reviewStatus: _week4ReviewDraft?.decision ?? report.reviewStatus ?? 'awaiting_review',
+              complaintStatus: report.status,
+              initialCategory: report.officialCategory,
+              initialPriority: report.priority,
+              onSubmit: (draft) => _previewWeek4Decision(report.reportId, draft),
+            ),
+            if (_week4ReviewDraft case final draft?)
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    children: [
+                      const Text('Local review preview — not saved'),
+                      _detailRow('Decision', draft.decision),
+                      if (draft.officialCategory != null)
+                        _detailRow('Proposed category', draft.officialCategory!),
+                      if (draft.priority != null)
+                        _detailRow('Proposed priority', draft.priority!),
+                      if (draft.rejectionReason != null)
+                        _detailRow('Rejection reason', draft.rejectionReason!),
+                    ],
+                  ),
+                ),
+              ),
+          ] else ...[
           // 2. Actual Firebase priority editing.
           EmployeeReportEditingPanel(
             key: ValueKey('${report.reportId}-${report.priority}'),
@@ -355,6 +409,7 @@ class _ReportDetailsScreenState extends State<ReportDetailsScreen> {
             isPreview: !_enableClassificationWrites,
             onReview: _saveReviewStatus,
           ),
+          ],
           const SizedBox(height: 24),
         ],
       ],
