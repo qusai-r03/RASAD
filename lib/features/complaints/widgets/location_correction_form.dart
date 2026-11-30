@@ -101,12 +101,16 @@ class _LocationCorrectionFormState extends State<LocationCorrectionForm> {
         const SnackBar(content: Text('Location correction recorded locally.')),
       );
     } catch (_) {
-      if (mounted) setState(() => _error = 'Unable to record location correction.');
+      if (mounted) {
+        setState(() => _error = 'Unable to record location correction.');
+      }
     } finally {
-      if (mounted) setState(() {
-        _busy = false;
-        _saving = false;
-      });
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _saving = false;
+        });
+      }
     }
   }
 
