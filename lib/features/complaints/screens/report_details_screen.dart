@@ -7,6 +7,7 @@ import '../../../models/user_role.dart';
 
 import '../logic/complaint_review_draft.dart';
 import '../widgets/complaint_review_form.dart';
+import '../widgets/location_correction_form.dart';
 import '../widgets/employee_report_editing_panel.dart';
 import '../widgets/employee_report_review_panel.dart';
 import '../widgets/official_category_editor.dart';
@@ -40,6 +41,7 @@ class _ReportDetailsScreenState extends State<ReportDetailsScreen> {
   String? _previewReviewStatus;
   String? _previewOfficialCategory;
   ComplaintReviewDraft? _week4ReviewDraft;
+  ComplaintLocationCorrectionDraft? _locationDraft;
 
   // Opt-in local preview; keep the Week 3 flow available until integration.
   static const bool _week4ReviewPreview = bool.fromEnvironment(
@@ -68,6 +70,7 @@ class _ReportDetailsScreenState extends State<ReportDetailsScreen> {
       _previewReviewStatus = null;
       _previewOfficialCategory = null;
       _week4ReviewDraft = null;
+      _locationDraft = null;
 
       _reportFuture = _reportService.getReportById(widget.reportId);
     }
@@ -191,6 +194,22 @@ class _ReportDetailsScreenState extends State<ReportDetailsScreen> {
     setState(() => _week4ReviewDraft = draft);
   }
 
+  Future<void> _previewLocationCorrection(
+    ReportModel report,
+    ComplaintLocationCorrectionDraft draft,
+  ) async {
+    if (!mounted || !_isEmployee || !_week4ReviewPreview ||
+        widget.reportId != report.reportId || _isUpdatingReport) {
+      throw StateError('Location correction unavailable.');
+    }
+    final errors = draft.validate();
+    if (draft.latitude == report.latitude && draft.longitude == report.longitude) {
+      errors.add('Change at least one coordinate.');
+    }
+    if (errors.isNotEmpty) throw ArgumentError(errors.join('\n'));
+    setState(() => _locationDraft = draft);
+  }
+
   String _formatDate(DateTime date) {
     return '${date.day}/${date.month}/${date.year}';
   }
@@ -305,6 +324,30 @@ class _ReportDetailsScreenState extends State<ReportDetailsScreen> {
         // Employee-only sections.
         if (_isEmployee) ...[
           const SizedBox(height: 24),
+
+          if (_week4ReviewPreview) ...[
+            LocationCorrectionForm(
+              key: ValueKey('location-${report.reportId}'),
+              originalLatitude: report.latitude,
+              originalLongitude: report.longitude,
+              onSubmit: (draft) => _previewLocationCorrection(report, draft),
+            ),
+            if (_locationDraft case final correction?)
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    children: [
+                      const Text('Proposed location — not saved'),
+                      _detailRow('Latitude', correction.latitude.toString()),
+                      _detailRow('Longitude', correction.longitude.toString()),
+                      _detailRow('Reason', correction.reason),
+                    ],
+                  ),
+                ),
+              ),
+            const SizedBox(height: 16),
+          ],
 
           // 1. AI category comparison.
           ReportCategoryComparison(
