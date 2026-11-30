@@ -200,7 +200,7 @@ class _EmployeeHomeScreenState extends State<EmployeeHomeScreen> {
                     // Week 3: Area Statistics UI
                     const SizedBox(height: 24),
 
-                    const AreaStatisticsSection(statistics: []),
+                    AreaStatisticsSection.fromHomeData(data),
 
                     // Recent Reports
                     const SizedBox(height: 24),

@@ -4,6 +4,11 @@ class ReportModel {
   final String reportId;
   final String citizenId;
   final String? municipalityId;
+
+  // Week 3: Area information.
+  final String? areaId;
+  final String? areaName;
+
   final String category;
   final String description;
   final String status;
@@ -17,6 +22,8 @@ class ReportModel {
     required this.reportId,
     required this.citizenId,
     this.municipalityId,
+    this.areaId,
+    this.areaName,
     required this.category,
     required this.description,
     required this.status,
@@ -32,6 +39,8 @@ class ReportModel {
       'reportId': reportId,
       'citizenId': citizenId,
       'municipalityId': municipalityId,
+      'areaId': areaId,
+      'areaName': areaName,
       'category': category,
       'description': description,
       'status': status,
@@ -56,6 +65,8 @@ class ReportModel {
       reportId: data['reportId'] as String? ?? document.id,
       citizenId: data['citizenId'] as String,
       municipalityId: data['municipalityId'] as String?,
+      areaId: data['areaId'] as String?,
+      areaName: data['areaName'] as String?,
       category: data['category'] as String,
       description: data['description'] as String,
       status: data['status'] as String,
