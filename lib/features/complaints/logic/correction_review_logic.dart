@@ -1,3 +1,5 @@
+import 'complaint_status_policy.dart';
+
 /// Pure Week 4 correction review logic. This does not authorize or persist
 /// changes. The trusted backend must re-read both records and validate them
 /// atomically with the audit entry before committing a decision.
@@ -44,6 +46,17 @@ class CorrectionReviewOutcome {
 }
 
 class CorrectionReviewLogic {
+  static bool _canReopen(String reviewStatus, ComplaintResolutionState resolution) {
+    try {
+      return ComplaintStatusPolicy.canReopen(
+        review: ComplaintStatusPolicy.parseReview(reviewStatus),
+        current: resolution,
+      );
+    } on ArgumentError {
+      return false;
+    }
+  }
+
   static CorrectionReviewOutcome evaluate({
     required CorrectionReviewDraft draft,
     required String currentRequestStatus,
@@ -60,9 +73,10 @@ class CorrectionReviewLogic {
       throw StateError('Correction request is not awaiting a decision.');
     }
 
-    final normalizedStatus = complaintStatus.trim().toLowerCase()
-        .replaceAll(' ', '_');
-    if (!{'pending', 'in_progress', 'resolved'}.contains(normalizedStatus)) {
+    final ComplaintResolutionState resolution;
+    try {
+      resolution = ComplaintStatusPolicy.parseResolution(complaintStatus);
+    } on ArgumentError {
       throw StateError('Unknown complaint status.');
     }
     final reason = draft.decisionReason?.trim();
@@ -74,8 +88,7 @@ class CorrectionReviewLogic {
     if (draft.reopenResolved &&
         (draft.decision != CorrectionDecision.accepted ||
          draft.reasonType != CorrectionReason.incorrectStatus ||
-         complaintReviewStatus != 'approved' ||
-         normalizedStatus != 'resolved')) {
+         !_canReopen(complaintReviewStatus, resolution))) {
       throw StateError('Only an accepted incorrect-status request for an approved resolved complaint can reopen it.');
     }
 
@@ -84,7 +97,9 @@ class CorrectionReviewLogic {
       decisionReason: reason == null || reason.isEmpty ? null : reason,
       // Provisional transition: reopen to in_progress. The team must approve
       // the stored status vocabulary and transition before backend integration.
-      complaintStatus: draft.reopenResolved ? 'in_progress' : complaintStatus,
+      complaintStatus: draft.reopenResolved
+          ? ComplaintStatusPolicy.resolutionValue(ComplaintResolutionState.inProgress)
+          : complaintStatus,
       reopened: draft.reopenResolved,
     );
   }
