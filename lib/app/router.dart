@@ -214,6 +214,7 @@ final GoRouter appRouter = GoRouter(
               requiredPermission: permission,
               child: ReportDetailsScreen(
                 reportId: reportId,
+                isEmployee: role == UserRole.employee,
               ),
             );
           },

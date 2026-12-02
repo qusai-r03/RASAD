@@ -11,6 +11,9 @@ class ReportModel {
   final double latitude;
   final double longitude;
   final DateTime createdAt;
+  final DateTime? workStartedAt;
+  final DateTime? resolvedAt;
+  final DateTime? citizenConfirmedAt;
   final String? imageUrl;
 
   const ReportModel({
@@ -24,10 +27,17 @@ class ReportModel {
     required this.latitude,
     required this.longitude,
     required this.createdAt,
+    this.workStartedAt,
+    this.resolvedAt,
+    this.citizenConfirmedAt,
     this.imageUrl,
   });
 
   Map<String, dynamic> toFirestore() {
+    final startedAt = workStartedAt;
+    final completedAt = resolvedAt;
+    final confirmedAt = citizenConfirmedAt;
+
     return {
       'reportId': reportId,
       'citizenId': citizenId,
@@ -39,6 +49,12 @@ class ReportModel {
       'latitude': latitude,
       'longitude': longitude,
       'createdAt': Timestamp.fromDate(createdAt),
+      if (startedAt != null)
+        'workStartedAt': Timestamp.fromDate(startedAt),
+      if (completedAt != null)
+        'resolvedAt': Timestamp.fromDate(completedAt),
+      if (confirmedAt != null)
+        'citizenConfirmedAt': Timestamp.fromDate(confirmedAt),
       'imageUrl': imageUrl,
     };
   }
@@ -63,6 +79,9 @@ class ReportModel {
       latitude: (data['latitude'] as num).toDouble(),
       longitude: (data['longitude'] as num).toDouble(),
       createdAt: (data['createdAt'] as Timestamp).toDate(),
+      workStartedAt: (data['workStartedAt'] as Timestamp?)?.toDate(),
+      resolvedAt: (data['resolvedAt'] as Timestamp?)?.toDate(),
+      citizenConfirmedAt: (data['citizenConfirmedAt'] as Timestamp?)?.toDate(),
       imageUrl: data['imageUrl'] as String?,
     );
   }
