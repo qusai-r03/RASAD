@@ -33,8 +33,9 @@ class _ComplaintReviewFormState extends State<ComplaintReviewForm> {
   String? _error;
 
   bool get _canReview =>
-      widget.reviewStatus == 'pending' ||
-      widget.reviewStatus == 'awaiting_review';
+      (widget.reviewStatus == 'pending' ||
+      widget.reviewStatus == 'awaiting_review') &&
+      (widget.isPreview || widget.complaintStatus == 'pending');
 
   @override
   void initState() {

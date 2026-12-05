@@ -20,6 +20,9 @@ class ReportModel {
 
   // Employee review status.
   final String? reviewStatus;
+  final String? reviewedBy;
+  final DateTime? reviewedAt;
+  final String? rejectionReason;
 
   final String description;
   final String status;
@@ -45,6 +48,9 @@ class ReportModel {
     this.citizenSelectedCategory,
     this.officialCategory,
     this.reviewStatus,
+    this.reviewedBy,
+    this.reviewedAt,
+    this.rejectionReason,
     required this.description,
     required this.status,
     required this.priority,
@@ -95,6 +101,9 @@ class ReportModel {
     'citizenSelectedCategory': citizenSelectedCategory,
     'officialCategory': officialCategory,
     'reviewStatus': reviewStatus,
+    'reviewedBy': reviewedBy,
+    'reviewedAt': reviewedAt == null ? null : Timestamp.fromDate(reviewedAt!),
+    'rejectionReason': rejectionReason,
     'workStartedAt': workStartedAt == null ? null : Timestamp.fromDate(workStartedAt!),
     'resolvedAt': resolvedAt == null ? null : Timestamp.fromDate(resolvedAt!),
     'citizenConfirmedAt': citizenConfirmedAt == null ? null : Timestamp.fromDate(citizenConfirmedAt!),
@@ -163,6 +172,9 @@ class ReportModel {
 
       // Employee review decision.
       reviewStatus: _readOptionalString(data['reviewStatus']),
+      reviewedBy: _readIdentifier(data['reviewedBy']),
+      reviewedAt: _readOptionalTimestamp(data['reviewedAt']),
+      rejectionReason: _readOptionalString(data['rejectionReason']),
 
       description: data['description'] as String,
 

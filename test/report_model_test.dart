@@ -270,4 +270,53 @@ void main() {
     });
   });
 
+  group('Atomic review metadata', () {
+    test('legacy report has no review metadata', () {
+      final report = ReportModel.fromMap(createReportData(), 'legacy');
+      expect(report.reviewedBy, isNull);
+      expect(report.reviewedAt, isNull);
+      expect(report.rejectionReason, isNull);
+    });
+
+    test('reads and round trips rejection metadata', () {
+      final timestamp = Timestamp.fromDate(DateTime.utc(2026, 12, 5));
+      final data = createReportData()..addAll({
+        'reviewStatus': 'rejected',
+        'reviewedBy': 'employeeA',
+        'reviewedAt': timestamp,
+        'rejectionReason': 'Duplicate complaint',
+      });
+      final report = ReportModel.fromMap(data, 'report');
+      expect(report.reviewedBy, 'employeeA');
+      expect(report.rejectionReason, 'Duplicate complaint');
+      expect(report.toSnapshotMap()['reviewedAt'], timestamp);
+      expect(ReportModel.fromMap(report.toSnapshotMap(), 'report').rejectionReason,
+          'Duplicate complaint');
+    });
+
+    test('malformed review metadata is safely absent', () {
+      final data = createReportData()..addAll({
+        'reviewedBy': 42,
+        'reviewedAt': 'invalid',
+        'rejectionReason': true,
+      });
+      final report = ReportModel.fromMap(data, 'report');
+      expect(report.reviewedBy, isNull);
+      expect(report.reviewedAt, isNull);
+      expect(report.rejectionReason, isNull);
+    });
+
+    test('legacy write serializer excludes review metadata', () {
+      final data = createReportData()..addAll({
+        'reviewedBy': 'employeeA',
+        'reviewedAt': Timestamp.now(),
+        'rejectionReason': 'Duplicate complaint',
+      });
+      final map = ReportModel.fromMap(data, 'report').toFirestore();
+      for (final key in ['reviewedBy', 'reviewedAt', 'rejectionReason']) {
+        expect(map.containsKey(key), isFalse);
+      }
+    });
+  });
+
 }

@@ -50,6 +50,11 @@ class _ReportDetailsScreenState extends State<ReportDetailsScreen> {
     defaultValue: false,
   );
 
+  static const bool _atomicReviewPreview = _useFirebaseEmulators &&
+      bool.fromEnvironment('ENABLE_CITY_REPORTS_PREVIEW') &&
+      bool.fromEnvironment('ENABLE_CITY_OPERATIONS_PREVIEW') &&
+      bool.fromEnvironment('ENABLE_ATOMIC_REVIEW_PREVIEW');
+
   bool _isUpdatingReport = false;
 
   late Future<ReportModel?> _reportFuture;
@@ -195,6 +200,31 @@ class _ReportDetailsScreenState extends State<ReportDetailsScreen> {
     setState(() => _week4ReviewDraft = draft);
   }
 
+  Future<void> _submitWeek4Decision(
+    String reportId,
+    ComplaintReviewDraft draft,
+  ) async {
+    if (!_atomicReviewPreview) {
+      await _previewWeek4Decision(reportId, draft);
+      return;
+    }
+    if (!mounted || widget.reportId != reportId || !_isEmployee) {
+      throw StateError('Review unavailable.');
+    }
+    final errors = draft.validate();
+    if (errors.isNotEmpty) throw ArgumentError(errors.join('\n'));
+    await _performReportUpdate(() async {
+      await _reportService.reviewComplaint(
+        reportId: reportId,
+        decision: draft.decision,
+        officialCategory: draft.decision == 'approved' ? draft.officialCategory : null,
+        priority: draft.decision == 'approved' ? draft.priority : null,
+        rejectionReason: draft.decision == 'rejected' ? draft.rejectionReason : null,
+      );
+      _refreshReport(reportId);
+    });
+  }
+
   Future<void> _previewLocationCorrection(
     ReportModel report,
     ComplaintLocationCorrectionDraft draft,
@@ -291,7 +321,14 @@ class _ReportDetailsScreenState extends State<ReportDetailsScreen> {
                   report.officialCategory ?? report.category,
                 ),
                 _detailRow('Status', report.status),
-                if (_isEmployee) _detailRow('Review status', report.reviewStatus ?? 'awaiting_review'),
+                if (_isEmployee || _atomicReviewPreview)
+                  _detailRow('Review status', report.reviewStatus ?? 'awaiting_review'),
+                if (report.reviewStatus == 'rejected' && report.rejectionReason != null)
+                  _detailRow('Rejection reason', report.rejectionReason!),
+                if (report.reviewedAt != null)
+                  _detailRow('Reviewed', _formatDate(report.reviewedAt!)),
+                if (_isEmployee && report.reviewedBy != null)
+                  _detailRow('Reviewed by', report.reviewedBy!),
                 _detailRow('Priority', report.priority),
                 _detailRow('Created', _formatDate(report.createdAt)),
                 _detailRow('Description', report.description),
@@ -353,14 +390,17 @@ class _ReportDetailsScreenState extends State<ReportDetailsScreen> {
 
           const SizedBox(height: 16),
 
-          if (_week4ReviewPreview) ...[
+          if (_week4ReviewPreview || _atomicReviewPreview) ...[
+            if (_atomicReviewPreview)
+              const Text('Demo emulator — review saves atomically with audit history.'),
             ComplaintReviewForm(
               key: ValueKey('week4-review-${report.reportId}'),
               reviewStatus: _week4ReviewDraft?.decision ?? report.reviewStatus ?? 'awaiting_review',
               complaintStatus: report.status,
               initialCategory: report.officialCategory,
               initialPriority: report.priority,
-              onSubmit: (draft) => _previewWeek4Decision(report.reportId, draft),
+              isPreview: !_atomicReviewPreview,
+              onSubmit: (draft) => _submitWeek4Decision(widget.reportId, draft),
             ),
             if (_week4ReviewDraft case final draft?)
               Card(
