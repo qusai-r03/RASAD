@@ -3,7 +3,12 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 class ReportModel {
   final String reportId;
   final String citizenId;
+  // Legacy data only. Never use as a fallback for city authorization.
   final String? municipalityId;
+  final String? cityId;
+  final String? cityName;
+  final String? areaId;
+  final String? areaName;
 
   // Existing report category.
   final String category;
@@ -22,12 +27,19 @@ class ReportModel {
   final double latitude;
   final double longitude;
   final DateTime createdAt;
+  final DateTime? workStartedAt;
+  final DateTime? resolvedAt;
+  final DateTime? citizenConfirmedAt;
   final String? imageUrl;
 
   const ReportModel({
     required this.reportId,
     required this.citizenId,
     this.municipalityId,
+    this.cityId,
+    this.cityName,
+    this.areaId,
+    this.areaName,
     required this.category,
     this.aiPredictedCategory,
     this.citizenSelectedCategory,
@@ -39,10 +51,14 @@ class ReportModel {
     required this.latitude,
     required this.longitude,
     required this.createdAt,
+    this.workStartedAt,
+    this.resolvedAt,
+    this.citizenConfirmedAt,
     this.imageUrl,
   });
 
-  // Preserve the existing Firestore serialization.
+  // Legacy serialization retained for compatibility. Not an update payload.
+  // Use explicit authorized operations for geographic, review and history writes.
   Map<String, dynamic> toFirestore() {
     return {
       'reportId': reportId,
@@ -58,6 +74,33 @@ class ReportModel {
       'imageUrl': imageUrl,
     };
   }
+
+  /// Complete data snapshot for transport/export, not a client write operation.
+  Map<String, dynamic> toSnapshotMap() => {
+    ...toFirestore(),
+    'cityId': cityId,
+    'cityName': cityName,
+    'areaId': areaId,
+    'areaName': areaName,
+    'aiPredictedCategory': aiPredictedCategory,
+    'citizenSelectedCategory': citizenSelectedCategory,
+    'officialCategory': officialCategory,
+    'reviewStatus': reviewStatus,
+    'workStartedAt': workStartedAt == null ? null : Timestamp.fromDate(workStartedAt!),
+    'resolvedAt': resolvedAt == null ? null : Timestamp.fromDate(resolvedAt!),
+    'citizenConfirmedAt': citizenConfirmedAt == null ? null : Timestamp.fromDate(citizenConfirmedAt!),
+  };
+
+  // Reject malformed identifiers rather than normalize them into valid IDs.
+  static String? _readIdentifier(dynamic value) {
+    if (value is! String || value.isEmpty || value.trim() != value) {
+      return null;
+    }
+    return value;
+  }
+
+  static DateTime? _readOptionalTimestamp(dynamic value) =>
+      value is Timestamp ? value.toDate() : null;
 
   // Safely read optional string values.
   static String? _readOptionalString(dynamic value) {
@@ -91,7 +134,11 @@ class ReportModel {
 
       citizenId: data['citizenId'] as String,
 
-      municipalityId: data['municipalityId'] as String?,
+      municipalityId: _readIdentifier(data['municipalityId']),
+      cityId: _readIdentifier(data['cityId']),
+      cityName: _readOptionalString(data['cityName']),
+      areaId: _readIdentifier(data['areaId']),
+      areaName: _readOptionalString(data['areaName']),
 
       // Existing report category.
       category: data['category'] as String,
@@ -119,6 +166,9 @@ class ReportModel {
       longitude: (data['longitude'] as num).toDouble(),
 
       createdAt: (data['createdAt'] as Timestamp).toDate(),
+      workStartedAt: _readOptionalTimestamp(data['workStartedAt']),
+      resolvedAt: _readOptionalTimestamp(data['resolvedAt']),
+      citizenConfirmedAt: _readOptionalTimestamp(data['citizenConfirmedAt']),
 
       imageUrl: data['imageUrl'] as String?,
     );

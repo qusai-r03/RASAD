@@ -161,4 +161,113 @@ void main() {
       expect(report.reportId, 'FALLBACK-REPORT-ID');
     });
   });
+  group('Unified geographic and history model', () {
+    test('legacy municipality does not become a city assignment', () {
+      final report = ReportModel.fromMap(createReportData(), 'legacy');
+      expect(report.municipalityId, 'amman');
+      expect(report.cityId, isNull);
+      expect(report.cityName, isNull);
+      expect(report.areaId, isNull);
+      expect(report.areaName, isNull);
+      expect(report.workStartedAt, isNull);
+      expect(report.resolvedAt, isNull);
+      expect(report.citizenConfirmedAt, isNull);
+    });
+
+    test('reads city and area independently of legacy municipality', () {
+      final data = createReportData()..addAll({
+        'cityId': 'irbid', 'cityName': 'Irbid',
+        'areaId': 'area-a', 'areaName': 'Area A',
+      });
+      final report = ReportModel.fromMap(data, 'report');
+      expect(report.cityId, 'irbid');
+      expect(report.cityName, 'Irbid');
+      expect(report.areaId, 'area-a');
+      expect(report.areaName, 'Area A');
+      expect(report.municipalityId, 'amman');
+    });
+
+    test('city-only report remains valid without an area', () {
+      final data = createReportData()..remove('municipalityId');
+      data['cityId'] = 'amman';
+      final report = ReportModel.fromMap(data, 'report');
+      expect(report.cityId, 'amman');
+      expect(report.areaId, isNull);
+      expect(report.areaName, isNull);
+      expect(report.municipalityId, isNull);
+    });
+
+    test('malformed geographic fields are not treated as valid assignments', () {
+      for (final value in [null, '', '   ', ' amman ', 123, true]) {
+        final data = createReportData()..addAll({
+          'cityId': value, 'areaId': value, 'cityName': 123, 'areaName': false,
+        });
+        final report = ReportModel.fromMap(data, 'report');
+        expect(report.cityId, isNull);
+        expect(report.areaId, isNull);
+        expect(report.cityName, isNull);
+        expect(report.areaName, isNull);
+      }
+    });
+
+    test('preserves three independent history timestamps', () {
+      final started = DateTime.utc(2026, 11, 28);
+      final resolved = DateTime.utc(2026, 11, 29);
+      final confirmed = DateTime.utc(2026, 11, 30);
+      final data = createReportData()..addAll({
+        'workStartedAt': Timestamp.fromDate(started),
+        'resolvedAt': Timestamp.fromDate(resolved),
+        'citizenConfirmedAt': Timestamp.fromDate(confirmed),
+      });
+      final report = ReportModel.fromMap(data, 'report');
+      expect(report.workStartedAt!.isAtSameMomentAs(started), isTrue);
+      expect(report.resolvedAt!.isAtSameMomentAs(resolved), isTrue);
+      expect(report.citizenConfirmedAt!.isAtSameMomentAs(confirmed), isTrue);
+    });
+
+    test('malformed optional history timestamps are safely absent', () {
+      final data = createReportData()..addAll({
+        'workStartedAt': 'invalid', 'resolvedAt': 123, 'citizenConfirmedAt': true,
+      });
+      final report = ReportModel.fromMap(data, 'report');
+      expect(report.workStartedAt, isNull);
+      expect(report.resolvedAt, isNull);
+      expect(report.citizenConfirmedAt, isNull);
+    });
+
+    test('complete snapshot preserves geography classification and history', () {
+      final data = createReportData()..addAll({
+        'cityId': 'amman', 'cityName': 'Amman',
+        'areaId': 'jubaiha', 'areaName': 'Jubaiha',
+        'aiPredictedCategory': 'garbage', 'citizenSelectedCategory': 'pothole',
+        'officialCategory': 'street_light', 'reviewStatus': 'approved',
+        'workStartedAt': Timestamp.fromDate(DateTime.utc(2026, 11, 28)),
+        'resolvedAt': Timestamp.fromDate(DateTime.utc(2026, 11, 29)),
+        'citizenConfirmedAt': Timestamp.fromDate(DateTime.utc(2026, 11, 30)),
+      });
+      final snapshot = ReportModel.fromMap(data, 'report').toSnapshotMap();
+      for (final entry in data.entries) {
+        expect(snapshot[entry.key], entry.value, reason: entry.key);
+      }
+      final roundTrip = ReportModel.fromMap(snapshot, 'report');
+      expect(roundTrip.toSnapshotMap(), snapshot);
+    });
+
+    test('legacy serialization does not expand protected write fields', () {
+      final data = createReportData()..addAll({
+        'cityId': 'amman', 'cityName': 'Amman',
+        'areaId': 'jubaiha', 'areaName': 'Jubaiha',
+        'reviewStatus': 'approved',
+        'workStartedAt': Timestamp.fromDate(DateTime.utc(2026, 11, 28)),
+      });
+      final serialized = ReportModel.fromMap(data, 'report').toFirestore();
+      for (final field in [
+        'cityId', 'cityName', 'areaId', 'areaName', 'reviewStatus',
+        'workStartedAt', 'resolvedAt', 'citizenConfirmedAt',
+      ]) {
+        expect(serialized.containsKey(field), isFalse, reason: field);
+      }
+    });
+  });
+
 }
