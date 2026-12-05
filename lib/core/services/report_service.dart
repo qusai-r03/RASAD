@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../../models/report_model.dart';
+import '../../models/employee_city_assignment.dart';
 
 class ReportService {
   final FirebaseFirestore _firestore;
@@ -46,8 +47,37 @@ class ReportService {
         .toList();
   }
 
-  // Get reports belonging to an employee's municipality.
-  Future<List<ReportModel>> getEmployeeReports(String municipalityId) async {
+  /// City query for the new architecture. Requires matching deployed rules.
+  /// Never falls back to municipalityId or filters an unrestricted collection.
+  Future<List<ReportModel>> getEmployeeReports(String cityId) async {
+    final id = EmployeeCityAssignment.requireCityId(cityId);
+    final snapshot = await _reportsCollection
+        .where('cityId', isEqualTo: id)
+        .get();
+    return snapshot.docs.map(ReportModel.fromFirestore).toList();
+  }
+
+  /// Read the employee city assignment in a single profile read.
+  Future<EmployeeCityAssignment> getEmployeeCityAssignment(String employeeUid) async {
+    if (employeeUid.trim().isEmpty) {
+      throw ArgumentError('Employee UID cannot be empty.');
+    }
+    final document = await _firestore.collection('employees').doc(employeeUid).get();
+    final data = document.data();
+    if (data == null) {
+      throw StateError('Employee profile not found.');
+    }
+    return EmployeeCityAssignment.fromMap(data);
+  }
+
+  Future<String> getEmployeeCityId(String employeeUid) async =>
+      (await getEmployeeCityAssignment(employeeUid)).cityId;
+
+  Future<String> getEmployeeCityName(String employeeUid) async =>
+      (await getEmployeeCityAssignment(employeeUid)).cityName;
+
+  // Temporary legacy query for existing screens only, until coordinated cutover.
+  Future<List<ReportModel>> getLegacyMunicipalityReports(String municipalityId) async {
     final snapshot = await _reportsCollection
         .where('municipalityId', isEqualTo: municipalityId)
         .get();

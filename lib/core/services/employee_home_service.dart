@@ -32,7 +32,7 @@ class EmployeeHomeService {
     );
 
     // Fetch reports belonging to that municipality only.
-    final reports = await _reportService.getEmployeeReports(municipalityId);
+    final reports = await _reportService.getLegacyMunicipalityReports(municipalityId);
 
     // Newest reports first.
     reports.sort((a, b) => b.createdAt.compareTo(a.createdAt));

@@ -58,7 +58,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
           user.id,
         );
 
-        return _reportService.getEmployeeReports(municipalityId);
+        return _reportService.getLegacyMunicipalityReports(municipalityId);
     }
   }
 
