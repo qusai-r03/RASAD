@@ -412,4 +412,72 @@ class ReportService {
       });
     });
   }
+
+  // Isolated correction contract; reason type is read from the stored request.
+  Future<void> decideCorrectionRequest({
+    required String reportId,
+    required String requestId,
+    required String decision,
+    String? decisionReason,
+    bool reopenResolved = false,
+  }) async {
+    final report = _operationReport(reportId);
+    const enabled = bool.fromEnvironment('ENABLE_CORRECTION_DECISIONS_PREVIEW');
+    if (!enabled) throw StateError('Correction preview is disabled.');
+    if (!RegExp(r'^[A-Za-z0-9]{20}$').hasMatch(requestId)) {
+      throw ArgumentError('Invalid request ID.');
+    }
+    final reason = decisionReason?.trim();
+    if (!['accepted', 'rejected'].contains(decision) ||
+        (decision == 'rejected' && (reason == null || reason.isEmpty)) ||
+        (reason != null && reason.runes.length > 500)) {
+      throw ArgumentError('Invalid decision or reason.');
+    }
+    final uid = FirebaseAuth.instanceFor(app: _firestore.app).currentUser?.uid;
+    if (uid == null) throw StateError('Authentication required.');
+    final request = report.collection('correctionRequests').doc(requestId);
+    final audit = request.collection('audit').doc('decision');
+    await _firestore.runTransaction((tx) async {
+      final parent = (await tx.get(report)).data();
+      final before = (await tx.get(request)).data();
+      if (parent == null || before == null || before['status'] != 'pending' ||
+          before['reportId'] != reportId || before['citizenId'] != parent['citizenId']) {
+        throw StateError('Correction request is unavailable.');
+      }
+      if (reopenResolved && (decision != 'accepted' ||
+          before['reasonType'] != 'incorrect_status' ||
+          parent['reviewStatus'] != 'approved' || parent['status'] != 'resolved')) {
+        throw StateError('Complaint is not eligible for reopening.');
+      }
+      final note = reason == null || reason.isEmpty ? null : reason;
+      final oldValues = <String,dynamic>{
+        'requestStatus': before['status'], 'complaintStatus': parent['status'],
+        'resolvedAt': parent['resolvedAt'], 'citizenConfirmedAt': parent['citizenConfirmedAt'],
+      };
+      tx.update(request, {
+        'status': decision, 'decisionReason': note, 'decidedBy': uid,
+        'decidedAt': FieldValue.serverTimestamp(), 'reopened': reopenResolved,
+      });
+      if (reopenResolved) {
+        tx.update(report, {
+          'status': 'in_progress', 'resolvedAt': null, 'citizenConfirmedAt': null,
+          'lastCorrectionRequestId': requestId,
+        });
+      }
+      tx.set(audit, {
+        'reportId': reportId, 'requestId': requestId, 'actorUid': uid,
+        'cityId': parent['cityId'],
+        'action': decision == 'accepted' ? 'correction_accepted' : 'correction_rejected',
+        'oldValues': oldValues,
+        'newValues': {
+          'requestStatus': decision,
+          'complaintStatus': reopenResolved ? 'in_progress' : parent['status'],
+          'resolvedAt': reopenResolved ? null : parent['resolvedAt'],
+          'citizenConfirmedAt': reopenResolved ? null : parent['citizenConfirmedAt'],
+          'reopened': reopenResolved, 'decisionReason': note,
+        },
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+    });
+  }
 }
