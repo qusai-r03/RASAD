@@ -57,6 +57,15 @@ class ReportModel {
     this.imageUrl,
   });
 
+  /// Official category for approved-category statistics only.
+  /// Pending, rejected, legacy and incomplete reviews are not classified.
+  /// This does not filter operational counters or grant access to a report.
+  String? get approvedStatisticsCategory {
+    if (reviewStatus != 'approved') return null;
+    const categories = {'pothole', 'garbage', 'street_light', 'water_leak'};
+    return categories.contains(officialCategory) ? officialCategory : null;
+  }
+
   // Legacy serialization retained for compatibility. Not an update payload.
   // Use explicit authorized operations for geographic, review and history writes.
   Map<String, dynamic> toFirestore() {
