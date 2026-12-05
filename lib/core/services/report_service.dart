@@ -243,4 +243,72 @@ class ReportService {
           );
         }).toList());
   }
+
+  /// Emulator-only initial review. Rules require the matching immutable audit
+  /// event in the same atomic transaction, and validate the stored city/state.
+  Future<void> reviewComplaint({
+    required String reportId,
+    required String decision,
+    String? officialCategory,
+    String? priority,
+    String? rejectionReason,
+  }) async {
+    final report = _operationReport(reportId);
+    const reviewEnabled = bool.fromEnvironment('ENABLE_ATOMIC_REVIEW_PREVIEW');
+    if (!reviewEnabled) throw StateError('Atomic review preview is disabled.');
+    final uid = FirebaseAuth.instanceFor(app: _firestore.app).currentUser?.uid;
+    if (uid == null) throw StateError('Employee is not signed in.');
+    final reason = rejectionReason?.trim();
+    if (decision == 'approved') {
+      if (!allowedCategories.contains(officialCategory) ||
+          !allowedPriorities.contains(priority) ||
+          (reason != null && reason.isNotEmpty)) {
+        throw ArgumentError('Approval requires a valid category and priority.');
+      }
+    } else if (decision == 'rejected') {
+      if (reason == null || reason.isEmpty || reason.runes.length > 500 ||
+          officialCategory != null || priority != null) {
+        throw ArgumentError('Rejection requires a reason only (1–500 characters).');
+      }
+    } else {
+      throw ArgumentError('Invalid review decision.');
+    }
+    final audit = report.collection('auditHistory').doc('initial-review');
+    await _firestore.runTransaction((transaction) async {
+      final snapshot = await transaction.get(report);
+      final before = snapshot.data();
+      if (before == null ||
+          ![null, 'pending', 'awaiting_review'].contains(before['reviewStatus']) ||
+          before['status'] != 'pending') {
+        throw StateError('Report is not awaiting initial review.');
+      }
+      final changes = <String, dynamic>{
+        'reviewStatus': decision,
+        'reviewedBy': uid,
+        'reviewedAt': FieldValue.serverTimestamp(),
+        'rejectionReason': decision == 'rejected' ? reason : null,
+        if (decision == 'approved') 'officialCategory': officialCategory,
+        if (decision == 'approved') 'priority': priority,
+      };
+      transaction.update(report, changes);
+      transaction.set(audit, {
+        'reportId': report.id,
+        'actorUid': uid,
+        'action': decision == 'approved' ? 'complaint_approved' : 'complaint_rejected',
+        'cityId': before['cityId'],
+        'oldValues': {
+          'reviewStatus': before['reviewStatus'],
+          'officialCategory': before['officialCategory'],
+          'priority': before['priority'],
+        },
+        'newValues': {
+          'reviewStatus': decision,
+          'officialCategory': decision == 'approved' ? officialCategory : before['officialCategory'],
+          'priority': decision == 'approved' ? priority : before['priority'],
+          'rejectionReason': decision == 'rejected' ? reason : null,
+        },
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+    });
+  }
 }
