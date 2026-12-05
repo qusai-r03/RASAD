@@ -1,7 +1,20 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 
 import '../../models/report_model.dart';
 import '../../models/employee_city_assignment.dart';
+
+class EmployeeNote {
+  final String text;
+  final String employeeId;
+  final DateTime? createdAt;
+
+  const EmployeeNote({
+    required this.text,
+    required this.employeeId,
+    required this.createdAt,
+  });
+}
 
 class ReportService {
   final FirebaseFirestore _firestore;
@@ -153,5 +166,81 @@ class ReportService {
     await _reportsCollection.doc(reportId).update({
       'reviewStatus': reviewStatus,
     });
+  }
+
+  // Preview-only operations. The server rules validate identity, city, state,
+  // protected fields and timestamps; this flag is not an authorization boundary.
+  void _requireCityOperationsPreview() {
+    const enabled = bool.fromEnvironment('USE_FIREBASE_EMULATORS') &&
+        bool.fromEnvironment('ENABLE_CITY_REPORTS_PREVIEW') &&
+        bool.fromEnvironment('ENABLE_CITY_OPERATIONS_PREVIEW');
+    if (!enabled || _firestore.app.options.projectId != 'demo-rasd') {
+      throw StateError('City operations are available in the demo preview only.');
+    }
+  }
+
+  DocumentReference<Map<String, dynamic>> _operationReport(String reportId) {
+    _requireCityOperationsPreview();
+    if (reportId.trim().isEmpty || reportId.trim() != reportId ||
+        reportId.contains('/')) {
+      throw ArgumentError('Invalid report ID.');
+    }
+    return _reportsCollection.doc(reportId);
+  }
+
+  Future<void> updateComplaintStatus({
+    required String reportId,
+    required String status,
+  }) async {
+    final report = _operationReport(reportId);
+    final timestampField = switch (status) {
+      'in_progress' => 'workStartedAt',
+      'resolved' => 'resolvedAt',
+      _ => throw ArgumentError('Invalid complaint status.'),
+    };
+    await report.update({
+      'status': status,
+      timestampField: FieldValue.serverTimestamp(),
+    });
+  }
+
+  Future<void> confirmComplaintResolution({required String reportId}) async {
+    await _operationReport(reportId).update({
+      'citizenConfirmedAt': FieldValue.serverTimestamp(),
+    });
+  }
+
+  Future<void> addEmployeeNote({
+    required String reportId,
+    required String text,
+  }) async {
+    final report = _operationReport(reportId);
+    final note = text.trim();
+    if (note.isEmpty || note.runes.length > 500) {
+      throw ArgumentError('The note must contain 1 to 500 characters.');
+    }
+    final uid = FirebaseAuth.instanceFor(app: _firestore.app).currentUser?.uid;
+    if (uid == null) throw StateError('Employee is not signed in.');
+    await report.collection('employeeNotes').add({
+      'text': note,
+      'employeeId': uid,
+      'createdAt': FieldValue.serverTimestamp(),
+    });
+  }
+
+  Stream<List<EmployeeNote>> watchEmployeeNotes(String reportId) {
+    return _operationReport(reportId)
+        .collection('employeeNotes')
+        .orderBy('createdAt', descending: true)
+        .snapshots()
+        .map((snapshot) => snapshot.docs.map((document) {
+          final data = document.data();
+          final timestamp = data['createdAt'];
+          return EmployeeNote(
+            text: data['text'] as String,
+            employeeId: data['employeeId'] as String,
+            createdAt: timestamp is Timestamp ? timestamp.toDate() : null,
+          );
+        }).toList());
   }
 }
