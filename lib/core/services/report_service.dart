@@ -367,4 +367,49 @@ class ReportService {
       });
     });
   }
+
+  /// Persists a proposal only. No official coordinate or routing change is
+  /// authorized until trusted geographic validation and atomic application.
+  Future<void> proposeLocationCorrection({
+    required String reportId,
+    required double latitude,
+    required double longitude,
+    required String reason,
+  }) async {
+    final report = _operationReport(reportId);
+    const enabled = bool.fromEnvironment('ENABLE_LOCATION_PROPOSALS_PREVIEW');
+    if (!enabled) throw StateError('Location proposal preview is disabled.');
+    final trimmed = reason.trim();
+    if (!latitude.isFinite || latitude < -90 || latitude > 90 ||
+        !longitude.isFinite || longitude < -180 || longitude > 180 ||
+        trimmed.isEmpty || trimmed.runes.length > 500) {
+      throw ArgumentError('Invalid coordinates or correction reason.');
+    }
+    final uid = FirebaseAuth.instanceFor(app: _firestore.app).currentUser?.uid;
+    if (uid == null) throw StateError('Authentication required.');
+    final proposal = report.collection('locationProposals').doc();
+    await _firestore.runTransaction((transaction) async {
+      final before = (await transaction.get(report)).data();
+      if (before == null || before['reviewStatus'] != 'approved') {
+        throw StateError('An approved report is required.');
+      }
+      final originalLatitude = before['latitude'];
+      final originalLongitude = before['longitude'];
+      if (latitude == originalLatitude && longitude == originalLongitude) {
+        throw ArgumentError('Change at least one coordinate.');
+      }
+      transaction.set(proposal, {
+        'reportId': report.id,
+        'actorUid': uid,
+        'cityId': before['cityId'],
+        'originalLatitude': originalLatitude,
+        'originalLongitude': originalLongitude,
+        'proposedLatitude': latitude,
+        'proposedLongitude': longitude,
+        'reason': trimmed,
+        'status': 'pending_geographic_validation',
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+    });
+  }
 }
