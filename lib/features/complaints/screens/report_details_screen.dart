@@ -8,6 +8,7 @@ import '../../../models/user_role.dart';
 import '../logic/complaint_review_draft.dart';
 import '../widgets/complaint_review_form.dart';
 import '../widgets/location_correction_form.dart';
+import '../widgets/city_correction_requests_panel.dart';
 import '../widgets/report_geographic_details.dart';
 import '../widgets/employee_report_editing_panel.dart';
 import '../widgets/employee_report_review_panel.dart';
@@ -59,6 +60,15 @@ class _ReportDetailsScreenState extends State<ReportDetailsScreen> {
       bool.fromEnvironment('ENABLE_CITY_REPORTS_PREVIEW') &&
       bool.fromEnvironment('ENABLE_CITY_OPERATIONS_PREVIEW') &&
       bool.fromEnvironment('ENABLE_LOCATION_PROPOSALS_PREVIEW');
+
+  static const bool _atomicEditsPreview = _useFirebaseEmulators &&
+      bool.fromEnvironment('ENABLE_CITY_REPORTS_PREVIEW') &&
+      bool.fromEnvironment('ENABLE_CITY_OPERATIONS_PREVIEW') &&
+      bool.fromEnvironment('ENABLE_ATOMIC_EDITS_PREVIEW');
+  static const bool _correctionPreview = _useFirebaseEmulators &&
+      bool.fromEnvironment('ENABLE_CITY_REPORTS_PREVIEW') &&
+      bool.fromEnvironment('ENABLE_CITY_OPERATIONS_PREVIEW') &&
+      bool.fromEnvironment('ENABLE_CORRECTION_DECISIONS_PREVIEW');
 
   bool _isUpdatingReport = false;
 
@@ -139,7 +149,7 @@ class _ReportDetailsScreenState extends State<ReportDetailsScreen> {
     }
 
     // Preserve preview behavior until integration is enabled.
-    if (!_enableClassificationWrites) {
+    if (!_enableClassificationWrites && !_atomicEditsPreview) {
       if (!mounted) return;
 
       setState(() {
@@ -369,6 +379,16 @@ class _ReportDetailsScreenState extends State<ReportDetailsScreen> {
 
         ReportGeographicDetails(report: report),
 
+        if (_correctionPreview)
+          CityCorrectionRequestsPanel(
+            key: ValueKey('corrections-${widget.reportId}'),
+            reportId: widget.reportId,
+            report: report,
+            isEmployee: _isEmployee,
+            service: _reportService,
+            onReportChanged: _refreshReport,
+          ),
+
         // Employee-only sections.
         if (_isEmployee) ...[
           const SizedBox(height: 24),
@@ -507,6 +527,24 @@ class _ReportDetailsScreenState extends State<ReportDetailsScreen> {
             isPreview: !_enableClassificationWrites,
             onReview: _saveReviewStatus,
           ),
+          ],
+          if (_atomicEditsPreview && (_atomicReviewPreview || _week4ReviewPreview) &&
+              report.reviewStatus == 'approved') ...[
+            const Text('Demo — audited edits'),
+            EmployeeReportEditingPanel(
+              key: ValueKey('atomic-${report.reportId}-${report.priority}-${report.officialCategory}'),
+              initialCategory: report.officialCategory ?? report.category,
+              initialPriority: report.priority,
+              allowCategoryEditing: false,
+              onSave: _savePriority,
+            ),
+            OfficialCategoryEditor(
+              key: ValueKey('atomic-category-${report.reportId}'),
+              initialCategory: report.officialCategory,
+              categories: ReportService.allowedCategories.toList(),
+              isPreview: false,
+              onCategoryChanged: _saveOfficialCategory,
+            ),
           ],
           const SizedBox(height: 24),
         ],

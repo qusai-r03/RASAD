@@ -480,4 +480,34 @@ class ReportService {
       });
     });
   }
+
+  DocumentReference<Map<String, dynamic>> _correctionReport(String reportId) {
+    final report = _operationReport(reportId);
+    const enabled = bool.fromEnvironment('ENABLE_CORRECTION_DECISIONS_PREVIEW');
+    if (!enabled) throw StateError('Correction preview is disabled.');
+    return report;
+  }
+
+  Future<void> submitCorrectionRequest({
+    required String reportId,
+    required String reasonType,
+    required String reason,
+  }) async {
+    final report = _correctionReport(reportId);
+    final text = reason.trim();
+    if (!['incorrect_category', 'incorrect_status', 'incorrect_location', 'other']
+        .contains(reasonType) || text.isEmpty || text.runes.length > 500) {
+      throw ArgumentError('Invalid correction request.');
+    }
+    final uid = FirebaseAuth.instanceFor(app: _firestore.app).currentUser?.uid;
+    if (uid == null) throw StateError('Authentication required.');
+    await report.collection('correctionRequests').add({
+      'reportId': report.id, 'citizenId': uid, 'reasonType': reasonType,
+      'reason': text, 'status': 'pending', 'createdAt': FieldValue.serverTimestamp(),
+    });
+  }
+
+  Stream<List<QueryDocumentSnapshot<Map<String, dynamic>>>> watchCorrectionRequests(String reportId) =>
+      _correctionReport(reportId).collection('correctionRequests')
+          .orderBy('createdAt', descending: true).snapshots().map((s) => s.docs);
 }
