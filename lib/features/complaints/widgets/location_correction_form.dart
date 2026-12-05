@@ -4,6 +4,7 @@ import '../logic/complaint_review_draft.dart';
 /// Keeps the original GPS coordinates separate from the proposed correction.
 /// The caller must authorize and persist corrections through a trusted backend.
 class LocationCorrectionForm extends StatefulWidget {
+  final bool isPreview;
   final double originalLatitude;
   final double originalLongitude;
   final Future<void> Function(ComplaintLocationCorrectionDraft) onSubmit;
@@ -13,6 +14,7 @@ class LocationCorrectionForm extends StatefulWidget {
     required this.originalLatitude,
     required this.originalLongitude,
     required this.onSubmit,
+    this.isPreview = true,
   });
 
   @override
@@ -98,7 +100,9 @@ class _LocationCorrectionFormState extends State<LocationCorrectionForm> {
       await widget.onSubmit(draft);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Location correction recorded locally.')),
+        SnackBar(content: Text(widget.isPreview
+            ? 'Location correction recorded locally.'
+            : 'Proposal saved — pending geographic validation.')),
       );
     } catch (_) {
       if (mounted) {
@@ -125,7 +129,9 @@ class _LocationCorrectionFormState extends State<LocationCorrectionForm> {
           children: [
             const Text('Employee Location Correction',
               style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-            const Text('Preview only — original GPS is unchanged.'),
+            Text(widget.isPreview
+                ? 'Preview only — original GPS is unchanged.'
+                : 'Demo only — submit a proposal for geographic validation. Original GPS is unchanged.'),
             Text('Original latitude: ${widget.originalLatitude}'),
             Text('Original longitude: ${widget.originalLongitude}'),
             const SizedBox(height: 12),
@@ -150,6 +156,7 @@ class _LocationCorrectionFormState extends State<LocationCorrectionForm> {
               controller: _reason,
               enabled: !_busy,
               maxLines: 3,
+              maxLength: 500,
               decoration: const InputDecoration(labelText: 'Correction reason'),
               validator: (value) => value == null || value.trim().isEmpty
                   ? 'Enter a correction reason.' : null,

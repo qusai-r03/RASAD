@@ -55,6 +55,11 @@ class _ReportDetailsScreenState extends State<ReportDetailsScreen> {
       bool.fromEnvironment('ENABLE_CITY_OPERATIONS_PREVIEW') &&
       bool.fromEnvironment('ENABLE_ATOMIC_REVIEW_PREVIEW');
 
+  static const bool _locationProposalsPreview = _useFirebaseEmulators &&
+      bool.fromEnvironment('ENABLE_CITY_REPORTS_PREVIEW') &&
+      bool.fromEnvironment('ENABLE_CITY_OPERATIONS_PREVIEW') &&
+      bool.fromEnvironment('ENABLE_LOCATION_PROPOSALS_PREVIEW');
+
   bool _isUpdatingReport = false;
 
   late Future<ReportModel?> _reportFuture;
@@ -225,6 +230,29 @@ class _ReportDetailsScreenState extends State<ReportDetailsScreen> {
     });
   }
 
+  Future<void> _submitLocationCorrection(
+    String reportId,
+    ReportModel report,
+    ComplaintLocationCorrectionDraft draft,
+  ) async {
+    if (!_locationProposalsPreview) {
+      await _previewLocationCorrection(report, draft);
+      return;
+    }
+    if (!mounted || widget.reportId != reportId || !_isEmployee ||
+        report.reviewStatus != 'approved') {
+      throw StateError('Location proposal unavailable.');
+    }
+    await _performReportUpdate(() async {
+      await _reportService.proposeLocationCorrection(
+        reportId: reportId,
+        latitude: draft.latitude,
+        longitude: draft.longitude,
+        reason: draft.reason,
+      );
+    });
+  }
+
   Future<void> _previewLocationCorrection(
     ReportModel report,
     ComplaintLocationCorrectionDraft draft,
@@ -345,13 +373,17 @@ class _ReportDetailsScreenState extends State<ReportDetailsScreen> {
         if (_isEmployee) ...[
           const SizedBox(height: 24),
 
-          if (_week4ReviewPreview) ...[
+          if (_week4ReviewPreview || _locationProposalsPreview) ...[
+            if (!_locationProposalsPreview || report.reviewStatus == 'approved')
             LocationCorrectionForm(
               key: ValueKey('location-${report.reportId}'),
               originalLatitude: report.latitude,
               originalLongitude: report.longitude,
-              onSubmit: (draft) => _previewLocationCorrection(report, draft),
+              isPreview: !_locationProposalsPreview,
+              onSubmit: (draft) => _submitLocationCorrection(widget.reportId, report, draft),
             ),
+            if (_locationProposalsPreview && report.reviewStatus != 'approved')
+              const Text('Location proposals require an approved complaint.'),
             if (_locationDraft case final correction?)
               Card(
                 child: Padding(

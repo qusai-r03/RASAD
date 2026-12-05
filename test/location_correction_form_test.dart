@@ -5,10 +5,11 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   Future<void> mount(WidgetTester tester,
-      Future<void> Function(ComplaintLocationCorrectionDraft) callback) async {
+      Future<void> Function(ComplaintLocationCorrectionDraft) callback,
+      {bool isPreview = true}) async {
     await tester.pumpWidget(MaterialApp(home: Scaffold(body: SingleChildScrollView(
       child: LocationCorrectionForm(originalLatitude: 32.55,
-        originalLongitude: 35.85, onSubmit: callback),
+        originalLongitude: 35.85, onSubmit: callback, isPreview: isPreview),
     ))));
   }
 
@@ -73,5 +74,26 @@ void main() {
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
     expect(calls, 0);
+  });
+
+  testWidgets('saved proposal mode labels submission as pending', (tester) async {
+    await mount(tester, (_) async {}, isPreview: false);
+    expect(find.textContaining('submit a proposal for geographic validation'), findsOneWidget);
+    await enter(tester, 'corrected-latitude', '32.56');
+    await enter(tester, 'location-reason', 'Incorrect pin');
+    await tap(tester, 'submit-location');
+    await tap(tester, 'confirm-location');
+    expect(find.text('Proposal saved — pending geographic validation.'), findsOneWidget);
+    expect(find.text('Original latitude: 32.55'), findsOneWidget);
+  });
+
+  testWidgets('failed proposal does not display success', (tester) async {
+    await mount(tester, (_) async { throw StateError('Denied'); }, isPreview: false);
+    await enter(tester, 'corrected-latitude', '32.56');
+    await enter(tester, 'location-reason', 'Incorrect pin');
+    await tap(tester, 'submit-location');
+    await tap(tester, 'confirm-location');
+    expect(find.text('Unable to record location correction.'), findsOneWidget);
+    expect(find.text('Proposal saved — pending geographic validation.'), findsNothing);
   });
 }
