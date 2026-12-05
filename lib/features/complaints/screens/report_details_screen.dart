@@ -8,6 +8,7 @@ import '../../../models/user_role.dart';
 import '../logic/complaint_review_draft.dart';
 import '../widgets/complaint_review_form.dart';
 import '../widgets/location_correction_form.dart';
+import '../widgets/report_geographic_details.dart';
 import '../widgets/employee_report_editing_panel.dart';
 import '../widgets/employee_report_review_panel.dart';
 import '../widgets/official_category_editor.dart';
@@ -301,25 +302,7 @@ class _ReportDetailsScreenState extends State<ReportDetailsScreen> {
 
         const SizedBox(height: 16),
 
-        // Report location.
-        const Text(
-          'Location',
-          style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-        ),
-
-        const SizedBox(height: 8),
-
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              children: [
-                _detailRow('Latitude', report.latitude.toString()),
-                _detailRow('Longitude', report.longitude.toString()),
-              ],
-            ),
-          ),
-        ),
+        ReportGeographicDetails(report: report),
 
         // Employee-only sections.
         if (_isEmployee) ...[
