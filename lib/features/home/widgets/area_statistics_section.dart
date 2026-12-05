@@ -5,10 +5,14 @@ import '../../../core/services/employee_home_service.dart';
 class AreaStatistic {
   final String areaId;
   final String areaName;
+
   final int reportCount;
+  final int awaitingReviewCount;
   final int pendingCount;
   final int inProgressCount;
   final int resolvedCount;
+  final int rejectedCount;
+
   final String topCategory;
   final int topCategoryCount;
 
@@ -16,9 +20,11 @@ class AreaStatistic {
     required this.areaId,
     required this.areaName,
     required this.reportCount,
+    required this.awaitingReviewCount,
     required this.pendingCount,
     required this.inProgressCount,
     required this.resolvedCount,
+    required this.rejectedCount,
     required this.topCategory,
     required this.topCategoryCount,
   });
@@ -53,15 +59,13 @@ class AreaStatisticsSection extends StatelessWidget {
     }
   }
 
+  // Only approved official categories are provided
+  // to this method by the ReportModel getter.
   static MapEntry<String, int> _topCategory(Iterable<String> categories) {
     final counts = <String, int>{};
 
     for (final category in categories) {
-      final normalized = category.trim().toLowerCase();
-
-      if (normalized.isEmpty) continue;
-
-      counts.update(normalized, (count) => count + 1, ifAbsent: () => 1);
+      counts.update(category, (count) => count + 1, ifAbsent: () => 1);
     }
 
     if (counts.isEmpty) {
@@ -77,6 +81,7 @@ class AreaStatisticsSection extends StatelessWidget {
 
     final highestCount = entries.first.value;
 
+    // Preserve tied categories.
     final labels = entries
         .where((entry) => entry.value == highestCount)
         .map((entry) => _categoryLabel(entry.key))
@@ -91,22 +96,37 @@ class AreaStatisticsSection extends StatelessWidget {
         (report) => report.areaId?.trim() == area.areaId,
       );
 
-      final top = _topCategory(areaReports.map((report) => report.category));
+      // Approved official categories only.
+      final top = _topCategory(
+        areaReports
+            .map((report) => report.approvedStatisticsCategory)
+            .whereType<String>(),
+      );
 
       return AreaStatistic(
         areaId: area.areaId,
         areaName: area.areaName,
+
+        // All reports are included in area totals.
         reportCount: area.totalCount,
+
+        awaitingReviewCount: area.awaitingReviewCount,
         pendingCount: area.pendingCount,
         inProgressCount: area.inProgressCount,
         resolvedCount: area.resolvedCount,
+        rejectedCount: area.rejectedCount,
+
         topCategory: top.key,
         topCategoryCount: top.value,
       );
     }).toList();
 
+    // City-wide category statistics include approved
+    // reports even when their area is not assigned.
     final overallTop = _topCategory(
-      data.reports.map((report) => report.category),
+      data.reports
+          .map((report) => report.approvedStatisticsCategory)
+          .whereType<String>(),
     );
 
     return AreaStatisticsSection(
@@ -145,25 +165,26 @@ class AreaStatisticsSection extends StatelessWidget {
 
           const SizedBox(height: 12),
 
-          // Most frequent category across the municipality.
-          if (overallTopCategoryCount > 0)
-            Card(
-              child: ListTile(
-                leading: const Icon(
-                  Icons.analytics_outlined,
-                  color: Colors.blue,
-                ),
-                title: const Text('التصنيف الأكثر تكراراً في البلدية'),
-                subtitle: Text(overallTopCategory),
-                trailing: Text(
-                  '$overallTopCategoryCount',
-                  style: const TextStyle(
-                    fontSize: 22,
-                    fontWeight: FontWeight.bold,
-                  ),
+          // Most frequent approved official category
+          // across the employee's city.
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.analytics_outlined, color: Colors.blue),
+              title: const Text('التصنيف الرسمي الأكثر تكراراً في المدينة'),
+              subtitle: Text(
+                overallTopCategoryCount > 0
+                    ? overallTopCategory
+                    : 'لا توجد تصنيفات رسمية معتمدة حالياً',
+              ),
+              trailing: Text(
+                '$overallTopCategoryCount',
+                style: const TextStyle(
+                  fontSize: 22,
+                  fontWeight: FontWeight.bold,
                 ),
               ),
             ),
+          ),
 
           // Reports without an assigned area.
           if (unassignedAreaCount > 0)
@@ -175,7 +196,10 @@ class AreaStatisticsSection extends StatelessWidget {
                   color: Colors.orange,
                 ),
                 title: const Text('بلاغات دون منطقة محددة'),
-                subtitle: const Text('لا تدخل ضمن إحصائيات المناطق.'),
+                subtitle: const Text(
+                  'تدخل ضمن إجمالي المدينة، '
+                  'ولا تدخل ضمن إحصائيات المناطق.',
+                ),
                 trailing: Text(
                   '$unassignedAreaCount',
                   style: const TextStyle(
@@ -272,20 +296,30 @@ class AreaStatisticsSection extends StatelessWidget {
 
                       const SizedBox(height: 14),
 
+                      // Review and operational counters.
                       Wrap(
                         spacing: 8,
                         runSpacing: 8,
                         children: [
-                          _statusChip('جديدة', area.pendingCount, Colors.blue),
+                          _statusChip(
+                            'بانتظار المراجعة',
+                            area.awaitingReviewCount,
+                            Colors.deepPurple,
+                          ),
+                          _statusChip(
+                            'قيد الانتظار',
+                            area.pendingCount,
+                            Colors.blue,
+                          ),
                           _statusChip(
                             'قيد المعالجة',
                             area.inProgressCount,
-                            Colors.orange,
+                            Colors.orange.shade800,
                           ),
                           _statusChip(
-                            'مكتملة',
+                            'تم الحل',
                             area.resolvedCount,
-                            Colors.green,
+                            Colors.green.shade800,
                           ),
                         ],
                       ),
@@ -293,9 +327,11 @@ class AreaStatisticsSection extends StatelessWidget {
                       const SizedBox(height: 12),
 
                       Text(
-                        'التصنيف الأكثر تكراراً: '
-                        '${area.topCategory} '
-                        '(${area.topCategoryCount})',
+                        area.topCategoryCount > 0
+                            ? 'التصنيف الرسمي الأكثر تكراراً: '
+                                  '${area.topCategory} '
+                                  '(${area.topCategoryCount})'
+                            : 'لا توجد تصنيفات رسمية معتمدة',
                         style: const TextStyle(fontWeight: FontWeight.w500),
                       ),
                     ],

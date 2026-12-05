@@ -1,11 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../app/router.dart';
 import '../../../core/services/report_service.dart';
 import '../../../models/report_model.dart';
-import '../../../models/user_role.dart';
 
 import '../widgets/report_card.dart';
+import '../logic/reports_access_loader.dart';
 
 class ReportsScreen extends StatefulWidget {
   const ReportsScreen({super.key});
@@ -16,6 +17,21 @@ class ReportsScreen extends StatefulWidget {
 
 class _ReportsScreenState extends State<ReportsScreen> {
   String selectedStatus = 'All';
+  String? get selectedFirestoreStatus {
+    switch (selectedStatus) {
+      case 'Pending':
+        return 'pending';
+
+      case 'In Progress':
+        return 'in_progress';
+
+      case 'Resolved':
+        return 'resolved';
+
+      default:
+        return null;
+    }
+  }
 
   final ReportService _reportService = ReportService();
   late Future<List<ReportModel>> _reportsFuture;
@@ -26,24 +42,31 @@ class _ReportsScreenState extends State<ReportsScreen> {
     _reportsFuture = _loadReports();
   }
 
-  // TODO: Connect this method to the Reports UI after emulator setup.
+  // City mode is opt-in and emulator-only until the coordinated cutover.
+  static const _useEmulators = bool.fromEnvironment('USE_FIREBASE_EMULATORS');
+  static const _cityRequested = bool.fromEnvironment(
+    'ENABLE_CITY_REPORTS_PREVIEW',
+  );
   Future<List<ReportModel>> _loadReports() async {
     final user = roleService.getCurrentUser();
     if (user == null) {
       throw StateError('User is not authenticated.');
     }
 
-    switch (user.role) {
-      case UserRole.citizen:
-        return _reportService.getCitizenReports(user.id);
-
-      case UserRole.employee:
-        final municipalityId = await _reportService.getEmployeeMunicipalityId(
-          user.id,
-        );
-
-        return _reportService.getEmployeeReports(municipalityId);
-    }
+    return ReportsAccessLoader(
+      getCitizenReports: _reportService.getCitizenReports,
+      getEmployeeCityId: _reportService.getEmployeeCityId,
+      getEmployeeReports: _reportService.getEmployeeReports,
+      getLegacyMunicipalityId: _reportService.getEmployeeMunicipalityId,
+      getLegacyReports: _reportService.getLegacyMunicipalityReports,
+    ).load(
+      userId: user.id,
+      role: user.role,
+      useCity: ReportsAccessLoader.cityPreviewEnabled(
+        useEmulators: _useEmulators,
+        cityRequested: _cityRequested,
+      ),
+    );
   }
 
   @override
@@ -86,12 +109,13 @@ class _ReportsScreenState extends State<ReportsScreen> {
                   return const Center(child: Text('Unable to load reports.'));
                 }
 
+                final filterStatus = selectedFirestoreStatus;
+
                 final reports = (snapshot.data ?? <ReportModel>[]).where((
                   report,
                 ) {
-                  return selectedStatus == 'All' ||
-                      report.status.trim().toLowerCase() ==
-                          selectedStatus.trim().toLowerCase();
+                  return filterStatus == null ||
+                      report.status.trim().toLowerCase() == filterStatus;
                 }).toList();
 
                 if (reports.isEmpty) {
@@ -105,12 +129,19 @@ class _ReportsScreenState extends State<ReportsScreen> {
                   itemBuilder: (context, index) {
                     final report = reports[index];
 
-                    return ReportCard(
-                      reportId: report.reportId,
-                      category: report.category,
-                      status: report.status,
-                      date:
-                          '${report.createdAt.day}/${report.createdAt.month}/${report.createdAt.year}',
+                    return InkWell(
+                      onTap: () {
+                        context.push(
+                          '/reports/${Uri.encodeComponent(report.reportId)}',
+                        );
+                      },
+                      child: ReportCard(
+                        reportId: report.reportId,
+                        category: report.category,
+                        status: report.status,
+                        date:
+                            '${report.createdAt.day}/${report.createdAt.month}/${report.createdAt.year}',
+                      ),
                     );
                   },
                 );

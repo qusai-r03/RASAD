@@ -1,0 +1,176 @@
+rules_version = '2';
+
+// Candidate city rules for emulator testing only. Not the deployed rules.
+// Member 2 and Member 4 must integrate trusted review, status and audit writes.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function activeCitizen() {
+      return request.auth != null
+        && exists(/databases/$(database)/documents/citizens/$(request.auth.uid))
+        && get(/databases/$(database)/documents/citizens/$(request.auth.uid)).data.role == 'citizen'
+        && get(/databases/$(database)/documents/citizens/$(request.auth.uid)).data.accountStatus == 'active';
+    }
+    function activeEmployee() {
+      return request.auth != null
+        && exists(/databases/$(database)/documents/employees/$(request.auth.uid))
+        && get(/databases/$(database)/documents/employees/$(request.auth.uid)).data.role == 'employee'
+        && get(/databases/$(database)/documents/employees/$(request.auth.uid)).data.accountStatus == 'active';
+    }
+    function employeeCity() {
+      return get(/databases/$(database)/documents/employees/$(request.auth.uid)).data.get('cityId', null);
+    }
+    function validCityId(id) {
+      return id is string && id.matches('^[a-z0-9]+([_-][a-z0-9]+)*$');
+    }
+    function ownCity() {
+      return activeEmployee() && validCityId(employeeCity())
+        && resource.data.cityId == employeeCity();
+    }
+    function changesOnly(field) {
+      let keys = request.resource.data.diff(resource.data).affectedKeys();
+      return keys.hasOnly([field]) && keys.hasAny([field]);
+    }
+    function validPriority() {
+      return changesOnly('priority')
+        && request.resource.data.get('priority', null) in ['low', 'medium', 'high'];
+    }
+    function validCategory() {
+      return changesOnly('officialCategory')
+        && request.resource.data.get('officialCategory', null) in
+          ['pothole', 'garbage', 'street_light', 'water_leak'];
+    }
+    // Isolated operation candidate; final audit-enforced backend still pending.
+    function validStatusTransition() {
+      let before = resource.data;
+      let after = request.resource.data;
+      let keys = after.diff(before).affectedKeys();
+      return before.get('reviewStatus', null) == 'approved'
+        && (
+          (before.get('status', null) == 'pending'
+            && after.status == 'in_progress'
+            && before.get('workStartedAt', null) == null
+            && keys.hasOnly(['status', 'workStartedAt'])
+            && keys.hasAll(['status', 'workStartedAt'])
+            && after.workStartedAt == request.time)
+          || (before.get('status', null) == 'in_progress'
+            && after.status == 'resolved'
+            && before.get('workStartedAt', null) is timestamp
+            && before.get('resolvedAt', null) == null
+            && keys.hasOnly(['status', 'resolvedAt'])
+            && keys.hasAll(['status', 'resolvedAt'])
+            && after.resolvedAt == request.time)
+        );
+    }
+    function validConfirmation() {
+      return activeCitizen()
+        && resource.data.citizenId == request.auth.uid
+        && resource.data.get('reviewStatus', null) == 'approved'
+        && resource.data.get('status', null) == 'resolved'
+        && resource.data.get('resolvedAt', null) is timestamp
+        && resource.data.get('citizenConfirmedAt', null) == null
+        && changesOnly('citizenConfirmedAt')
+        && request.resource.data.citizenConfirmedAt == request.time;
+    }
+    function canAccessNotes(reportId) {
+      let report = get(/databases/$(database)/documents/reports/$(reportId)).data;
+      return activeEmployee() && validCityId(employeeCity())
+        && report.get('cityId', null) == employeeCity();
+    }
+    // Atomic initial review candidate. Both report and fixed audit event
+    // must be written together; all recorded values are checked against state.
+    function reviewTransition(before, after) {
+      let keys = after.diff(before).affectedKeys();
+      return before.get('reviewStatus', null) in [null, 'pending', 'awaiting_review']
+        && before.get('status', null) == 'pending'
+        && before.get('reviewedAt', null) == null
+        && before.get('reviewedBy', null) == null
+        && keys.hasOnly(['reviewStatus','reviewedBy','reviewedAt','rejectionReason','officialCategory','priority'])
+        && after.reviewedBy == request.auth.uid
+        && after.reviewedAt == request.time
+        && (
+          (after.reviewStatus == 'approved'
+            && after.officialCategory in ['pothole','garbage','street_light','water_leak']
+            && after.priority in ['low','medium','high']
+            && after.get('rejectionReason', null) == null)
+          || (after.reviewStatus == 'rejected'
+            && after.get('officialCategory', null) == before.get('officialCategory', null)
+            && after.get('priority', null) == before.get('priority', null)
+            && after.rejectionReason is string
+            && after.rejectionReason.size() <= 500
+            && after.rejectionReason.matches('(?s).*[^\\s].*'))
+        );
+    }
+    function validReviewAudit(reportId, before, after, event) {
+      return event.keys().hasOnly(['reportId','actorUid','action','cityId','oldValues','newValues','createdAt'])
+        && event.reportId == reportId
+        && event.actorUid == request.auth.uid
+        && event.cityId == before.cityId
+        && event.createdAt == request.time
+        && event.action == (after.reviewStatus == 'approved' ? 'complaint_approved' : 'complaint_rejected')
+        && event.oldValues == {
+          'reviewStatus': before.get('reviewStatus', null),
+          'officialCategory': before.get('officialCategory', null),
+          'priority': before.get('priority', null)
+        }
+        && event.newValues == {
+          'reviewStatus': after.reviewStatus,
+          'officialCategory': after.get('officialCategory', null),
+          'priority': after.get('priority', null),
+          'rejectionReason': after.get('rejectionReason', null)
+        };
+    }
+    function atomicReview(reportId) {
+      let auditPath = /databases/$(database)/documents/reports/$(reportId)/auditHistory/initial-review;
+      return reviewTransition(resource.data, request.resource.data)
+        && !exists(auditPath)
+        && existsAfter(auditPath)
+        && validReviewAudit(reportId, resource.data, request.resource.data, getAfter(auditPath).data);
+    }
+    function atomicAuditCreate(reportId) {
+      let reportPath = /databases/$(database)/documents/reports/$(reportId);
+      let before = get(reportPath).data;
+      let after = getAfter(reportPath).data;
+      return activeEmployee() && validCityId(employeeCity())
+        && before.cityId == employeeCity()
+        && reviewTransition(before, after)
+        && validReviewAudit(reportId, before, after, request.resource.data);
+    }
+    match /citizens/{uid} {
+      allow get: if request.auth != null && request.auth.uid == uid;
+      allow list, create, update, delete: if false;
+    }
+    match /employees/{uid} {
+      allow get: if request.auth != null && request.auth.uid == uid;
+      allow list, create, update, delete: if false;
+    }
+    match /reports/{reportId} {
+      allow get, list: if (activeCitizen() && resource.data.citizenId == request.auth.uid)
+        || ownCity();
+      allow create, delete: if false;
+      // Review decisions must use a trusted atomic backend with audit history.
+      // Do not allow the legacy single-field reviewStatus write to bypass it.
+      allow update: if ownCity() && (validPriority() || validCategory() || validStatusTransition() || atomicReview(reportId));
+      allow update: if validConfirmation();
+
+      match /auditHistory/{eventId} {
+        allow get, list: if canAccessNotes(reportId);
+        allow create: if eventId == 'initial-review' && atomicAuditCreate(reportId);
+        allow update, delete: if false;
+      }
+
+      // Internal employee notes only. Citizen-facing history is separate.
+      match /employeeNotes/{noteId} {
+        allow get, list: if canAccessNotes(reportId);
+        allow create: if canAccessNotes(reportId)
+          && request.resource.data.keys().hasOnly(['text', 'employeeId', 'createdAt'])
+          && request.resource.data.keys().hasAll(['text', 'employeeId', 'createdAt'])
+          && request.resource.data.employeeId == request.auth.uid
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.text is string
+          && request.resource.data.text.size() <= 500
+          && request.resource.data.text.matches('(?s).*[^\\s].*');
+        allow update, delete: if false;
+      }
+    }
+  }
+}

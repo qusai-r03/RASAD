@@ -4,37 +4,50 @@ import 'report_service.dart';
 class AreaReportStats {
   final String areaId;
   final String areaName;
+
   final int totalCount;
+  final int awaitingReviewCount;
   final int pendingCount;
   final int inProgressCount;
   final int resolvedCount;
+  final int rejectedCount;
 
   const AreaReportStats({
     required this.areaId,
     required this.areaName,
     required this.totalCount,
+    required this.awaitingReviewCount,
     required this.pendingCount,
     required this.inProgressCount,
     required this.resolvedCount,
+    required this.rejectedCount,
   });
 }
 
 class EmployeeHomeData {
-  final String municipalityId;
+  final String cityId;
+  final String cityName;
+
   final List<ReportModel> reports;
+
+  final int awaitingReviewCount;
   final int pendingCount;
   final int inProgressCount;
   final int resolvedCount;
+  final int rejectedCount;
 
   final List<AreaReportStats> areaStatistics;
   final int unassignedAreaCount;
 
   const EmployeeHomeData({
-    required this.municipalityId,
+    required this.cityId,
+    required this.cityName,
     required this.reports,
+    required this.awaitingReviewCount,
     required this.pendingCount,
     required this.inProgressCount,
     required this.resolvedCount,
+    required this.rejectedCount,
     this.areaStatistics = const [],
     this.unassignedAreaCount = 0,
   });
@@ -50,20 +63,53 @@ class EmployeeHomeService {
   EmployeeHomeService({ReportService? reportService})
     : _reportService = reportService ?? ReportService();
 
-  // Normalize all supported status formats.
-  static String _normalizeStatus(String status) {
-    return status.trim().toLowerCase().replaceAll(RegExp(r'[\s_-]+'), '');
+  // Normalize supported status formats.
+  static String _normalizeStatus(String? status) {
+    return (status ?? '').trim().toLowerCase().replaceAll(
+      RegExp(r'[\s_-]+'),
+      '',
+    );
   }
 
-  static int _countStatus(Iterable<ReportModel> reports, String status) {
+  // Legacy reports without a review status
+  // are treated as awaiting review.
+  static bool _isAwaitingReview(ReportModel report) {
+    final reviewStatus = _normalizeStatus(report.reviewStatus);
+
+    return reviewStatus.isEmpty ||
+        reviewStatus == 'pending' ||
+        reviewStatus == 'awaitingreview';
+  }
+
+  static bool _isApproved(ReportModel report) {
+    return _normalizeStatus(report.reviewStatus) == 'approved';
+  }
+
+  static bool _isRejected(ReportModel report) {
+    return _normalizeStatus(report.reviewStatus) == 'rejected';
+  }
+
+  static int _countAwaitingReview(Iterable<ReportModel> reports) {
+    return reports.where(_isAwaitingReview).length;
+  }
+
+  static int _countRejected(Iterable<ReportModel> reports) {
+    return reports.where(_isRejected).length;
+  }
+
+  // Operational statuses count approved reports only.
+  static int _countApprovedStatus(
+    Iterable<ReportModel> reports,
+    String status,
+  ) {
     final target = _normalizeStatus(status);
 
-    return reports
-        .where((report) => _normalizeStatus(report.status) == target)
-        .length;
+    return reports.where((report) {
+      return _isApproved(report) && _normalizeStatus(report.status) == target;
+    }).length;
   }
 
-  // Aggregate reports by their assigned area.
+  // Areas are used for statistics, not authorization.
   static List<AreaReportStats> aggregateByArea(List<ReportModel> reports) {
     final groupedReports = <String, List<ReportModel>>{};
 
@@ -92,35 +138,58 @@ class EmployeeHomeService {
         AreaReportStats(
           areaId: entry.key,
           areaName: name ?? entry.key,
+
+          // Include all reports assigned to this area.
           totalCount: areaReports.length,
-          pendingCount: _countStatus(areaReports, 'pending'),
-          inProgressCount: _countStatus(areaReports, 'in progress'),
-          resolvedCount: _countStatus(areaReports, 'resolved'),
+
+          awaitingReviewCount: _countAwaitingReview(areaReports),
+
+          pendingCount: _countApprovedStatus(areaReports, 'pending'),
+
+          inProgressCount: _countApprovedStatus(areaReports, 'in_progress'),
+
+          resolvedCount: _countApprovedStatus(areaReports, 'resolved'),
+
+          rejectedCount: _countRejected(areaReports),
         ),
       );
     }
 
-    statistics.sort((a, b) => b.totalCount.compareTo(a.totalCount));
+    // Sort by report count, then area ID for stable ordering.
+    statistics.sort((a, b) {
+      final comparison = b.totalCount.compareTo(a.totalCount);
+
+      if (comparison != 0) {
+        return comparison;
+      }
+
+      return a.areaId.compareTo(b.areaId);
+    });
 
     return statistics;
   }
 
   Future<EmployeeHomeData> load(String employeeUid) async {
-    // Get the employee's municipality.
-    final municipalityId = await _reportService.getEmployeeMunicipalityId(
+    // Fetch city ID and city name in one profile read.
+    final assignment = await _reportService.getEmployeeCityAssignment(
       employeeUid,
     );
 
-    // Fetch reports belonging to that municipality only.
-    final reports = await _reportService.getEmployeeReports(municipalityId);
+    final cityId = assignment.cityId;
+    final cityName = assignment.cityName;
+
+    // Fetch reports belonging to the employee's city.
+    final reports = List<ReportModel>.of(
+      await _reportService.getEmployeeReports(cityId),
+    );
 
     // Newest reports first.
     reports.sort((a, b) => b.createdAt.compareTo(a.createdAt));
 
-    // Calculate area statistics.
+    // Aggregate all city reports by area.
     final areaStatistics = aggregateByArea(reports);
 
-    // Count reports without an assigned area.
+    // Reports without an assigned area remain in city totals.
     final unassignedAreaCount = reports.where((report) {
       final areaId = report.areaId?.trim();
 
@@ -128,11 +197,20 @@ class EmployeeHomeService {
     }).length;
 
     return EmployeeHomeData(
-      municipalityId: municipalityId,
+      cityId: cityId,
+      cityName: cityName,
       reports: reports,
-      pendingCount: _countStatus(reports, 'pending'),
-      inProgressCount: _countStatus(reports, 'in progress'),
-      resolvedCount: _countStatus(reports, 'resolved'),
+
+      awaitingReviewCount: _countAwaitingReview(reports),
+
+      pendingCount: _countApprovedStatus(reports, 'pending'),
+
+      inProgressCount: _countApprovedStatus(reports, 'in_progress'),
+
+      resolvedCount: _countApprovedStatus(reports, 'resolved'),
+
+      rejectedCount: _countRejected(reports),
+
       areaStatistics: areaStatistics,
       unassignedAreaCount: unassignedAreaCount,
     );

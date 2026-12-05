@@ -15,7 +15,20 @@ const bool useFirebaseEmulators = bool.fromEnvironment(
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+  // Use a demo project identity only for the explicit city preview.
+  // The normal production and legacy emulator configuration stay unchanged.
+  const cityPreview = useFirebaseEmulators &&
+      bool.fromEnvironment('ENABLE_CITY_REPORTS_PREVIEW');
+  await Firebase.initializeApp(
+    options: cityPreview
+        ? const FirebaseOptions(
+            apiKey: 'demo-api-key',
+            appId: '1:1234567890:web:1234567890abcdef',
+            messagingSenderId: '1234567890',
+            projectId: 'demo-rasd',
+          )
+        : DefaultFirebaseOptions.currentPlatform,
+  );
 
   if (useFirebaseEmulators) {
     final host = kIsWeb

@@ -3,44 +3,82 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 class ReportModel {
   final String reportId;
   final String citizenId;
+  // Legacy data only. Never use as a fallback for city authorization.
   final String? municipalityId;
-
-  // Week 3: Area information.
+  final String? cityId;
+  final String? cityName;
   final String? areaId;
   final String? areaName;
 
+  // Existing report category.
   final String category;
+
+  // Week 3 classification fields.
+  final String? aiPredictedCategory;
+  final String? citizenSelectedCategory;
+  final String? officialCategory;
+
+  // Employee review status.
+  final String? reviewStatus;
+  final String? reviewedBy;
+  final DateTime? reviewedAt;
+  final String? rejectionReason;
+
   final String description;
   final String status;
   final String priority;
   final double latitude;
   final double longitude;
   final DateTime createdAt;
+  final DateTime? workStartedAt;
+  final DateTime? resolvedAt;
+  final DateTime? citizenConfirmedAt;
   final String? imageUrl;
 
   const ReportModel({
     required this.reportId,
     required this.citizenId,
     this.municipalityId,
+    this.cityId,
+    this.cityName,
     this.areaId,
     this.areaName,
     required this.category,
+    this.aiPredictedCategory,
+    this.citizenSelectedCategory,
+    this.officialCategory,
+    this.reviewStatus,
+    this.reviewedBy,
+    this.reviewedAt,
+    this.rejectionReason,
     required this.description,
     required this.status,
     required this.priority,
     required this.latitude,
     required this.longitude,
     required this.createdAt,
+    this.workStartedAt,
+    this.resolvedAt,
+    this.citizenConfirmedAt,
     this.imageUrl,
   });
 
+  /// Official category for approved-category statistics only.
+  /// Pending, rejected, legacy and incomplete reviews are not classified.
+  /// This does not filter operational counters or grant access to a report.
+  String? get approvedStatisticsCategory {
+    if (reviewStatus != 'approved') return null;
+    const categories = {'pothole', 'garbage', 'street_light', 'water_leak'};
+    return categories.contains(officialCategory) ? officialCategory : null;
+  }
+
+  // Legacy serialization retained for compatibility. Not an update payload.
+  // Use explicit authorized operations for geographic, review and history writes.
   Map<String, dynamic> toFirestore() {
     return {
       'reportId': reportId,
       'citizenId': citizenId,
       'municipalityId': municipalityId,
-      'areaId': areaId,
-      'areaName': areaName,
       'category': category,
       'description': description,
       'status': status,
@@ -52,6 +90,48 @@ class ReportModel {
     };
   }
 
+  /// Complete data snapshot for transport/export, not a client write operation.
+  Map<String, dynamic> toSnapshotMap() => {
+    ...toFirestore(),
+    'cityId': cityId,
+    'cityName': cityName,
+    'areaId': areaId,
+    'areaName': areaName,
+    'aiPredictedCategory': aiPredictedCategory,
+    'citizenSelectedCategory': citizenSelectedCategory,
+    'officialCategory': officialCategory,
+    'reviewStatus': reviewStatus,
+    'reviewedBy': reviewedBy,
+    'reviewedAt': reviewedAt == null ? null : Timestamp.fromDate(reviewedAt!),
+    'rejectionReason': rejectionReason,
+    'workStartedAt': workStartedAt == null ? null : Timestamp.fromDate(workStartedAt!),
+    'resolvedAt': resolvedAt == null ? null : Timestamp.fromDate(resolvedAt!),
+    'citizenConfirmedAt': citizenConfirmedAt == null ? null : Timestamp.fromDate(citizenConfirmedAt!),
+  };
+
+  // Reject malformed identifiers rather than normalize them into valid IDs.
+  static String? _readIdentifier(dynamic value) {
+    if (value is! String || value.isEmpty || value.trim() != value) {
+      return null;
+    }
+    return value;
+  }
+
+  static DateTime? _readOptionalTimestamp(dynamic value) =>
+      value is Timestamp ? value.toDate() : null;
+
+  // Safely read optional string values.
+  static String? _readOptionalString(dynamic value) {
+    if (value is! String) {
+      return null;
+    }
+
+    final trimmedValue = value.trim();
+
+    return trimmedValue.isEmpty ? null : trimmedValue;
+  }
+
+  // Convert a real Firestore document into ReportModel.
   factory ReportModel.fromFirestore(
     DocumentSnapshot<Map<String, dynamic>> document,
   ) {
@@ -61,19 +141,56 @@ class ReportModel {
       throw StateError('Report document does not exist.');
     }
 
+    return ReportModel.fromMap(data, document.id);
+  }
+
+  // Convert raw report data into ReportModel.
+  // This also allows unit testing without mocking DocumentSnapshot.
+  factory ReportModel.fromMap(Map<String, dynamic> data, String documentId) {
     return ReportModel(
-      reportId: data['reportId'] as String? ?? document.id,
+      reportId: data['reportId'] as String? ?? documentId,
+
       citizenId: data['citizenId'] as String,
-      municipalityId: data['municipalityId'] as String?,
-      areaId: data['areaId'] as String?,
-      areaName: data['areaName'] as String?,
+
+      municipalityId: _readIdentifier(data['municipalityId']),
+      cityId: _readIdentifier(data['cityId']),
+      cityName: _readOptionalString(data['cityName']),
+      areaId: _readIdentifier(data['areaId']),
+      areaName: _readOptionalString(data['areaName']),
+
+      // Existing report category.
       category: data['category'] as String,
+
+      // Independent classification fields.
+      aiPredictedCategory: _readOptionalString(data['aiPredictedCategory']),
+
+      citizenSelectedCategory: _readOptionalString(
+        data['citizenSelectedCategory'],
+      ),
+
+      officialCategory: _readOptionalString(data['officialCategory']),
+
+      // Employee review decision.
+      reviewStatus: _readOptionalString(data['reviewStatus']),
+      reviewedBy: _readIdentifier(data['reviewedBy']),
+      reviewedAt: _readOptionalTimestamp(data['reviewedAt']),
+      rejectionReason: _readOptionalString(data['rejectionReason']),
+
       description: data['description'] as String,
+
       status: data['status'] as String,
+
       priority: data['priority'] as String,
+
       latitude: (data['latitude'] as num).toDouble(),
+
       longitude: (data['longitude'] as num).toDouble(),
+
       createdAt: (data['createdAt'] as Timestamp).toDate(),
+      workStartedAt: _readOptionalTimestamp(data['workStartedAt']),
+      resolvedAt: _readOptionalTimestamp(data['resolvedAt']),
+      citizenConfirmedAt: _readOptionalTimestamp(data['citizenConfirmedAt']),
+
       imageUrl: data['imageUrl'] as String?,
     );
   }

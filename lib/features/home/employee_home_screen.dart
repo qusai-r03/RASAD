@@ -56,6 +56,42 @@ class _EmployeeHomeScreenState extends State<EmployeeHomeScreen> {
         .showSnackBar(const SnackBar(content: Text('الخريطة ستتوفر قريباً')));
   }
 
+  String _normalizeStatus(String? status) {
+    return (status ?? '').trim().toLowerCase().replaceAll(
+      RegExp(r'[\s_-]+'),
+      '',
+    );
+  }
+
+  String _reportStatusLabel(ReportModel report) {
+    final reviewStatus = _normalizeStatus(report.reviewStatus);
+
+    if (reviewStatus.isEmpty ||
+        reviewStatus == 'pending' ||
+        reviewStatus == 'awaitingreview') {
+      return 'بانتظار المراجعة';
+    }
+
+    if (reviewStatus == 'rejected') {
+      return 'مرفوض';
+    }
+
+    if (reviewStatus == 'approved') {
+      switch (_normalizeStatus(report.status)) {
+        case 'pending':
+          return 'قيد الانتظار';
+        case 'inprogress':
+          return 'قيد المعالجة';
+        case 'resolved':
+          return 'تم الحل';
+        default:
+          return 'حالة غير معروفة';
+      }
+    }
+
+    return 'حالة غير معروفة';
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -84,7 +120,8 @@ class _EmployeeHomeScreenState extends State<EmployeeHomeScreen> {
                       const SizedBox(height: 12),
                       const Text(
                         'تعذر تحميل بيانات الموظف.\n'
-                        'تأكد من وجود حساب الموظف وبلديته في Firestore.',
+                        'تأكد من تفعيل الحساب وربطه بمدينة '
+                        'وتوفر صلاحية الوصول إلى البلاغات.',
                         textAlign: TextAlign.center,
                       ),
                       const SizedBox(height: 16),
@@ -144,7 +181,7 @@ class _EmployeeHomeScreenState extends State<EmployeeHomeScreen> {
                     const SizedBox(height: 6),
 
                     Text(
-                      'لوحة موظف البلدية: ${data.municipalityId}',
+                      'لوحة موظف مدينة: ${data.cityName}',
                       style: const TextStyle(
                         color: AppColors.muted,
                         fontSize: 14,
@@ -153,19 +190,41 @@ class _EmployeeHomeScreenState extends State<EmployeeHomeScreen> {
 
                     const SizedBox(height: 22),
 
-                    // Report Status Counters
+                    // Total City Reports
+                    _statCard(
+                      value: data.totalCount,
+                      label: 'إجمالي بلاغات المدينة',
+                      icon: Icons.assignment_outlined,
+                      background: AppColors.primarySoft,
+                      foreground: AppColors.primary,
+                    ),
+
+                    const SizedBox(height: 10),
+
+                    // Awaiting Review Counter
+                    _statCard(
+                      value: data.awaitingReviewCount,
+                      label: 'بانتظار المراجعة',
+                      icon: Icons.fact_check_outlined,
+                      background: const Color(0xFFEDE9FE),
+                      foreground: const Color(0xFF6D28D9),
+                    ),
+
+                    const SizedBox(height: 10),
+
+                    // Approved Complaint Status Counters
                     Row(
                       children: [
                         Expanded(
                           child: _statCard(
                             value: data.pendingCount,
-                            label: 'بلاغات جديدة',
+                            label: 'قيد الانتظار',
                             icon: Icons.description_outlined,
                             background: AppColors.newBg,
                             foreground: AppColors.newFg,
                           ),
                         ),
-                        const SizedBox(width: 8),
+                        const SizedBox(width: 10),
                         Expanded(
                           child: _statCard(
                             value: data.inProgressCount,
@@ -175,17 +234,17 @@ class _EmployeeHomeScreenState extends State<EmployeeHomeScreen> {
                             foreground: AppColors.progressFg,
                           ),
                         ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: _statCard(
-                            value: data.resolvedCount,
-                            label: 'مكتملة',
-                            icon: Icons.check_circle_outline,
-                            background: AppColors.doneBg,
-                            foreground: AppColors.doneFg,
-                          ),
-                        ),
                       ],
+                    ),
+
+                    const SizedBox(height: 10),
+
+                    _statCard(
+                      value: data.resolvedCount,
+                      label: 'تم الحل',
+                      icon: Icons.check_circle_outline,
+                      background: AppColors.doneBg,
+                      foreground: AppColors.doneFg,
                     ),
 
                     const SizedBox(height: 20),
@@ -197,7 +256,7 @@ class _EmployeeHomeScreenState extends State<EmployeeHomeScreen> {
                       label: const Text('عرض الخريطة'),
                     ),
 
-                    // Week 3: Area Statistics UI
+                    // Area Statistics
                     const SizedBox(height: 24),
 
                     AreaStatisticsSection.fromHomeData(data),
@@ -234,7 +293,7 @@ class _EmployeeHomeScreenState extends State<EmployeeHomeScreen> {
                         ),
                         child: const Center(
                           child: Text(
-                            'لا توجد بلاغات لهذه البلدية حالياً',
+                            'لا توجد بلاغات لهذه المدينة حالياً',
                             textAlign: TextAlign.center,
                           ),
                         ),
@@ -261,6 +320,7 @@ class _EmployeeHomeScreenState extends State<EmployeeHomeScreen> {
     required Color foreground,
   }) {
     return Container(
+      width: double.infinity,
       padding: const EdgeInsets.symmetric(vertical: 18, horizontal: 8),
       decoration: BoxDecoration(
         color: background,
@@ -303,7 +363,7 @@ class _EmployeeHomeScreenState extends State<EmployeeHomeScreen> {
           color: AppColors.primary,
         ),
         title: Text(
-          report.category,
+          report.approvedStatisticsCategory ?? report.category,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
         ),
@@ -313,11 +373,9 @@ class _EmployeeHomeScreenState extends State<EmployeeHomeScreen> {
           overflow: TextOverflow.ellipsis,
         ),
         trailing: Text(
-          report.status,
+          _reportStatusLabel(report),
           style: const TextStyle(color: AppColors.muted, fontSize: 12),
         ),
-
-        // Week 3: Navigate to the selected report details.
         onTap: () =>
             context.push('/reports/${Uri.encodeComponent(report.reportId)}'),
       ),
