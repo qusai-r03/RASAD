@@ -26,9 +26,23 @@ service cloud.firestore {
       return activeEmployee() && validCityId(employeeCity())
         && resource.data.cityId == employeeCity();
     }
-    function changesOnly(field) {
+    // Cheap dispatch by changed fields before expensive document/audit checks.
+    // Each full validator still checks authorization, state and atomicity.
+    function reportUpdate(reportId) {
       let keys = request.resource.data.diff(resource.data).affectedKeys();
-      return keys.hasOnly([field]) && keys.hasAny([field]);
+      return request.auth != null && (
+        keys.hasAny(['reviewStatus'])
+          ? (keys.hasOnly(['reviewStatus','reviewedBy','reviewedAt','rejectionReason','officialCategory','priority'])
+            && ownCity() && atomicReview(reportId))
+          : keys.hasAny(['lastCorrectionRequestId'])
+            ? (keys.hasOnly(['status','resolvedAt','citizenConfirmedAt','lastCorrectionRequestId'])
+              && keys.hasAll(['status','lastCorrectionRequestId'])
+              && ownCity() && atomicReopen(reportId))
+            : (keys.hasAny(['lastAuditId'])
+              && keys.hasOnly(['priority','officialCategory','status','workStartedAt','resolvedAt','citizenConfirmedAt','lastAuditId'])
+              && keys.hasAny(['priority','officialCategory','status','citizenConfirmedAt'])
+              && atomicEdit(reportId))
+      );
     }
     // Each post-review edit must append a new, immutable matching event.
     // The report's lastAuditId is the atomic link, not an authorization token.
@@ -90,10 +104,10 @@ service cloud.firestore {
         && event.actorUid == request.auth.uid
         && event.cityId == before.get('cityId', null)
         && event.createdAt == request.time
-        && event.oldValues == editValues(before)
-        && event.newValues == editValues(after)
         && editActor(before, event.action)
-        && editTransition(before, after, event.action);
+        && editTransition(before, after, event.action)
+        && event.oldValues == editValues(before)
+        && event.newValues == editValues(after);
     }
     function validEditId(id) {
       return id is string && id.matches('^[A-Za-z0-9]{20}$');
@@ -212,12 +226,12 @@ service cloud.firestore {
         && event.actorUid == request.auth.uid && event.cityId == parent.cityId
         && event.createdAt == request.time
         && event.action == (after.status == 'accepted' ? 'correction_accepted' : 'correction_rejected')
+        && correctionDecisionValid(reportId, requestId, before, after, parent, next)
         && event.oldValues == {'requestStatus': before.status, 'complaintStatus': parent.status,
           'resolvedAt': parent.get('resolvedAt', null), 'citizenConfirmedAt': parent.get('citizenConfirmedAt', null)}
         && event.newValues == {'requestStatus': after.status, 'complaintStatus': next.status,
           'resolvedAt': next.get('resolvedAt', null), 'citizenConfirmedAt': next.get('citizenConfirmedAt', null),
-          'reopened': after.reopened, 'decisionReason': after.get('decisionReason', null)}
-        && correctionDecisionValid(reportId, requestId, before, after, parent, next);
+          'reopened': after.reopened, 'decisionReason': after.get('decisionReason', null)};
     }
     function atomicReopen(reportId) {
       let id = request.resource.data.get('lastCorrectionRequestId', '');
@@ -241,12 +255,13 @@ service cloud.firestore {
       allow create, delete: if false;
       // Review decisions must use a trusted atomic backend with audit history.
       // Do not allow the legacy single-field reviewStatus write to bypass it.
-      allow update: if (ownCity() && atomicReview(reportId)) || atomicEdit(reportId) || atomicReopen(reportId);
+      allow update: if reportUpdate(reportId);
 
       match /auditHistory/{eventId} {
         allow get, list: if canAccessNotes(reportId);
-        allow create: if (eventId == 'initial-review' && atomicAuditCreate(reportId))
-          || atomicEditEvent(reportId, eventId);
+        allow create: if request.auth != null && (eventId == 'initial-review'
+          ? atomicAuditCreate(reportId)
+          : (validEditId(eventId) && atomicEditEvent(reportId, eventId)));
         allow update, delete: if false;
       }
 
