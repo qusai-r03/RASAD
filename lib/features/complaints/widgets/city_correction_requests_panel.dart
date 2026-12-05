@@ -55,8 +55,11 @@ class _CityCorrectionRequestsPanelState extends State<CityCorrectionRequestsPane
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Correction request submitted.')));
     } catch (_) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Unable to submit correction request.')));
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Unable to submit correction request.')),
+        );
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
