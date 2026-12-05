@@ -120,6 +120,8 @@ class ReportService {
     return municipalityId;
   }
 
+  static const bool _atomicEditsRequested = bool.fromEnvironment('ENABLE_ATOMIC_EDITS_PREVIEW');
+
   // Update report priority.
   Future<void> updateReportPriority({
     required String reportId,
@@ -129,6 +131,10 @@ class ReportService {
       throw ArgumentError('Invalid report priority.');
     }
 
+    if (_atomicEditsRequested) {
+      await _atomicEdit(reportId, 'priority_changed', {'priority': priority});
+      return;
+    }
     await _reportsCollection.doc(reportId).update({'priority': priority});
   }
 
@@ -145,6 +151,10 @@ class ReportService {
       throw ArgumentError('Invalid official category.');
     }
 
+    if (_atomicEditsRequested) {
+      await _atomicEdit(reportId, 'category_corrected', {'officialCategory': officialCategory});
+      return;
+    }
     await _reportsCollection.doc(reportId).update({
       'officialCategory': officialCategory,
     });
@@ -198,16 +208,25 @@ class ReportService {
       'resolved' => 'resolvedAt',
       _ => throw ArgumentError('Invalid complaint status.'),
     };
-    await report.update({
+    final changes = <String, dynamic>{
       'status': status,
       timestampField: FieldValue.serverTimestamp(),
-    });
+    };
+    if (_atomicEditsRequested) {
+      await _atomicEdit(reportId, 'resolution_changed', changes);
+      return;
+    }
+    await report.update(changes);
   }
 
   Future<void> confirmComplaintResolution({required String reportId}) async {
-    await _operationReport(reportId).update({
-      'citizenConfirmedAt': FieldValue.serverTimestamp(),
-    });
+    final report = _operationReport(reportId);
+    final changes = <String, dynamic>{'citizenConfirmedAt': FieldValue.serverTimestamp()};
+    if (_atomicEditsRequested) {
+      await _atomicEdit(reportId, 'citizen_confirmed', changes);
+      return;
+    }
+    await report.update(changes);
   }
 
   Future<void> addEmployeeNote({
@@ -307,6 +326,43 @@ class ReportService {
           'priority': decision == 'approved' ? priority : before['priority'],
           'rejectionReason': decision == 'rejected' ? reason : null,
         },
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+    });
+  }
+
+  static const _auditedFields = [
+    'priority', 'officialCategory', 'status', 'workStartedAt',
+    'resolvedAt', 'citizenConfirmedAt',
+  ];
+
+  Future<void> _atomicEdit(
+    String reportId,
+    String action,
+    Map<String, dynamic> changes,
+  ) async {
+    final report = _operationReport(reportId);
+    final uid = FirebaseAuth.instanceFor(app: _firestore.app).currentUser?.uid;
+    if (uid == null) throw StateError('Authentication required.');
+    final audit = report.collection('auditHistory').doc();
+    await _firestore.runTransaction((transaction) async {
+      final snapshot = await transaction.get(report);
+      final before = snapshot.data();
+      if (before == null || before['reviewStatus'] != 'approved') {
+        throw StateError('An approved report is required.');
+      }
+      final oldValues = <String, dynamic>{
+        for (final field in _auditedFields) field: before[field],
+      };
+      final newValues = <String, dynamic>{...oldValues, ...changes};
+      transaction.update(report, {...changes, 'lastAuditId': audit.id});
+      transaction.set(audit, {
+        'reportId': report.id,
+        'actorUid': uid,
+        'action': action,
+        'cityId': before['cityId'],
+        'oldValues': oldValues,
+        'newValues': newValues,
         'createdAt': FieldValue.serverTimestamp(),
       });
     });
