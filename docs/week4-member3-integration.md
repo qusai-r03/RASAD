@@ -1,6 +1,6 @@
 # Week 4 — Member 3 integration handoff
 
-Status: proposed contract, not a deployed API. Current qusai branch uses Firebase; do not assume Supabase migration is complete. Backend owner and history owner must agree on names and transitions before activation.
+Status: proposed contract, not a deployed API. Current qusai branch uses Firebase; do not assume Supabase migration is complete. Backend owner and history owner must agree on names and transitions before activation. The team has adopted City-Based Authorization + Area-Based Statistics; this supersedes municipality-based authorization after coordinated migration.
 
 ## Operations (logical interface, not existing endpoints)
 
@@ -11,15 +11,15 @@ Status: proposed contract, not a deployed API. Current qusai branch uses Firebas
 | Review correction request | requestId, reportId, decision, decisionReason, reopenResolved, expected version | updated request, any approved complaint change, audit events |
 | Change resolution | reportId, targetStatus, expected version | updated report and audit event |
 
-Derive actor UID, role, municipality, timestamps, original values and request reason type on the server. Never trust client supplied identity, municipality, old values or correction reason type. Verify active employee authorization to the report and request association on every operation. Require current-state/version checks; reject stale or repeated decisions. Return authoritative refreshed records after success.
+Derive actor UID, role, active employee cityId, timestamps, original values and request reason type on the server. Never trust client-supplied identity, cityId, areaId, old values or correction reason type. Match the stored report cityId to the authenticated employee cityId; missing or invalid assignments deny employee access. Area is not an authorization boundary. Never fall back to municipalityId. Verify active employee authorization to the report and request association on every operation. Require current-state/version checks; reject stale or repeated decisions. Return authoritative refreshed records after success.
 
 ## Validation and storage
 
 - Initial review: awaiting_review (legacy pending or missing may be read as awaiting review), resolution pending. Approve requires one of pothole, garbage, street_light, water_leak and priority low/medium/high. Reject requires a nonblank reason. Approval does not advance resolution. Proposed policy: initial decisions terminal; no direct approved/rejected reversal.
 - Normal resolution: approved reports only, pending -> in_progress -> resolved. Accept legacy spelling "in progress" on reads; agree on stored vocabulary with dashboard and map owners before writing.
 - Correction request: pending -> accepted/rejected (agree on accepted vs approved naming). Rejection requires nonblank reason. Explicit reopening is allowed only when accepting a pending incorrect_status request linked to an approved resolved report. Proposed target in_progress. Acceptance alone does not change category or location; the actual approved correction must be validated and applied through a trusted operation as appropriate.
-- Corrected GPS: finite latitude [-90,90], longitude [-180,180], at least one changed coordinate, nonblank reason. Preserve original submitted latitude/longitude, photo, description, AI prediction and citizen category. Use separate official coordinates. Re-evaluate municipality/area routing on the server with approved boundaries; cross-municipality changes require an explicit authorization/transfer policy, not automatic access expansion.
-- Agree on field limits, canonical status values and actual database schema with Member 2. Do not synthesize AI predictions or assign unknown municipalities.
+- Corrected GPS: finite latitude [-90,90], longitude [-180,180], at least one changed coordinate, nonblank reason. Preserve original submitted latitude/longitude, photo, description, AI prediction and citizen category. Use separate official coordinates. Re-evaluate city/area routing on the server using the approved geographic dataset. Same-city area correction may proceed only via the trusted correction operation. Cross-city or unknown-city results must not be automatically committed: require a separately authorized transfer/review process agreed by the team. Re-check the original city assignment at commit time; preserve original GPS and audit the before/after official location and assignment.
+- Agree on field limits, canonical status values and actual database schema with Member 2. Do not synthesize AI predictions or assign unknown cities.
 
 ## Audit contract (Member 4)
 
@@ -38,7 +38,7 @@ The current full details preview is enabled by ENABLE_WEEK4_REVIEW_PREVIEW=true.
 
 ## Required integration acceptance checks
 
-- Unauthorized citizen, guest, suspended or wrong-municipality employee denied.
+- Unauthorized citizen, guest, suspended or wrong-city employee denied.
 - Approval with invalid category/priority and rejection without reason denied.
 - Original data unchanged; official location preserved separately.
 - Stale/duplicate review and correction decisions denied, including concurrent attempts.
@@ -48,6 +48,14 @@ The current full details preview is enabled by ENABLE_WEEK4_REVIEW_PREVIEW=true.
 - Citizen tracking, employee dashboard, approved-public-map visibility and statistics reflect committed results.
 - No production deployment until team approval and emulator/staging tests.
 
+## City integration requirements
+
+- Use getEmployeeCityAssignment(employeeUid) for a single employee profile read; getEmployeeCityId, getEmployeeCityName and getEmployeeReports(cityId) remain public interfaces.
+- The employee city profile and report geographic fields must be written by the trusted backend/migration, not by Flutter. cityName is an optional employee display label; report cityName is part of the target geographic data. A report may have a city without an area.
+- All city reports count toward total and area statistics. Operational pending/in_progress/resolved count approved reports only; awaiting review and rejected have separate counters. approvedStatisticsCategory is the approved category source; no fallback. Missing reviewStatus/legacy pending reads as awaiting review unless migration establishes a verified prior review.
+- Use the Member 1 employee_home_service.dart at integration. Maintain legacy screens until the coordinated cutover; do not use legacy municipality authorization in the new architecture.
+- See city-authorization-candidate.md for the isolated rules and city-week4-cutover.md for remaining gates.
+
 ## Test evidence
 
-At a069a9d the user reported 56/56 Week 4 automated tests passing. Earlier manual preview/integration tests were user-confirmed. No secure Week 4 backend or audit transaction is verified by those tests. Run full regression suite after integration. No changes to main are made by this handoff.
+At a069a9d the user reported 56/56 Week 4 automated tests passing. Earlier manual preview/integration tests were user-confirmed. No secure Week 4 backend or audit transaction is verified by those tests. At 67e5b3d the user reported 99/99 Flutter tests, 56/56 legacy rules tests and 51/51 candidate city rules tests passing (206 test cases across three suites, not a single integrated system). Run full regression suite after integration. No changes to main are made by this handoff.
