@@ -195,7 +195,7 @@ class ComplaintThumb extends StatelessWidget {
               ? Image.file(
                   File(c.localImagePath!),
                   fit: BoxFit.cover,
-                  errorBuilder: (_, __, ___) => const ImagePlaceholder(),
+                  errorBuilder: (_, _, _) => const ImagePlaceholder(),
                 )
               : AppImage(asset: c.imageAsset, fallback: const ImagePlaceholder()),
         ),

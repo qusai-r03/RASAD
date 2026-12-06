@@ -247,6 +247,25 @@ class ReportService {
     });
   }
 
+  // Internal audit reads use the same city-scoped rules as employee notes.
+  // Correction audits live in separate request subcollections.
+  Future<List<Map<String, dynamic>>> loadReportAuditHistory(String reportId) async {
+    final report = _operationReport(reportId);
+    final events = <Map<String, dynamic>>[];
+    final ordinary = await report.collection('auditHistory').get();
+    for (final event in ordinary.docs) {
+      events.add(event.data());
+    }
+    final requests = await report.collection('correctionRequests').get();
+    for (final request in requests.docs) {
+      if (!['accepted', 'rejected'].contains(request.data()['status'])) continue;
+      final decision = await request.reference.collection('audit').doc('decision').get();
+      final data = decision.data();
+      if (data != null) events.add(data);
+    }
+    return events;
+  }
+
   Stream<List<EmployeeNote>> watchEmployeeNotes(String reportId) {
     return _operationReport(reportId)
         .collection('employeeNotes')

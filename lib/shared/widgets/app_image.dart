@@ -25,7 +25,7 @@ class AppImage extends StatelessWidget {
   Widget build(BuildContext context) {
     final a = asset;
     if (a == null) return fallback;
-    return Image.asset(a, fit: fit, errorBuilder: (_, __, ___) => fallback);
+    return Image.asset(a, fit: fit, errorBuilder: (_, _, _) => fallback);
   }
 }
 

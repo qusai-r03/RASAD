@@ -9,6 +9,7 @@ import '../logic/complaint_review_draft.dart';
 import '../widgets/complaint_review_form.dart';
 import '../widgets/location_correction_form.dart';
 import '../widgets/city_report_operations_panel.dart';
+import '../widgets/city_audit_history_panel.dart';
 import '../widgets/city_correction_requests_panel.dart';
 import '../widgets/report_geographic_details.dart';
 import '../widgets/employee_report_editing_panel.dart';
@@ -379,6 +380,11 @@ class _ReportDetailsScreenState extends State<ReportDetailsScreen> {
         const SizedBox(height: 16),
 
         ReportGeographicDetails(report: report),
+        if (_atomicEditsPreview && _isEmployee)
+          CityAuditHistoryPanel(
+            key: ValueKey('audit-${widget.reportId}'),
+            load: () => _reportService.loadReportAuditHistory(widget.reportId),
+          ),
         if (_atomicEditsPreview)
           CityReportOperationsPanel(
             key: ValueKey('operations-${widget.reportId}'),
