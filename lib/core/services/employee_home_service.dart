@@ -26,28 +26,29 @@ class EmployeeHomeService {
     : _reportService = reportService ?? ReportService();
 
   Future<EmployeeHomeData> load(String employeeUid) async {
-    // Get the employee's municipality from Firestore.
-    final municipalityId = await _reportService.getEmployeeCityId(
+    // Get the employee's city from Firestore.
+    final cityId = await _reportService.getEmployeeCityId(
       employeeUid,
     );
 
-    // Fetch reports belonging to that municipality only.
-    final reports = await _reportService.getEmployeeReports(municipalityId);
+    // Fetch reports belonging to that city only.
+    final reports = await _reportService.getEmployeeReports(cityId);
 
     // Newest reports first.
     reports.sort((a, b) => b.createdAt.compareTo(a.createdAt));
 
     int countStatus(String status) {
       return reports
-          .where((report) => report.status.trim().toLowerCase() == status)
+          .where((report) => report.status.trim().toLowerCase().replaceAll(' ', '_') ==
+              status)
           .length;
     }
 
     return EmployeeHomeData(
-      municipalityId: municipalityId,
+      municipalityId: cityId,
       reports: reports,
       pendingCount: countStatus('pending'),
-      inProgressCount: countStatus('in progress'),
+      inProgressCount: countStatus('in_progress'),
       resolvedCount: countStatus('resolved'),
     );
   }

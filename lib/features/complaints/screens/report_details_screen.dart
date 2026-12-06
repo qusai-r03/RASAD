@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 
 import '../../../core/services/report_service.dart';
 import '../../../models/report_model.dart';
+import '../widgets/city_audit_history_panel.dart';
+import '../widgets/city_correction_requests_panel.dart';
 
 class ReportDetailsScreen extends StatefulWidget {
   final String reportId;
@@ -359,6 +361,27 @@ class _ReportDetailsScreenState extends State<ReportDetailsScreen> {
         ),
         const SizedBox(height: 16),
         _buildComplaintHistory(report),
+        if (ReportService.week4Preview) ...[
+          const SizedBox(height: 16),
+          CityCorrectionRequestsPanel(
+            key: ValueKey(report.reportId),
+            reportId: report.reportId,
+            report: report,
+            isEmployee: widget.isEmployee,
+            service: _reportService,
+            onReportChanged: (reportId) {
+              if (!mounted || widget.reportId != reportId) return;
+              setState(() {
+                _reportFuture = _reportService.getReportById(reportId);
+              });
+            },
+          ),
+          if (widget.isEmployee)
+            CityAuditHistoryPanel(
+              key: ObjectKey(report),
+              load: () => _reportService.loadReportAuditHistory(report.reportId),
+            ),
+        ],
         if (widget.isEmployee) ...[
           const SizedBox(height: 16),
           _buildEmployeeNotes(),

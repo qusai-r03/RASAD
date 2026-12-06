@@ -32,3 +32,37 @@ request and Audit contract.
 - Full `flutter analyze` reports four existing info-level
   `unnecessary_underscores` notices in `lib/shared/widgets/app_image.dart`
   and `lib/shared/widgets/widgets.dart`; no errors or warnings.
+
+## Week 4 integrated emulator preview
+
+Install the fixtures' dependencies with `npm ci --prefix tests/firestore`.
+From the repository root, run:
+
+```powershell
+firebase emulators:exec --config firebase.city.unified.emulator.json --project demo-rasd --only firestore "node tests/firestore/city.corrections.rules.test.cjs"
+```
+
+The correction suite clears synthetic emulator data. It exercises an accepted
+status correction, verifies that the old resolution and confirmation dates
+remain in the decision audit, and tests resolution and confirmation of the
+next cycle.
+
+For the browser preview, start the isolated emulators and seed demo data:
+
+```powershell
+firebase emulators:start --config firebase.city.unified.emulator.json --project demo-rasd --only auth,firestore
+```
+
+In a second terminal:
+
+```powershell
+node tests/firestore/seed-city-preview.cjs
+flutter run -d chrome --dart-define=USE_FIREBASE_EMULATORS=true --dart-define=ENABLE_CORRECTION_DECISIONS_PREVIEW=true
+```
+
+Use demo employee `9000000001` and citizen `9000000003` for
+`DEMO-AMMAN-A`, both with password `LocalDemo123!`. Start and resolve the
+report as the employee, confirm and submit an incorrect-status request as
+the citizen, then accept and reopen the request as the employee. Resolve it
+again and confirm the new cycle. The employee audit panel includes the
+correction decision and the previous resolution dates.

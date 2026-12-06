@@ -5,6 +5,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 import 'app/app.dart';
+import 'core/services/report_service.dart';
 import 'firebase_options.dart';
 
 const bool useFirebaseEmulators = bool.fromEnvironment(
@@ -15,7 +16,16 @@ const bool useFirebaseEmulators = bool.fromEnvironment(
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+  await Firebase.initializeApp(
+    options: ReportService.week4Preview
+        ? const FirebaseOptions(
+            apiKey: 'demo-api-key',
+            appId: '1:1234567890:web:1234567890abcdef',
+            messagingSenderId: '1234567890',
+            projectId: 'demo-rasd',
+          )
+        : DefaultFirebaseOptions.currentPlatform,
+  );
 
   if (useFirebaseEmulators) {
     final host = kIsWeb
