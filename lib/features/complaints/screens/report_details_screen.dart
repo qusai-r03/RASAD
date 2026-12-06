@@ -12,6 +12,7 @@ import '../widgets/city_report_operations_panel.dart';
 import '../widgets/city_audit_history_panel.dart';
 import '../widgets/city_correction_requests_panel.dart';
 import '../widgets/report_geographic_details.dart';
+import '../widgets/report_card.dart';
 import '../widgets/employee_report_editing_panel.dart';
 import '../widgets/employee_report_review_panel.dart';
 import '../widgets/official_category_editor.dart';
@@ -320,7 +321,9 @@ class _ReportDetailsScreenState extends State<ReportDetailsScreen> {
         report.citizenSelectedCategory != null ||
         report.officialCategory != null;
 
-    return ListView(
+    return Center(child: ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 840),
+      child: ListView(
       padding: const EdgeInsets.all(16),
       children: [
         // Report image.
@@ -344,11 +347,17 @@ class _ReportDetailsScreenState extends State<ReportDetailsScreen> {
 
         // Report ID.
         Text(
-          'Report #${report.reportId}',
+          reportLabel(report.officialCategory ?? report.category),
           style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
         ),
 
-        const SizedBox(height: 16),
+        const SizedBox(height: 6),
+        Text('Report #${report.reportId}', style: Theme.of(context).textTheme.bodySmall),
+        const SizedBox(height: 8),
+        Align(alignment: Alignment.centerLeft, child: ReportStatusBadge(status:
+          report.reviewStatus == 'rejected' ? 'rejected' :
+          _atomicReviewPreview && report.reviewStatus != 'approved' ? 'awaiting_review' : report.status)),
+        const SizedBox(height: 12),
 
         // Basic report information.
         Card(
@@ -360,16 +369,14 @@ class _ReportDetailsScreenState extends State<ReportDetailsScreen> {
                   'Category',
                   report.officialCategory ?? report.category,
                 ),
-                _detailRow('Status', report.status),
+                _detailRow('Status', reportLabel(report.status)),
                 if (_isEmployee || _atomicReviewPreview)
-                  _detailRow('Review status', report.reviewStatus ?? 'awaiting_review'),
+                  _detailRow('Review status', reportLabel(report.reviewStatus ?? 'awaiting_review')),
                 if (report.reviewStatus == 'rejected' && report.rejectionReason != null)
                   _detailRow('Rejection reason', report.rejectionReason!),
                 if (report.reviewedAt != null)
                   _detailRow('Reviewed', _formatDate(report.reviewedAt!)),
-                if (_isEmployee && report.reviewedBy != null)
-                  _detailRow('Reviewed by', report.reviewedBy!),
-                _detailRow('Priority', report.priority),
+                _detailRow('Priority', reportLabel(report.priority)),
                 _detailRow('Created', _formatDate(report.createdAt)),
                 _detailRow('Description', report.description),
               ],
@@ -379,62 +386,9 @@ class _ReportDetailsScreenState extends State<ReportDetailsScreen> {
 
         const SizedBox(height: 16),
 
-        ReportGeographicDetails(report: report),
-        if (_atomicEditsPreview && _isEmployee)
-          CityAuditHistoryPanel(
-            key: ValueKey('audit-${widget.reportId}'),
-            load: () => _reportService.loadReportAuditHistory(widget.reportId),
-          ),
-        if (_atomicEditsPreview)
-          CityReportOperationsPanel(
-            key: ValueKey('operations-${widget.reportId}'),
-            reportId: widget.reportId, report: report,
-            isEmployee: _isEmployee, service: _reportService,
-            onChanged: _refreshReport,
-          ),
-
-        if (_correctionPreview)
-          CityCorrectionRequestsPanel(
-            key: ValueKey('corrections-${widget.reportId}'),
-            reportId: widget.reportId,
-            report: report,
-            isEmployee: _isEmployee,
-            service: _reportService,
-            onReportChanged: _refreshReport,
-          ),
-
-        // Employee-only sections.
-        if (_isEmployee) ...[
-          const SizedBox(height: 24),
-
-          if (_week4ReviewPreview || _locationProposalsPreview) ...[
-            if (!_locationProposalsPreview || report.reviewStatus == 'approved')
-            LocationCorrectionForm(
-              key: ValueKey('location-${report.reportId}'),
-              originalLatitude: report.latitude,
-              originalLongitude: report.longitude,
-              isPreview: !_locationProposalsPreview,
-              onSubmit: (draft) => _submitLocationCorrection(widget.reportId, report, draft),
-            ),
-            if (_locationProposalsPreview && report.reviewStatus != 'approved')
-              const Text('Location proposals require an approved complaint.'),
-            if (_locationDraft case final correction?)
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    children: [
-                      const Text('Proposed location — not saved'),
-                      _detailRow('Latitude', correction.latitude.toString()),
-                      _detailRow('Longitude', correction.longitude.toString()),
-                      _detailRow('Reason', correction.reason),
-                    ],
-                  ),
-                ),
-              ),
-            const SizedBox(height: 16),
-          ],
-
+        if (report.reviewStatus != 'approved') ...[
+        if (_isEmployee)
+        _reportSection('Review and classification', Icons.fact_check_outlined, [
           // 1. AI category comparison.
           ReportCategoryComparison(
             aiPrediction: report.aiPredictedCategory,
@@ -561,10 +515,218 @@ class _ReportDetailsScreenState extends State<ReportDetailsScreen> {
             ),
           ],
           const SizedBox(height: 24),
+        ], initiallyExpanded: true),
         ],
+        if (_atomicEditsPreview)
+        _reportSection('Complaint progress', Icons.task_alt, [
+        if (_atomicEditsPreview)
+          CityReportOperationsPanel(
+            key: ValueKey('operations-${widget.reportId}'),
+            reportId: widget.reportId, report: report,
+            isEmployee: _isEmployee, service: _reportService,
+            onChanged: _refreshReport,
+          ),
+
+        ], initiallyExpanded: true),
+        if (report.reviewStatus == 'approved') ...[
+        if (_isEmployee)
+        _reportSection('Review and classification', Icons.fact_check_outlined, [
+          // 1. AI category comparison.
+          ReportCategoryComparison(
+            aiPrediction: report.aiPredictedCategory,
+            citizenSelection: report.citizenSelectedCategory,
+            officialCategory: report.officialCategory,
+          ),
+
+          if (!hasClassificationData)
+            const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 12),
+              child: Text(
+                'The report currently contains a legacy category. '
+                'AI prediction, citizen selection, and official '
+                'category will appear when their separate '
+                'values are available.',
+                style: TextStyle(fontSize: 12, color: Colors.grey),
+              ),
+            ),
+
+          const SizedBox(height: 16),
+
+          if (_week4ReviewPreview || _atomicReviewPreview) ...[
+            if (_atomicReviewPreview)
+              const Text('Demo emulator — review saves atomically with audit history.'),
+            ComplaintReviewForm(
+              key: ValueKey('week4-review-${report.reportId}'),
+              reviewStatus: _week4ReviewDraft?.decision ?? report.reviewStatus ?? 'awaiting_review',
+              complaintStatus: report.status,
+              initialCategory: report.officialCategory,
+              initialPriority: report.priority,
+              isPreview: !_atomicReviewPreview,
+              onSubmit: (draft) => _submitWeek4Decision(widget.reportId, draft),
+            ),
+            if (_week4ReviewDraft case final draft?)
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    children: [
+                      const Text('Local review preview — not saved'),
+                      _detailRow('Decision', draft.decision),
+                      if (draft.officialCategory != null)
+                        _detailRow('Proposed category', draft.officialCategory!),
+                      if (draft.priority != null)
+                        _detailRow('Proposed priority', draft.priority!),
+                      if (draft.rejectionReason != null)
+                        _detailRow('Rejection reason', draft.rejectionReason!),
+                    ],
+                  ),
+                ),
+              ),
+          ] else ...[
+          // 2. Actual Firebase priority editing.
+          EmployeeReportEditingPanel(
+            key: ValueKey('${report.reportId}-${report.priority}'),
+            initialCategory: report.officialCategory ?? report.category,
+            initialPriority: report.priority,
+            allowCategoryEditing: false,
+            onSave: _savePriority,
+          ),
+
+          const SizedBox(height: 16),
+
+          // 3. Official category correction.
+          OfficialCategoryEditor(
+            key: ValueKey('category-${report.reportId}'),
+            initialCategory: officialCategory,
+            categories: ReportService.allowedCategories.toList(),
+            isPreview: !_enableClassificationWrites,
+            onCategoryChanged: _saveOfficialCategory,
+          ),
+
+          if (!_enableClassificationWrites && _previewOfficialCategory != null)
+            Padding(
+              padding: const EdgeInsets.all(12),
+              child: Text(
+                'Confirmed locally: $_previewOfficialCategory',
+                style: const TextStyle(
+                  color: Colors.orange,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            ),
+
+          const SizedBox(height: 16),
+
+          // 4. Preview warning.
+          if (!_enableClassificationWrites)
+            const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 12),
+              child: Text(
+                'Preview only - Review decisions are not '
+                'saved to Firebase.',
+                style: TextStyle(color: Colors.orange),
+              ),
+            ),
+
+          const SizedBox(height: 8),
+
+          // 5. Employee review.
+          EmployeeReportReviewPanel(
+            key: ValueKey('review-${report.reportId}'),
+            initialReviewStatus: reviewStatus,
+            isPreview: !_enableClassificationWrites,
+            onReview: _saveReviewStatus,
+          ),
+          ],
+          if (_atomicEditsPreview && (_atomicReviewPreview || _week4ReviewPreview) &&
+              report.reviewStatus == 'approved') ...[
+            const Text('Demo — audited edits'),
+            EmployeeReportEditingPanel(
+              key: ValueKey('atomic-${report.reportId}-${report.priority}-${report.officialCategory}'),
+              initialCategory: report.officialCategory ?? report.category,
+              initialPriority: report.priority,
+              allowCategoryEditing: false,
+              onSave: _savePriority,
+            ),
+            OfficialCategoryEditor(
+              key: ValueKey('atomic-category-${report.reportId}'),
+              initialCategory: report.officialCategory,
+              categories: ReportService.allowedCategories.toList(),
+              isPreview: false,
+              onCategoryChanged: _saveOfficialCategory,
+            ),
+          ],
+          const SizedBox(height: 24),
+        ], initiallyExpanded: true),
+        ],
+        if (_correctionPreview)
+        _reportSection('Correction requests', Icons.rate_review_outlined, [
+        if (_correctionPreview)
+          CityCorrectionRequestsPanel(
+            key: ValueKey('corrections-${widget.reportId}'),
+            reportId: widget.reportId,
+            report: report,
+            isEmployee: _isEmployee,
+            service: _reportService,
+            onReportChanged: _refreshReport,
+          ),
+
+        ], initiallyExpanded: true),
+        _reportSection('Location and GPS', Icons.location_on_outlined, [
+        ReportGeographicDetails(report: report),
+        if (_isEmployee) ...[
+          if (_week4ReviewPreview || _locationProposalsPreview) ...[
+            if (!_locationProposalsPreview || report.reviewStatus == 'approved')
+            LocationCorrectionForm(
+              key: ValueKey('location-${report.reportId}'),
+              originalLatitude: report.latitude,
+              originalLongitude: report.longitude,
+              isPreview: !_locationProposalsPreview,
+              onSubmit: (draft) => _submitLocationCorrection(widget.reportId, report, draft),
+            ),
+            if (_locationProposalsPreview && report.reviewStatus != 'approved')
+              const Text('Location proposals require an approved complaint.'),
+            if (_locationDraft case final correction?)
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    children: [
+                      const Text('Proposed location — not saved'),
+                      _detailRow('Latitude', correction.latitude.toString()),
+                      _detailRow('Longitude', correction.longitude.toString()),
+                      _detailRow('Reason', correction.reason),
+                    ],
+                  ),
+                ),
+              ),
+            const SizedBox(height: 16),
+          ],
+
+        ],
+        ], initiallyExpanded: false),
+        if (_atomicEditsPreview && _isEmployee)
+        _reportSection('Internal audit history', Icons.history, [
+        if (_atomicEditsPreview && _isEmployee)
+          CityAuditHistoryPanel(
+            key: ValueKey('audit-${widget.reportId}'),
+            load: () => _reportService.loadReportAuditHistory(widget.reportId),
+          ),
+        ], initiallyExpanded: false),
       ],
-    );
+    )));
   }
+
+  Widget _reportSection(String title, IconData icon, List<Widget> children,
+      {bool initiallyExpanded = false}) => Card(
+    margin: const EdgeInsets.only(bottom: 12),
+    child: ExpansionTile(
+      key: PageStorageKey('${widget.reportId}-$title'),
+      leading: Icon(icon), title: Text(title), initiallyExpanded: initiallyExpanded,
+      childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+      children: children,
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
