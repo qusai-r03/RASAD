@@ -8,6 +8,7 @@ import '../../../models/user_role.dart';
 import '../logic/complaint_review_draft.dart';
 import '../widgets/complaint_review_form.dart';
 import '../widgets/location_correction_form.dart';
+import '../widgets/city_report_operations_panel.dart';
 import '../widgets/city_correction_requests_panel.dart';
 import '../widgets/report_geographic_details.dart';
 import '../widgets/employee_report_editing_panel.dart';
@@ -378,6 +379,13 @@ class _ReportDetailsScreenState extends State<ReportDetailsScreen> {
         const SizedBox(height: 16),
 
         ReportGeographicDetails(report: report),
+        if (_atomicEditsPreview)
+          CityReportOperationsPanel(
+            key: ValueKey('operations-${widget.reportId}'),
+            reportId: widget.reportId, report: report,
+            isEmployee: _isEmployee, service: _reportService,
+            onChanged: _refreshReport,
+          ),
 
         if (_correctionPreview)
           CityCorrectionRequestsPanel(

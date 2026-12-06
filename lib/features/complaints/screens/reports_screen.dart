@@ -70,7 +70,9 @@ class _ReportsScreenState extends State<ReportsScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Reports'), centerTitle: true),
+      appBar: AppBar(title: const Text('Reports'), centerTitle: true,
+        actions: [IconButton(tooltip: 'Refresh reports', icon: const Icon(Icons.refresh),
+          onPressed: () => setState(() => _reportsFuture = _loadReports()))]),
       body: Column(
         children: [
           SizedBox(
@@ -128,14 +130,15 @@ class _ReportsScreenState extends State<ReportsScreen> {
                     final report = reports[index];
 
                     return InkWell(
-                      onTap: () {
-                        context.push(
+                      onTap: () async {
+                        await context.push(
                           '/reports/${Uri.encodeComponent(report.reportId)}',
                         );
+                        if (mounted) setState(() => _reportsFuture = _loadReports());
                       },
                       child: ReportCard(
                         reportId: report.reportId,
-                        category: report.category,
+                        category: report.approvedStatisticsCategory ?? report.category,
                         status: report.status,
                         date:
                             '${report.createdAt.day}/${report.createdAt.month}/${report.createdAt.year}',
