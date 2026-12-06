@@ -307,88 +307,76 @@ class _ReportDetailsScreenState extends State<ReportDetailsScreen> {
 
   Widget _buildReportDetails(ReportModel report) {
     final imageUrl = report.imageUrl;
-
     final officialCategory = _enableClassificationWrites
         ? report.officialCategory
         : _previewOfficialCategory ?? report.officialCategory;
-
     final reviewStatus = _enableClassificationWrites
         ? report.reviewStatus ?? 'pending'
         : _previewReviewStatus ?? report.reviewStatus ?? 'pending';
-
-    final hasClassificationData =
-        report.aiPredictedCategory != null ||
-        report.citizenSelectedCategory != null ||
-        report.officialCategory != null;
-
-    return Center(child: ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 840),
-      child: ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        // Report image.
-        if (imageUrl != null && imageUrl.trim().isNotEmpty)
-          ClipRRect(
-            borderRadius: BorderRadius.circular(12),
-            child: Image.network(
-              imageUrl,
-              height: 220,
-              fit: BoxFit.cover,
-              errorBuilder: (context, error, stackTrace) {
-                return const SizedBox(
-                  height: 120,
-                  child: Center(child: Text('Unable to load image')),
-                );
-              },
-            ),
-          ),
-
-        const SizedBox(height: 20),
-
-        // Report ID.
-        Text(
-          reportLabel(report.officialCategory ?? report.category),
-          style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
-        ),
-
-        const SizedBox(height: 6),
-        Text('Report #${report.reportId}', style: Theme.of(context).textTheme.bodySmall),
-        const SizedBox(height: 8),
-        Align(alignment: Alignment.centerLeft, child: ReportStatusBadge(status:
-          report.reviewStatus == 'rejected' ? 'rejected' :
-          _atomicReviewPreview && report.reviewStatus != 'approved' ? 'awaiting_review' : report.status)),
-        const SizedBox(height: 12),
-
-        // Basic report information.
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              children: [
-                _detailRow(
-                  'Category',
-                  report.officialCategory ?? report.category,
+    final hasClassificationData = report.aiPredictedCategory != null ||
+        report.citizenSelectedCategory != null || report.officialCategory != null;
+    final awaitingReview = report.reviewStatus == null ||
+        report.reviewStatus == 'pending' || report.reviewStatus == 'awaiting_review';
+    final status = report.reviewStatus == 'rejected' ? 'rejected' :
+        _atomicReviewPreview && awaitingReview ? 'awaiting_review' : report.status;
+    final location = [report.cityName, report.areaName]
+        .whereType<String>().where((name) => name.trim().isNotEmpty).join(', ');
+    final theme = Theme.of(context);
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 840),
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
+          children: [
+            Card(
+              margin: const EdgeInsets.only(bottom: 12),
+              clipBehavior: Clip.antiAlias,
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                if (imageUrl != null && imageUrl.trim().isNotEmpty)
+                  Image.network(imageUrl, height: 200, fit: BoxFit.cover,
+                    errorBuilder: (context, error, stackTrace) =>
+                      const SizedBox(height: 80, child: Center(child: Text('Unable to load image')))),
+                Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                    Text(reportLabel(report.officialCategory ?? report.category),
+                      style: theme.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.bold)),
+                    const SizedBox(height: 4),
+                    Text('Report #${report.reportId}', style: theme.textTheme.bodySmall),
+                    const SizedBox(height: 10),
+                    Wrap(spacing: 8, runSpacing: 6, children: [
+                      ReportStatusBadge(status: status),
+                      ReportPriorityBadge(priority: report.priority),
+                    ]),
+                    const Divider(height: 24),
+                    if (location.isNotEmpty)
+                      Row(children: [
+                        const Icon(Icons.location_on_outlined, size: 18),
+                        const SizedBox(width: 6),
+                        Expanded(child: Text(location)),
+                      ]),
+                    const SizedBox(height: 6),
+                    Text('Submitted: ${_formatDate(report.createdAt)}', style: theme.textTheme.bodySmall),
+                    if (report.reviewedAt != null)
+                      Text('Reviewed: ${_formatDate(report.reviewedAt!)}', style: theme.textTheme.bodySmall),
+                    if (report.reviewStatus == 'rejected' && report.rejectionReason != null)
+                      _detailRow('Rejection reason', report.rejectionReason!),
+                    const SizedBox(height: 12),
+                    Text(report.description.isEmpty ? 'No description provided.' : report.description),
+                    if (_atomicEditsPreview) ...[
+                      const SizedBox(height: 12),
+                      CityReportOperationsPanel(
+                        key: ValueKey('action-${report.reportId}'), reportId: report.reportId,
+                        report: report, isEmployee: _isEmployee, service: _reportService,
+                        onChanged: _refreshReport, part: ReportOperationsPart.action,
+                      ),
+                    ],
+                  ]),
                 ),
-                _detailRow('Status', reportLabel(report.status)),
-                if (_isEmployee || _atomicReviewPreview)
-                  _detailRow('Review status', reportLabel(report.reviewStatus ?? 'awaiting_review')),
-                if (report.reviewStatus == 'rejected' && report.rejectionReason != null)
-                  _detailRow('Rejection reason', report.rejectionReason!),
-                if (report.reviewedAt != null)
-                  _detailRow('Reviewed', _formatDate(report.reviewedAt!)),
-                _detailRow('Priority', reportLabel(report.priority)),
-                _detailRow('Created', _formatDate(report.createdAt)),
-                _detailRow('Description', report.description),
-              ],
+              ]),
             ),
-          ),
-        ),
-
-        const SizedBox(height: 16),
-
-        if (report.reviewStatus != 'approved') ...[
-        if (_isEmployee)
-        _reportSection('Review and classification', Icons.fact_check_outlined, [
+            if (_isEmployee && awaitingReview)
+              _reportSection('Review and classification', Icons.fact_check_outlined, [
           // 1. AI category comparison.
           ReportCategoryComparison(
             aiPrediction: report.aiPredictedCategory,
@@ -412,7 +400,7 @@ class _ReportDetailsScreenState extends State<ReportDetailsScreen> {
 
           if (_week4ReviewPreview || _atomicReviewPreview) ...[
             if (_atomicReviewPreview)
-              const Text('Demo emulator — review saves atomically with audit history.'),
+              const Text('Review decisions are recorded in the audit history.'),
             ComplaintReviewForm(
               key: ValueKey('week4-review-${report.reportId}'),
               reviewStatus: _week4ReviewDraft?.decision ?? report.reviewStatus ?? 'awaiting_review',
@@ -498,7 +486,7 @@ class _ReportDetailsScreenState extends State<ReportDetailsScreen> {
           ],
           if (_atomicEditsPreview && (_atomicReviewPreview || _week4ReviewPreview) &&
               report.reviewStatus == 'approved') ...[
-            const Text('Demo — audited edits'),
+            const Text('Update classification or priority'),
             EmployeeReportEditingPanel(
               key: ValueKey('atomic-${report.reportId}-${report.priority}-${report.officialCategory}'),
               initialCategory: report.officialCategory ?? report.category,
@@ -515,22 +503,18 @@ class _ReportDetailsScreenState extends State<ReportDetailsScreen> {
             ),
           ],
           const SizedBox(height: 24),
-        ], initiallyExpanded: true),
-        ],
-        if (_atomicEditsPreview)
-        _reportSection('Complaint progress', Icons.task_alt, [
-        if (_atomicEditsPreview)
-          CityReportOperationsPanel(
-            key: ValueKey('operations-${widget.reportId}'),
-            reportId: widget.reportId, report: report,
-            isEmployee: _isEmployee, service: _reportService,
-            onChanged: _refreshReport,
-          ),
 
-        ], initiallyExpanded: true),
-        if (report.reviewStatus == 'approved') ...[
-        if (_isEmployee)
-        _reportSection('Review and classification', Icons.fact_check_outlined, [
+              ], initiallyExpanded: true),
+            if (_atomicEditsPreview)
+              Card(margin: const EdgeInsets.only(bottom: 12),
+                child: Padding(padding: const EdgeInsets.all(16),
+                  child: CityReportOperationsPanel(
+                    key: ValueKey('timeline-${report.reportId}'), reportId: report.reportId,
+                    report: report, isEmployee: _isEmployee, service: _reportService,
+                    onChanged: _refreshReport, part: ReportOperationsPart.timeline,
+                  ))),
+            if (_isEmployee && !awaitingReview)
+              _reportSection('Review and classification', Icons.fact_check_outlined, [
           // 1. AI category comparison.
           ReportCategoryComparison(
             aiPrediction: report.aiPredictedCategory,
@@ -554,7 +538,7 @@ class _ReportDetailsScreenState extends State<ReportDetailsScreen> {
 
           if (_week4ReviewPreview || _atomicReviewPreview) ...[
             if (_atomicReviewPreview)
-              const Text('Demo emulator — review saves atomically with audit history.'),
+              const Text('Review decisions are recorded in the audit history.'),
             ComplaintReviewForm(
               key: ValueKey('week4-review-${report.reportId}'),
               reviewStatus: _week4ReviewDraft?.decision ?? report.reviewStatus ?? 'awaiting_review',
@@ -640,7 +624,7 @@ class _ReportDetailsScreenState extends State<ReportDetailsScreen> {
           ],
           if (_atomicEditsPreview && (_atomicReviewPreview || _week4ReviewPreview) &&
               report.reviewStatus == 'approved') ...[
-            const Text('Demo — audited edits'),
+            const Text('Update classification or priority'),
             EmployeeReportEditingPanel(
               key: ValueKey('atomic-${report.reportId}-${report.priority}-${report.officialCategory}'),
               initialCategory: report.officialCategory ?? report.category,
@@ -657,22 +641,24 @@ class _ReportDetailsScreenState extends State<ReportDetailsScreen> {
             ),
           ],
           const SizedBox(height: 24),
-        ], initiallyExpanded: true),
-        ],
-        if (_correctionPreview)
-        _reportSection('Correction requests', Icons.rate_review_outlined, [
-        if (_correctionPreview)
-          CityCorrectionRequestsPanel(
-            key: ValueKey('corrections-${widget.reportId}'),
-            reportId: widget.reportId,
-            report: report,
-            isEmployee: _isEmployee,
-            service: _reportService,
-            onReportChanged: _refreshReport,
-          ),
 
-        ], initiallyExpanded: true),
-        _reportSection('Location and GPS', Icons.location_on_outlined, [
+              ], subtitle: 'Category and priority'),
+            if (_correctionPreview)
+              _reportSection('Correction requests', Icons.rate_review_outlined, [
+                CityCorrectionRequestsPanel(
+                  key: ValueKey('corrections-${report.reportId}'), reportId: report.reportId,
+                  report: report, isEmployee: _isEmployee, service: _reportService,
+                  onReportChanged: _refreshReport),
+              ], subtitle: _isEmployee ? 'Review citizen requests' : 'Request a correction',
+                 initiallyExpanded: !_isEmployee),
+            if (_atomicEditsPreview && _isEmployee)
+              _reportSection('Employee notes', Icons.sticky_note_2_outlined, [
+                CityReportOperationsPanel(
+                  key: ValueKey('notes-${report.reportId}'), reportId: report.reportId,
+                  report: report, isEmployee: true, service: _reportService,
+                  onChanged: _refreshReport, part: ReportOperationsPart.notes),
+              ], subtitle: 'Internal notes'),
+            _reportSection('Location details', Icons.location_on_outlined, [
         ReportGeographicDetails(report: report),
         if (_isEmployee) ...[
           if (_week4ReviewPreview || _locationProposalsPreview) ...[
@@ -704,25 +690,29 @@ class _ReportDetailsScreenState extends State<ReportDetailsScreen> {
           ],
 
         ],
-        ], initiallyExpanded: false),
-        if (_atomicEditsPreview && _isEmployee)
-        _reportSection('Internal audit history', Icons.history, [
-        if (_atomicEditsPreview && _isEmployee)
-          CityAuditHistoryPanel(
-            key: ValueKey('audit-${widget.reportId}'),
-            load: () => _reportService.loadReportAuditHistory(widget.reportId),
-          ),
-        ], initiallyExpanded: false),
-      ],
-    )));
+
+            ], subtitle: location.isEmpty ? 'GPS coordinates' : location),
+            if (_atomicEditsPreview && _isEmployee)
+              _reportSection('Audit history', Icons.history, [
+                CityAuditHistoryPanel(key: ValueKey('audit-${report.reportId}'),
+                  load: () => _reportService.loadReportAuditHistory(report.reportId)),
+              ], subtitle: 'Recorded changes and decisions'),
+          ],
+        ),
+      ),
+    );
   }
 
   Widget _reportSection(String title, IconData icon, List<Widget> children,
-      {bool initiallyExpanded = false}) => Card(
+      {bool initiallyExpanded = false, String? subtitle}) => Card(
     margin: const EdgeInsets.only(bottom: 12),
+    clipBehavior: Clip.antiAlias,
     child: ExpansionTile(
       key: PageStorageKey('${widget.reportId}-$title'),
-      leading: Icon(icon), title: Text(title), initiallyExpanded: initiallyExpanded,
+      leading: Icon(icon), title: Text(title, style: const TextStyle(fontWeight: FontWeight.w600)),
+      subtitle: subtitle == null ? null : Text(subtitle),
+      initiallyExpanded: initiallyExpanded,
+      shape: const Border(), collapsedShape: const Border(),
       childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
       children: children,
     ),

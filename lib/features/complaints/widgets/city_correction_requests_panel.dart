@@ -4,6 +4,7 @@ import '../../../core/services/report_service.dart';
 import '../../../models/report_model.dart';
 import '../logic/correction_review_logic.dart';
 import 'correction_decision_form.dart';
+import 'report_card.dart';
 
 /// Demo-only shared panel; Firestore rules enforce ownership and city access.
 class CityCorrectionRequestsPanel extends StatefulWidget {
@@ -69,16 +70,17 @@ class _CityCorrectionRequestsPanelState extends State<CityCorrectionRequestsPane
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      const Text('Correction Requests — Demo', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+      if (!widget.isEmployee) const Padding(padding: EdgeInsets.only(bottom: 12), child: Text('Tell us what needs to be corrected.')),
       if (!widget.isEmployee)
         Form(key: _form, child: Column(children: [
           DropdownButtonFormField<String>(
             initialValue: _type,
-            items: _types.keys.map((type) => DropdownMenuItem(value: type, child: Text(type))).toList(),
+            decoration: const InputDecoration(labelText: 'Reason type', border: OutlineInputBorder()),
+            items: _types.keys.map((type) => DropdownMenuItem(value: type, child: Text(reportLabel(type)))).toList(),
             onChanged: _busy ? null : (value) { if (value != null) setState(() => _type = value); },
           ),
           TextFormField(controller: _reason, maxLength: 500, enabled: !_busy,
-            decoration: const InputDecoration(labelText: 'Correction reason'),
+            decoration: const InputDecoration(labelText: 'Explain the issue', border: OutlineInputBorder()),
             validator: (value) => value == null || value.trim().isEmpty ? 'Enter a reason.' : null),
           ElevatedButton(onPressed: _busy ? null : _submit, child: const Text('Submit correction request')),
         ])),
@@ -95,7 +97,7 @@ class _CityCorrectionRequestsPanelState extends State<CityCorrectionRequestsPane
             final status = data['status']?.toString() ?? 'unknown';
             return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               ListTile(title: Text(data['reason']?.toString() ?? ''),
-                subtitle: Text('${data['reasonType']} — $status'),
+                subtitle: Text('${reportLabel(data['reasonType']?.toString() ?? 'other')} — ${reportLabel(status)}'),
                 trailing: data['reopened'] == true ? const Text('Reopened') : null),
               if (data['decisionReason'] != null) Text('Decision note: ${data['decisionReason']}'),
               if (widget.isEmployee && type != null && status == 'pending')

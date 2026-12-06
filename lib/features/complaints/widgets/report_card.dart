@@ -29,6 +29,26 @@ class ReportStatusBadge extends StatelessWidget {
   }
 }
 
+class ReportPriorityBadge extends StatelessWidget {
+  final String priority;
+  const ReportPriorityBadge({super.key, required this.priority});
+  @override
+  Widget build(BuildContext context) {
+    final color = switch (priority.trim().toLowerCase()) {
+      'high' || 'critical' => Colors.red.shade800,
+      'medium' => Colors.orange.shade900,
+      'low' => Colors.green.shade800,
+      _ => Colors.blueGrey.shade800,
+    };
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+      decoration: BoxDecoration(color: color.withValues(alpha: .09), borderRadius: BorderRadius.circular(20)),
+      child: Text('${reportLabel(priority)} priority',
+        style: TextStyle(color: color, fontSize: 12, fontWeight: FontWeight.w600)),
+    );
+  }
+}
+
 class ReportCard extends StatelessWidget {
   final String reportId;
   final String category;
@@ -71,7 +91,7 @@ class ReportCard extends StatelessWidget {
               const SizedBox(height: 8),
               Wrap(spacing: 8, runSpacing: 5, crossAxisAlignment: WrapCrossAlignment.center, children: [
                 ReportStatusBadge(status: status),
-                if (priority != null) Text('${reportLabel(priority!)} priority', style: theme.textTheme.bodySmall),
+                if (priority != null) ReportPriorityBadge(priority: priority!),
                 Text(date, style: theme.textTheme.bodySmall),
               ]),
             ])),

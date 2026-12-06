@@ -2,16 +2,18 @@ import 'package:flutter/material.dart';
 import '../../../core/services/report_service.dart';
 import '../../../models/report_model.dart';
 
-/// Emulator integration of Member 4 operations with the audited service.
+enum ReportOperationsPart { action, timeline, notes }
+
 class CityReportOperationsPanel extends StatefulWidget {
   final String reportId;
   final ReportModel report;
   final bool isEmployee;
   final ReportService service;
   final void Function(String) onChanged;
+  final ReportOperationsPart part;
   const CityReportOperationsPanel({super.key, required this.reportId,
     required this.report, required this.isEmployee, required this.service,
-    required this.onChanged});
+    required this.onChanged, required this.part});
   @override
   State<CityReportOperationsPanel> createState() => _CityReportOperationsPanelState();
 }
@@ -24,7 +26,9 @@ class _CityReportOperationsPanelState extends State<CityReportOperationsPanel> {
   @override
   void initState() {
     super.initState();
-    if (widget.isEmployee) _notes = widget.service.watchEmployeeNotes(widget.reportId);
+    if (widget.isEmployee && widget.part == ReportOperationsPart.notes) {
+      _notes = widget.service.watchEmployeeNotes(widget.reportId);
+    }
   }
 
   @override
@@ -51,6 +55,12 @@ class _CityReportOperationsPanelState extends State<CityReportOperationsPanel> {
     }
   }
 
+  String _date(BuildContext context, DateTime date) {
+    final local = date.toLocal();
+    final formats = MaterialLocalizations.of(context);
+    return '${formats.formatMediumDate(local)} · ${formats.formatTimeOfDay(TimeOfDay.fromDateTime(local))}';
+  }
+
   @override
   Widget build(BuildContext context) {
     final report = widget.report;
@@ -60,48 +70,77 @@ class _CityReportOperationsPanelState extends State<CityReportOperationsPanel> {
         report.workStartedAt != null && report.resolvedAt == null;
     final canConfirm = approved && report.status == 'resolved' &&
         report.resolvedAt != null && report.citizenConfirmedAt == null;
+    if (widget.part == ReportOperationsPart.action) {
+      if (widget.isEmployee && (canStart || canResolve)) {
+        return SizedBox(width: double.infinity, child: FilledButton.icon(
+          onPressed: _busy ? null : () => _save(() =>
+            widget.service.updateComplaintStatus(reportId: widget.reportId,
+              status: canStart ? 'in_progress' : 'resolved')),
+          icon: Icon(canStart ? Icons.play_arrow : Icons.check_circle_outline),
+          label: Text(canStart ? 'Start working' : 'Mark as resolved')));
+      }
+      if (!widget.isEmployee && canConfirm) {
+        return SizedBox(width: double.infinity, child: FilledButton.icon(
+          onPressed: _busy ? null : () => _save(() =>
+            widget.service.confirmComplaintResolution(reportId: widget.reportId)),
+          icon: const Icon(Icons.check_circle_outline), label: const Text('Confirm resolution')));
+      }
+      return const SizedBox.shrink();
+    }
+    if (widget.part == ReportOperationsPart.notes) {
+      if (!widget.isEmployee) return const SizedBox.shrink();
+      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        TextField(controller: _note, maxLength: 500, minLines: 2, maxLines: 4, enabled: !_busy,
+          decoration: const InputDecoration(labelText: 'Add an internal note',
+            hintText: 'Write an update for your team', border: OutlineInputBorder())),
+        FilledButton.icon(onPressed: _busy ? null : () {
+          final text = _note.text.trim();
+          if (text.isEmpty) return;
+          _save(() async {
+            await widget.service.addEmployeeNote(reportId: widget.reportId, text: text);
+            if (mounted) _note.clear();
+          }, refresh: false);
+        }, icon: const Icon(Icons.add_comment_outlined), label: const Text('Save note')),
+        const SizedBox(height: 12),
+        StreamBuilder<List<EmployeeNote>>(stream: _notes, builder: (context, snapshot) {
+          if (snapshot.hasError) return const Text('Unable to load notes.');
+          if (!snapshot.hasData) return const LinearProgressIndicator();
+          if (snapshot.data!.isEmpty) return const Text('No employee notes yet.');
+          return Column(children: [for (final note in snapshot.data!)
+            ListTile(contentPadding: EdgeInsets.zero, leading: const Icon(Icons.notes),
+              title: Text(note.text), subtitle: Text(note.createdAt == null ? 'Saving…' : _date(context, note.createdAt!)))]);
+        }),
+      ]);
+    }
     final events = <(String, DateTime)>[
       ('Complaint submitted', report.createdAt),
-      if (report.reviewedAt != null) ('Review completed', report.reviewedAt!),
+      if (report.reviewedAt != null) (report.reviewStatus == 'rejected' ? 'Complaint rejected' : 'Review completed', report.reviewedAt!),
       if (report.workStartedAt != null) ('Work started', report.workStartedAt!),
       if (report.resolvedAt != null) ('Marked as resolved', report.resolvedAt!),
       if (report.citizenConfirmedAt != null) ('Citizen confirmed resolution', report.citizenConfirmedAt!),
     ]..sort((a,b) => a.$2.compareTo(b.$2));
-    return Card(child: Padding(padding: const EdgeInsets.all(16),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        const Text('Complaint operations — Demo'),
-        if (widget.isEmployee && (canStart || canResolve))
-          FilledButton(onPressed: _busy ? null : () => _save(() =>
-            widget.service.updateComplaintStatus(reportId: widget.reportId,
-              status: canStart ? 'in_progress' : 'resolved')),
-            child: Text(canStart ? 'Start working' : 'Mark as resolved')),
-        if (!widget.isEmployee && canConfirm)
-          FilledButton(onPressed: _busy ? null : () => _save(() =>
-            widget.service.confirmComplaintResolution(reportId: widget.reportId)),
-            child: const Text('Confirm resolution')),
-        const Text('Current complaint timeline'),
-        for (final event in events)
-          ListTile(title: Text(event.$1), subtitle: Text(event.$2.toLocal().toString())),
-        if (widget.isEmployee) ...[
-          const Text('Internal employee notes'),
-          TextField(controller: _note, maxLength: 500, maxLines: 3, enabled: !_busy),
-          FilledButton(onPressed: _busy ? null : () {
-            final text = _note.text.trim();
-            if (text.isEmpty) return;
-            _save(() async {
-              await widget.service.addEmployeeNote(reportId: widget.reportId, text: text);
-              if (mounted) _note.clear();
-            }, refresh: false);
-          }, child: const Text('Save note')),
-          StreamBuilder<List<EmployeeNote>>(stream: _notes, builder: (context, snapshot) {
-            if (snapshot.hasError) return const Text('Unable to load notes.');
-            if (!snapshot.hasData) return const LinearProgressIndicator();
-            if (snapshot.data!.isEmpty) return const Text('No employee notes yet.');
-            return Column(children: [for (final note in snapshot.data!)
-              ListTile(title: Text(note.text), subtitle: Text(note.createdAt?.toLocal().toString() ?? 'Saving…'))]);
-          }),
-        ],
-      ]),
-    ));
+    final theme = Theme.of(context);
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Text('Complaint timeline', style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold)),
+      const SizedBox(height: 12),
+      for (var index = 0; index < events.length; index++)
+        IntrinsicHeight(child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          SizedBox(width: 26, child: Column(children: [
+            Icon(Icons.check_circle, size: 20, color: theme.colorScheme.primary),
+            if (index < events.length - 1)
+              Expanded(child: Container(width: 2, color: theme.colorScheme.outlineVariant)),
+          ])),
+          const SizedBox(width: 10),
+          Expanded(child: Padding(padding: const EdgeInsets.only(bottom: 16),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(events[index].$1, style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600)),
+              Text(_date(context, events[index].$2), style: theme.textTheme.bodySmall),
+            ]))),
+        ])),
+      if (report.status == 'in_progress' && report.resolvedAt == null)
+        Text('Current stage: In progress', style: theme.textTheme.bodySmall),
+      if (widget.isEmployee)
+        Text('Earlier resolution cycles are available in Audit history.', style: theme.textTheme.bodySmall),
+    ]);
   }
 }
