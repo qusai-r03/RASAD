@@ -19,7 +19,6 @@ class CityReportOperationsPanel extends StatefulWidget {
 }
 
 class _CityReportOperationsPanelState extends State<CityReportOperationsPanel> {
-  final _note = TextEditingController();
   bool _busy = false;
   Stream<List<EmployeeNote>>? _notes;
 
@@ -29,12 +28,6 @@ class _CityReportOperationsPanelState extends State<CityReportOperationsPanel> {
     if (widget.isEmployee && widget.part == ReportOperationsPart.notes) {
       _notes = widget.service.watchEmployeeNotes(widget.reportId);
     }
-  }
-
-  @override
-  void dispose() {
-    _note.dispose();
-    super.dispose();
   }
 
   Future<void> _save(Future<void> Function() operation, {bool refresh = true}) async {
@@ -53,6 +46,18 @@ class _CityReportOperationsPanelState extends State<CityReportOperationsPanel> {
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  Future<void> _addNote() async {
+    if (_busy || !widget.isEmployee) return;
+    final reportId = widget.reportId;
+    final text = await showDialog<String>(
+      context: context,
+      builder: (context) => const EmployeeNoteDialog(),
+    );
+    if (!mounted || text == null || widget.reportId != reportId || !widget.isEmployee) return;
+    await _save(() => widget.service.addEmployeeNote(reportId: reportId, text: text),
+      refresh: false);
   }
 
   String _date(BuildContext context, DateTime date) {
@@ -90,17 +95,11 @@ class _CityReportOperationsPanelState extends State<CityReportOperationsPanel> {
     if (widget.part == ReportOperationsPart.notes) {
       if (!widget.isEmployee) return const SizedBox.shrink();
       return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        TextField(controller: _note, maxLength: 500, minLines: 2, maxLines: 4, enabled: !_busy,
-          decoration: const InputDecoration(labelText: 'Add an internal note',
-            hintText: 'Write an update for your team', border: OutlineInputBorder())),
-        FilledButton.icon(onPressed: _busy ? null : () {
-          final text = _note.text.trim();
-          if (text.isEmpty) return;
-          _save(() async {
-            await widget.service.addEmployeeNote(reportId: widget.reportId, text: text);
-            if (mounted) _note.clear();
-          }, refresh: false);
-        }, icon: const Icon(Icons.add_comment_outlined), label: const Text('Save note')),
+        FilledButton.icon(
+          onPressed: _busy ? null : _addNote,
+          icon: const Icon(Icons.add_comment_outlined),
+          label: const Text('Add note'),
+        ),
         const SizedBox(height: 12),
         StreamBuilder<List<EmployeeNote>>(stream: _notes, builder: (context, snapshot) {
           if (snapshot.hasError) return const Text('Unable to load notes.');
@@ -142,5 +141,46 @@ class _CityReportOperationsPanelState extends State<CityReportOperationsPanel> {
       if (widget.isEmployee)
         Text('Earlier resolution cycles are available in Audit history.', style: theme.textTheme.bodySmall),
     ]);
+  }
+}
+
+ 
+/// Keep editable text outside the expanding report section's widget lifecycle.
+class EmployeeNoteDialog extends StatefulWidget {
+  const EmployeeNoteDialog({super.key});
+  @override
+  State<EmployeeNoteDialog> createState() => _EmployeeNoteDialogState();
+}
+
+class _EmployeeNoteDialogState extends State<EmployeeNoteDialog> {
+  String _text = '';
+
+  @override
+  Widget build(BuildContext context) {
+    final note = _text.trim();
+    final valid = note.isNotEmpty && note.runes.length <= 500;
+    return AlertDialog(
+      title: const Text('Add internal note'),
+      content: SizedBox(
+        width: 420,
+        child: TextField(
+          autofocus: true,
+          maxLength: 500,
+          minLines: 3,
+          maxLines: 5,
+          onChanged: (value) => setState(() { _text = value; }),
+          decoration: const InputDecoration(
+            hintText: 'Write an update for your team',
+            border: OutlineInputBorder(),
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cancel')),
+        FilledButton(onPressed: valid ? () => Navigator.of(context).pop(note) : null,
+          child: const Text('Save note')),
+      ],
+    );
   }
 }
