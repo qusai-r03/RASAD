@@ -67,12 +67,19 @@ class _ReportsScreenState extends State<ReportsScreen> {
     );
   }
 
+  void _refreshReports() {
+    final future = _loadReports();
+    setState(() {
+      _reportsFuture = future;
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('Reports'), centerTitle: true,
         actions: [IconButton(tooltip: 'Refresh reports', icon: const Icon(Icons.refresh),
-          onPressed: () => setState(() => _reportsFuture = _loadReports()))]),
+          onPressed: _refreshReports)]),
       body: Column(
         children: [
           SizedBox(
@@ -134,7 +141,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
                         await context.push(
                           '/reports/${Uri.encodeComponent(report.reportId)}',
                         );
-                        if (mounted) setState(() => _reportsFuture = _loadReports());
+                        if (mounted) _refreshReports();
                       },
                       child: ReportCard(
                         reportId: report.reportId,

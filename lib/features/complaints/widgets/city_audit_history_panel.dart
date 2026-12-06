@@ -83,7 +83,12 @@ class _CityAuditHistoryPanelState extends State<CityAuditHistoryPanel> {
             IconButton(
               tooltip: 'Refresh audit history',
               icon: const Icon(Icons.refresh),
-              onPressed: () => setState(() => _history = widget.load()),
+              onPressed: () {
+                final future = widget.load();
+                setState(() {
+                  _history = future;
+                });
+              },
             ),
           ]),
           FutureBuilder<List<Map<String, dynamic>>>(
