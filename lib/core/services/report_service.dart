@@ -82,7 +82,7 @@ class ReportService {
   }
 
   DocumentReference<Map<String, dynamic>> _operationReport(String reportId) {
-    _requireCityOperationsPreview();
+    if (!week4Preview) throw StateError('Week 4 preview is disabled.');
     if (reportId.trim().isEmpty || reportId.trim() != reportId ||
         reportId.contains('/')) {
       throw ArgumentError('Invalid report ID.');
@@ -239,7 +239,6 @@ class ReportService {
     bool reopenResolved = false,
   }) async {
     final report = _operationReport(reportId);
-    if (!week4Preview) throw StateError('Correction preview is disabled.');
     if (!RegExp(r'^[A-Za-z0-9]{20}$').hasMatch(requestId)) {
       throw ArgumentError('Invalid request ID.');
     }
@@ -297,18 +296,12 @@ class ReportService {
     });
   }
 
-  DocumentReference<Map<String, dynamic>> _correctionReport(String reportId) {
-    final report = _operationReport(reportId);
-    if (!week4Preview) throw StateError('Correction preview is disabled.');
-    return report;
-  }
-
   Future<void> submitCorrectionRequest({
     required String reportId,
     required String reasonType,
     required String reason,
   }) async {
-    final report = _correctionReport(reportId);
+    final report = _operationReport(reportId);
     final text = reason.trim();
     if (!['incorrect_category', 'incorrect_status', 'incorrect_location', 'other']
         .contains(reasonType) || text.isEmpty || text.runes.length > 500) {
@@ -323,6 +316,6 @@ class ReportService {
   }
 
   Stream<List<QueryDocumentSnapshot<Map<String, dynamic>>>> watchCorrectionRequests(String reportId) =>
-      _correctionReport(reportId).collection('correctionRequests')
+      _operationReport(reportId).collection('correctionRequests')
           .orderBy('createdAt', descending: true).snapshots().map((s) => s.docs);
 }
