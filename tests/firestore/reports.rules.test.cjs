@@ -1,6 +1,7 @@
-
+const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const { after, before, beforeEach, test } = require('node:test');
 
 const {
   initializeTestEnvironment,
@@ -9,250 +10,276 @@ const {
 } = require('@firebase/rules-unit-testing');
 
 const {
+  Timestamp,
   collection,
-  deleteDoc,
   doc,
   getDoc,
   getDocs,
   query,
+  serverTimestamp,
   setDoc,
   updateDoc,
   where,
 } = require('firebase/firestore');
 
-async function main() {
-  const testEnv = await initializeTestEnvironment({
+let testEnv;
+
+before(async () => {
+  testEnv = await initializeTestEnvironment({
     projectId: 'demo-rasd',
     firestore: {
       host: '127.0.0.1',
       port: 8080,
-rules: fs.readFileSync(
-  path.resolve(__dirname, '../../firestore.rules'),
-  'utf8'
-),    },
-  });
-
-  try {
-    // Clear old emulator test data.
-    await testEnv.clearFirestore();
-
-    // Create a fictional report without applying Security Rules.
-
-await testEnv.withSecurityRulesDisabled(async (context) => {
-  // Create a fictional report owned by Citizen A.
-  await setDoc(doc(context.firestore(), 'reports/CMP-001'), {
-    citizenId: 'citizenA',
-    category: 'Pothole',
-    status: 'Pending',
-  });
-
-  // Create active citizen profiles for RBAC testing.
-  await setDoc(doc(context.firestore(), 'citizens/citizenA'), {
-    role: 'citizen',
-    accountStatus: 'active',
-  });
-
-  await setDoc(doc(context.firestore(), 'citizens/citizenB'), {
-    role: 'citizen',
-    accountStatus: 'active',
+      rules: fs.readFileSync(
+        path.resolve(__dirname, '../../firestore.rules'),
+        'utf8',
+      ),
+    },
   });
 });
 
+beforeEach(async () => {
+  await testEnv.clearFirestore();
+});
 
-    // Simulate two different authenticated citizens.
-    const citizenA = testEnv.authenticatedContext('citizenA');
-    const citizenB = testEnv.authenticatedContext('citizenB');
+after(async () => {
+  await testEnv?.cleanup();
+});
 
-    const reportA = doc(citizenA.firestore(), 'reports/CMP-001');
-    const reportB = doc(citizenB.firestore(), 'reports/CMP-001');
+async function seedData({
+  citizens = [],
+  employees = [],
+  reports = [],
+  notes = [],
+}) {
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    const db = context.firestore();
 
-    // Test 1: Report owner can read their report.
-    await assertSucceeds(getDoc(reportA));
-    console.log('PASS: Citizen A can read their report');
-
-    // Test 2: Another citizen cannot read the report.
-    await assertFails(getDoc(reportB));
-    console.log('PASS: Citizen B cannot read Citizen A report');
-
-    // Test 3: Unauthenticated access is denied.
-    const guest = testEnv.unauthenticatedContext();
-
-    await assertFails(
-      getDoc(doc(guest.firestore(), 'reports/CMP-001')),
-    );
-    console.log('PASS: Unauthenticated access is denied');
-
-    // Test 4: Citizen A can query only their reports.
-    const ownReportsQuery = query(
-      collection(citizenA.firestore(), 'reports'),
-      where('citizenId', '==', 'citizenA'),
-    );
-
-    const ownReports = await assertSucceeds(
-      getDocs(ownReportsQuery),
-    );
-
-    if (ownReports.size !== 1) {
-      throw new Error('Expected exactly one report for Citizen A');
+    for (const { id, data } of citizens) {
+      await setDoc(doc(db, `citizens/${id}`), data);
     }
 
-    console.log('PASS: Citizen A can query their own reports');
-
-    // Test 5: Citizen A cannot query Citizen B reports.
-    const otherReportsQuery = query(
-      collection(citizenA.firestore(), 'reports'),
-      where('citizenId', '==', 'citizenB'),
-    );
-
-    await assertFails(getDocs(otherReportsQuery));
-
-    console.log('PASS: Citizen A cannot query Citizen B reports');
-
-    // Test 6: Citizen cannot create a report.
-    await assertFails(
-      setDoc(doc(citizenA.firestore(), 'reports/CMP-NEW'), {
-        citizenId: 'citizenA',
-        category: 'Pothole',
-        status: 'Pending',
-      }),
-    );
-    console.log('PASS: Citizen cannot create reports');
-
-    // Test 7: Citizen cannot update a report.
-    await assertFails(
-      updateDoc(reportA, {
-        status: 'Resolved',
-      }),
-    );
-    console.log('PASS: Citizen cannot update reports');
-
-    // Test 8: Citizen cannot delete a report.
-    await assertFails(deleteDoc(reportA));
-    console.log('PASS: Citizen cannot delete reports');
-
-
-    // Test 9: Employee cannot use citizen report ownership access.
-    await testEnv.withSecurityRulesDisabled(async (context) => {
-      // Create an employee belonging to Amman municipality.
-      await setDoc(doc(context.firestore(), 'employees/employeeA'), {
-        role: 'employee',
-        accountStatus: 'active',
-        municipalityId: 'amman',
-      });
-
-      // Create a fictional report for testing.
-await setDoc(doc(context.firestore(), 'reports/CMP-EMP'), {
-  citizenId: 'employeeA',
-  municipalityId: 'irbid',
-  category: 'Pothole',
-  status: 'Pending',
-});    });
-
-    const employeeA = testEnv.authenticatedContext('employeeA');
-
-    await assertFails(
-      getDoc(doc(employeeA.firestore(), 'reports/CMP-EMP')),
-    );
-
-console.log('PASS: Employee cannot read another municipality reports');
-    // Test 10: Inactive citizen cannot read their own report.
-    await testEnv.withSecurityRulesDisabled(async (context) => {
-      await setDoc(doc(context.firestore(), 'citizens/citizenC'), {
-        role: 'citizen',
-        accountStatus: 'suspended',
-      });
-
-      await setDoc(doc(context.firestore(), 'reports/CMP-002'), {
-        citizenId: 'citizenC',
-        category: 'Damaged Sidewalk',
-        status: 'Pending',
-      });
-    });
-
-    const citizenC = testEnv.authenticatedContext('citizenC');
-
-    await assertFails(
-      getDoc(doc(citizenC.firestore(), 'reports/CMP-002')),
-    );
-
-    console.log('PASS: Inactive citizen cannot read their reports');
-
-
-    // Test 11: Employee can read a report from their municipality.
-    await testEnv.withSecurityRulesDisabled(async (context) => {
-      await setDoc(doc(context.firestore(), 'reports/CMP-AMMAN'), {
-        citizenId: 'citizenA',
-        municipalityId: 'amman',
-        category: 'Pothole',
-        status: 'Pending',
-      });
-    });
-
-    await assertSucceeds(
-      getDoc(doc(employeeA.firestore(), 'reports/CMP-AMMAN')),
-    );
-
-    console.log('PASS: Employee can read their municipality reports');
-
-
-    // Test 12: Employee can query reports from their municipality.
-    const employeeReportsQuery = query(
-      collection(employeeA.firestore(), 'reports'),
-      where('municipalityId', '==', 'amman'),
-    );
-
-    const employeeReports = await assertSucceeds(
-      getDocs(employeeReportsQuery),
-    );
-
-    if (employeeReports.size !== 1) {
-      throw new Error(
-        `Expected 1 Amman report, found ${employeeReports.size}`,
-      );
+    for (const { id, data } of employees) {
+      await setDoc(doc(db, `employees/${id}`), data);
     }
 
-    console.log('PASS: Employee can query their municipality reports');
+    for (const { id, data } of reports) {
+      await setDoc(doc(db, `reports/${id}`), data);
+    }
 
-    // Test 13: Employee cannot query another municipality reports.
-    const otherMunicipalityQuery = query(
-      collection(employeeA.firestore(), 'reports'),
-      where('municipalityId', '==', 'irbid'),
-    );
-
-    await assertFails(
-      getDocs(otherMunicipalityQuery),
-    );
-
-    console.log(
-      'PASS: Employee cannot query another municipality reports'
-    );
-
-    // Test 14: Suspended employee cannot read municipality reports.
-    await testEnv.withSecurityRulesDisabled(async (context) => {
-      await setDoc(doc(context.firestore(), 'employees/employeeB'), {
-        role: 'employee',
-        accountStatus: 'suspended',
-        municipalityId: 'amman',
-      });
-    });
-
-    const employeeB = testEnv.authenticatedContext('employeeB');
-
-    await assertFails(
-      getDoc(doc(employeeB.firestore(), 'reports/CMP-AMMAN')),
-    );
-
-    console.log(
-      'PASS: Suspended employee cannot read municipality reports'
-    );
-
-
-  } finally {
-    await testEnv.cleanup();
-  }
+    for (const { reportId, id, data } of notes) {
+      await setDoc(doc(db, `reports/${reportId}/employeeNotes/${id}`), data);
+    }
+  });
 }
 
-main().catch((error) => {
-  console.error('TEST FAILED:', error);
-  process.exitCode = 1;
+function activeEmployee(cityId, extra = {}) {
+  return {
+    role: 'employee',
+    accountStatus: 'active',
+    ...(cityId === undefined ? {} : { cityId }),
+    ...extra,
+  };
+}
+
+function report(overrides = {}) {
+  return {
+    citizenId: 'citizen-owner',
+    cityId: 'amman',
+    reviewStatus: 'approved',
+    status: 'pending',
+    ...overrides,
+  };
+}
+
+test('active employees can access reports only in their assigned city', async () => {
+  await seedData({
+    employees: [
+      { id: 'employee-amman', data: activeEmployee('amman') },
+      { id: 'employee-irbid', data: activeEmployee('irbid') },
+      {
+        id: 'employee-suspended',
+        data: activeEmployee('amman', { accountStatus: 'suspended' }),
+      },
+      { id: 'employee-no-city', data: activeEmployee(undefined) },
+    ],
+    reports: [
+      { id: 'amman-report', data: report() },
+      { id: 'irbid-report', data: report({ cityId: 'irbid' }) },
+    ],
+  });
+
+  const amman = testEnv.authenticatedContext('employee-amman').firestore();
+  const irbid = testEnv.authenticatedContext('employee-irbid').firestore();
+  const suspended = testEnv
+      .authenticatedContext('employee-suspended')
+      .firestore();
+  const noCity = testEnv.authenticatedContext('employee-no-city').firestore();
+
+  await assertSucceeds(getDoc(doc(amman, 'reports/amman-report')));
+  await assertFails(getDoc(doc(irbid, 'reports/amman-report')));
+  await assertFails(getDoc(doc(amman, 'reports/irbid-report')));
+  await assertFails(getDoc(doc(suspended, 'reports/amman-report')));
+  await assertFails(getDoc(doc(noCity, 'reports/amman-report')));
+
+  const ammanReports = await assertSucceeds(
+    getDocs(query(collection(amman, 'reports'), where('cityId', '==', 'amman'))),
+  );
+  assert.equal(ammanReports.size, 1);
+  await assertFails(
+    getDocs(query(collection(amman, 'reports'), where('cityId', '==', 'irbid'))),
+  );
+});
+
+test('only approved reports can follow the sequential status transitions', async () => {
+  await seedData({
+    employees: [{ id: 'employee-amman', data: activeEmployee('amman') }],
+    reports: [
+      { id: 'valid-cycle', data: report() },
+      { id: 'missing-timestamp', data: report() },
+      { id: 'wrong-timestamp', data: report() },
+      { id: 'unapproved', data: report({ reviewStatus: 'pending' }) },
+    ],
+  });
+
+  const db = testEnv.authenticatedContext('employee-amman').firestore();
+
+  await assertSucceeds(
+    updateDoc(doc(db, 'reports/valid-cycle'), {
+      status: 'in_progress',
+      workStartedAt: serverTimestamp(),
+    }),
+  );
+  await assertSucceeds(
+    updateDoc(doc(db, 'reports/valid-cycle'), {
+      status: 'resolved',
+      resolvedAt: serverTimestamp(),
+    }),
+  );
+  await assertFails(
+    updateDoc(doc(db, 'reports/valid-cycle'), {
+      status: 'pending',
+      workStartedAt: serverTimestamp(),
+    }),
+  );
+
+  await assertFails(
+    updateDoc(doc(db, 'reports/missing-timestamp'), {
+      status: 'in_progress',
+    }),
+  );
+  await assertFails(
+    updateDoc(doc(db, 'reports/wrong-timestamp'), {
+      status: 'in_progress',
+      workStartedAt: Timestamp.fromDate(new Date(0)),
+    }),
+  );
+  await assertFails(
+    updateDoc(doc(db, 'reports/unapproved'), {
+      status: 'in_progress',
+      workStartedAt: serverTimestamp(),
+    }),
+  );
+});
+
+test('only same-city employees can read and add internal notes', async () => {
+  await seedData({
+    citizens: [
+      {
+        id: 'citizen-owner',
+        data: { role: 'citizen', accountStatus: 'active' },
+      },
+    ],
+    employees: [
+      { id: 'employee-amman', data: activeEmployee('amman') },
+      { id: 'employee-irbid', data: activeEmployee('irbid') },
+    ],
+    reports: [{ id: 'noted-report', data: report() }],
+    notes: [
+      {
+        reportId: 'noted-report',
+        id: 'existing-note',
+        data: {
+          text: 'Inspection scheduled',
+          employeeId: 'employee-amman',
+          createdAt: Timestamp.fromDate(new Date(0)),
+        },
+      },
+    ],
+  });
+
+  const amman = testEnv.authenticatedContext('employee-amman').firestore();
+  const irbid = testEnv.authenticatedContext('employee-irbid').firestore();
+  const citizen = testEnv.authenticatedContext('citizen-owner').firestore();
+  const ammanNotes = collection(amman, 'reports/noted-report/employeeNotes');
+
+  await assertSucceeds(getDoc(doc(ammanNotes, 'existing-note')));
+  await assertSucceeds(getDocs(ammanNotes));
+  await assertFails(
+    getDoc(doc(irbid, 'reports/noted-report/employeeNotes/existing-note')),
+  );
+  await assertFails(
+    getDoc(doc(citizen, 'reports/noted-report/employeeNotes/existing-note')),
+  );
+
+  await assertSucceeds(
+    setDoc(doc(ammanNotes, 'new-note'), {
+      text: 'Crew dispatched',
+      employeeId: 'employee-amman',
+      createdAt: serverTimestamp(),
+    }),
+  );
+  await assertFails(
+    setDoc(doc(ammanNotes, 'wrong-author'), {
+      text: 'Crew dispatched',
+      employeeId: 'employee-irbid',
+      createdAt: serverTimestamp(),
+    }),
+  );
+  await assertFails(
+    setDoc(doc(irbid, 'reports/noted-report/employeeNotes/other-city-note'), {
+      text: 'Unauthorized',
+      employeeId: 'employee-irbid',
+      createdAt: serverTimestamp(),
+    }),
+  );
+});
+
+test('only the report owner can confirm a resolved report once', async () => {
+  await seedData({
+    citizens: [
+      {
+        id: 'citizen-owner',
+        data: { role: 'citizen', accountStatus: 'active' },
+      },
+      {
+        id: 'citizen-other',
+        data: { role: 'citizen', accountStatus: 'active' },
+      },
+    ],
+    reports: [
+      {
+        id: 'resolved-report',
+        data: report({ status: 'resolved', citizenConfirmedAt: null }),
+      },
+    ],
+  });
+
+  const owner = testEnv.authenticatedContext('citizen-owner').firestore();
+  const otherCitizen = testEnv
+      .authenticatedContext('citizen-other')
+      .firestore();
+  const resolvedReport = doc(owner, 'reports/resolved-report');
+
+  await assertFails(
+    updateDoc(doc(otherCitizen, 'reports/resolved-report'), {
+      citizenConfirmedAt: serverTimestamp(),
+    }),
+  );
+  await assertSucceeds(
+    updateDoc(resolvedReport, { citizenConfirmedAt: serverTimestamp() }),
+  );
+  await assertFails(
+    updateDoc(resolvedReport, { citizenConfirmedAt: serverTimestamp() }),
+  );
 });

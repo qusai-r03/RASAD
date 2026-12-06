@@ -27,7 +27,7 @@ class EmployeeHomeService {
 
   Future<EmployeeHomeData> load(String employeeUid) async {
     // Get the employee's municipality from Firestore.
-    final municipalityId = await _reportService.getEmployeeMunicipalityId(
+    final municipalityId = await _reportService.getEmployeeCityId(
       employeeUid,
     );
 

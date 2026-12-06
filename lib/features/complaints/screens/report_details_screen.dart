@@ -1,4 +1,4 @@
-import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/services/report_service.dart';
@@ -83,9 +83,8 @@ class _ReportDetailsScreenState extends State<ReportDetailsScreen> {
       if (!mounted || widget.reportId != reportId) return;
 
       final code = error is FirebaseException ? error.code : 'unexpected-error';
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('$failureMessage ($code).')),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('$failureMessage ($code).')));
     } finally {
       if (mounted) {
         setState(() => _isSaving = false);
@@ -172,9 +171,7 @@ class _ReportDetailsScreenState extends State<ReportDetailsScreen> {
                 title: Text(label),
                 subtitle: Text(
                   '${_formatDate(timestamp.toLocal())} · '
-                  '${localizations.formatTimeOfDay(
-                    TimeOfDay.fromDateTime(timestamp.toLocal()),
-                  )}',
+                  '${localizations.formatTimeOfDay(TimeOfDay.fromDateTime(timestamp.toLocal()))}',
                 ),
               ),
           ],
@@ -265,9 +262,14 @@ class _ReportDetailsScreenState extends State<ReportDetailsScreen> {
     final isPending = report.status == 'pending';
     final confirmedAt = report.citizenConfirmedAt;
     final canUpdateStatus =
-        widget.isEmployee && (isPending || report.status == 'in_progress');
+        widget.isEmployee &&
+        report.reviewStatus == 'approved' &&
+        (isPending || report.status == 'in_progress');
     final canConfirmResolution =
-        !widget.isEmployee && report.status == 'resolved' && confirmedAt == null;
+        !widget.isEmployee &&
+        FirebaseAuth.instance.currentUser?.uid == report.citizenId &&
+        report.status == 'resolved' &&
+        confirmedAt == null;
 
     return ListView(
       padding: const EdgeInsets.all(16),
@@ -308,7 +310,9 @@ class _ReportDetailsScreenState extends State<ReportDetailsScreen> {
                             save: (reportId) =>
                                 _reportService.updateComplaintStatus(
                                   reportId: reportId,
-                                  status: isPending ? 'in_progress' : 'resolved',
+                                  status: isPending
+                                      ? 'in_progress'
+                                      : 'resolved',
                                 ),
                             failureMessage: 'Unable to update complaint status',
                           ),
@@ -321,10 +325,8 @@ class _ReportDetailsScreenState extends State<ReportDetailsScreen> {
                     onPressed: _isSaving
                         ? null
                         : () => _saveReportChange(
-                            save: (reportId) =>
-                                _reportService.confirmComplaintResolution(
-                                  reportId: reportId,
-                                ),
+                            save: (reportId) => _reportService
+                                .confirmComplaintResolution(reportId: reportId),
                             failureMessage: 'Unable to confirm resolution',
                           ),
                     child: const Text('Confirm resolution'),

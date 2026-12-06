@@ -48,9 +48,9 @@ class ReportService {
         .toList();
   }
 
-  Future<List<ReportModel>> getEmployeeReports(String municipalityId) async {
+  Future<List<ReportModel>> getEmployeeReports(String cityId) async {
     final snapshot = await _reportsCollection
-        .where('municipalityId', isEqualTo: municipalityId)
+        .where('cityId', isEqualTo: cityId)
         .get();
 
     return snapshot.docs
@@ -58,7 +58,7 @@ class ReportService {
         .toList();
   }
 
-  Future<String> getEmployeeMunicipalityId(String employeeUid) async {
+  Future<String> getEmployeeCityId(String employeeUid) async {
     final document = await _firestore
         .collection('employees')
         .doc(employeeUid)
@@ -68,13 +68,13 @@ class ReportService {
       throw StateError('Employee profile not found.');
     }
 
-    final municipalityId = document.data()?['municipalityId'];
+    final cityId = document.data()?['cityId'];
 
-    if (municipalityId is! String || municipalityId.trim().isEmpty) {
-      throw StateError('Employee municipality is missing.');
+    if (cityId is! String || cityId.trim().isEmpty) {
+      throw StateError('Employee city is missing.');
     }
 
-    return municipalityId;
+    return cityId;
   }
 
   Future<void> updateComplaintStatus({

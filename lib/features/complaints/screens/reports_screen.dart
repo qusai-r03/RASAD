@@ -5,7 +5,6 @@ import '../../../app/router.dart';
 import '../../../core/services/report_service.dart';
 import '../../../models/report_model.dart';
 import '../../../models/user_role.dart';
-
 import '../widgets/report_card.dart';
 
 class ReportsScreen extends StatefulWidget {
@@ -17,17 +16,15 @@ class ReportsScreen extends StatefulWidget {
 
 class _ReportsScreenState extends State<ReportsScreen> {
   String selectedStatus = 'All';
+
   String? get selectedFirestoreStatus {
     switch (selectedStatus) {
       case 'Pending':
         return 'pending';
-
       case 'In Progress':
         return 'in_progress';
-
       case 'Resolved':
         return 'resolved';
-
       default:
         return null;
     }
@@ -42,7 +39,6 @@ class _ReportsScreenState extends State<ReportsScreen> {
     _reportsFuture = _loadReports();
   }
 
-  // TODO: Connect this method to the Reports UI after emulator setup.
   Future<List<ReportModel>> _loadReports() async {
     final user = roleService.getCurrentUser();
     if (user == null) {
@@ -54,11 +50,8 @@ class _ReportsScreenState extends State<ReportsScreen> {
         return _reportService.getCitizenReports(user.id);
 
       case UserRole.employee:
-        final municipalityId = await _reportService.getEmployeeMunicipalityId(
-          user.id,
-        );
-
-        return _reportService.getEmployeeReports(municipalityId);
+        final cityId = await _reportService.getEmployeeCityId(user.id);
+        return _reportService.getEmployeeReports(cityId);
     }
   }
 
@@ -77,19 +70,15 @@ class _ReportsScreenState extends State<ReportsScreen> {
                 children: [
                   buildFilterChip('All'),
                   const SizedBox(width: 8),
-
                   buildFilterChip('Pending'),
                   const SizedBox(width: 8),
-
                   buildFilterChip('In Progress'),
                   const SizedBox(width: 8),
-
                   buildFilterChip('Resolved'),
                 ],
               ),
             ),
           ),
-
           Expanded(
             child: FutureBuilder<List<ReportModel>>(
               future: _reportsFuture,
@@ -103,13 +92,16 @@ class _ReportsScreenState extends State<ReportsScreen> {
                 }
 
                 final filterStatus = selectedFirestoreStatus;
+                final reports = (snapshot.data ?? <ReportModel>[]).where(
+                  (report) {
+                    final status = report.status
+                        .trim()
+                        .toLowerCase()
+                        .replaceAll(' ', '_');
 
-                final reports = (snapshot.data ?? <ReportModel>[]).where((
-                  report,
-                ) {
-                  return filterStatus == null ||
-                      report.status.trim().toLowerCase() == filterStatus;
-                }).toList();
+                    return filterStatus == null || status == filterStatus;
+                  },
+                ).toList();
 
                 if (reports.isEmpty) {
                   return const Center(
@@ -121,6 +113,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
                   itemCount: reports.length,
                   itemBuilder: (context, index) {
                     final report = reports[index];
+                    final date = report.createdAt;
 
                     return InkWell(
                       onTap: () {
@@ -132,8 +125,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
                         reportId: report.reportId,
                         category: report.category,
                         status: report.status,
-                        date:
-                            '${report.createdAt.day}/${report.createdAt.month}/${report.createdAt.year}',
+                        date: '${date.day}/${date.month}/${date.year}',
                         imageUrl: report.imageUrl,
                       ),
                     );

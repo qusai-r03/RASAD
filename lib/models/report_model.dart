@@ -3,10 +3,11 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 class ReportModel {
   final String reportId;
   final String citizenId;
-  final String? municipalityId;
+  final String? cityId;
   final String category;
   final String description;
   final String status;
+  final String? reviewStatus;
   final String priority;
   final double latitude;
   final double longitude;
@@ -19,10 +20,12 @@ class ReportModel {
   const ReportModel({
     required this.reportId,
     required this.citizenId,
-    this.municipalityId,
+    String? cityId,
+    String? municipalityId,
     required this.category,
     required this.description,
     required this.status,
+    this.reviewStatus,
     required this.priority,
     required this.latitude,
     required this.longitude,
@@ -31,20 +34,24 @@ class ReportModel {
     this.resolvedAt,
     this.citizenConfirmedAt,
     this.imageUrl,
-  });
+  }) : cityId = cityId ?? municipalityId;
+
+  String? get municipalityId => cityId;
 
   Map<String, dynamic> toFirestore() {
     final startedAt = workStartedAt;
     final completedAt = resolvedAt;
     final confirmedAt = citizenConfirmedAt;
+    final review = reviewStatus;
 
     return {
       'reportId': reportId,
       'citizenId': citizenId,
-      'municipalityId': municipalityId,
+      'cityId': cityId,
       'category': category,
       'description': description,
       'status': status,
+      'reviewStatus': ?review,
       'priority': priority,
       'latitude': latitude,
       'longitude': longitude,
@@ -71,10 +78,12 @@ class ReportModel {
     return ReportModel(
       reportId: data['reportId'] as String? ?? document.id,
       citizenId: data['citizenId'] as String,
-      municipalityId: data['municipalityId'] as String?,
+      cityId:
+          data['cityId'] as String? ?? data['municipalityId'] as String?,
       category: data['category'] as String,
       description: data['description'] as String,
       status: data['status'] as String,
+      reviewStatus: data['reviewStatus'] as String?,
       priority: data['priority'] as String,
       latitude: (data['latitude'] as num).toDouble(),
       longitude: (data['longitude'] as num).toDouble(),
