@@ -68,6 +68,46 @@ async function main(){
    assert.equal(e.oldValues.resolvedAt.toMillis(),1000);assert.equal(e.oldValues.citizenConfirmedAt.toMillis(),2000);
   });
   await check('Second reopen while in progress denied',()=>assertFails(decide('e1',ids[3],'accepted',true)));
+  async function auditedUpdate(uid, id, action, changes) {
+    const firestore = db(uid);
+    const ref = doc(firestore, 'reports', 'r');
+    const before = (await getDoc(ref)).data();
+    const fields = ['priority', 'officialCategory', 'status', 'workStartedAt',
+      'resolvedAt', 'citizenConfirmedAt'];
+    const oldValues = Object.fromEntries(fields.map(field => [field, before[field] ?? null]));
+    const batch = writeBatch(firestore);
+    batch.update(ref, {...changes, lastAuditId: id});
+    batch.set(doc(firestore, 'reports', 'r', 'auditHistory', id), {
+      reportId: 'r', actorUid: uid, cityId: before.cityId, action, oldValues,
+      newValues: {...oldValues, ...changes}, createdAt: serverTimestamp(),
+    });
+    return batch.commit();
+  }
+  await check('Employee resolves the reopened report with an audit event', () =>
+    assertSucceeds(auditedUpdate('e1', 'R'.repeat(20), 'resolution_changed', {
+      status: 'resolved', resolvedAt: serverTimestamp(),
+    })));
+  await check('Citizen confirms the new resolution cycle', () =>
+    assertSucceeds(auditedUpdate('c1', 'C'.repeat(20), 'citizen_confirmed', {
+      citizenConfirmedAt: serverTimestamp(),
+    })));
+  await check('Duplicate confirmation in the new cycle is denied', () =>
+    assertFails(auditedUpdate('c1', 'X'.repeat(20), 'citizen_confirmed', {
+      citizenConfirmedAt: serverTimestamp(),
+    })));
+  await check('New cycle timestamps and original correction history remain intact', async()=>{
+    const p=(await getDoc(report('e1'))).data();
+    const prior=(await getDoc(audit('e1',ids[0]))).data();
+    const resolved=(await getDoc(doc(db('e1'),'reports','r','auditHistory','R'.repeat(20)))).data();
+    const confirmed=(await getDoc(doc(db('e1'),'reports','r','auditHistory','C'.repeat(20)))).data();
+    assert.equal(p.status,'resolved');
+    assert.ok(p.resolvedAt.toMillis()>2000);
+    assert.ok(p.citizenConfirmedAt.toMillis()>=p.resolvedAt.toMillis());
+    assert.equal(prior.oldValues.resolvedAt.toMillis(),1000);
+    assert.equal(prior.oldValues.citizenConfirmedAt.toMillis(),2000);
+    assert.equal(resolved.newValues.resolvedAt.toMillis(),p.resolvedAt.toMillis());
+    assert.equal(confirmed.newValues.citizenConfirmedAt.toMillis(),p.citizenConfirmedAt.toMillis());
+  });
   console.log('CORRECTIONS PASSED: '+passed);
  }finally{await env.cleanup();}
 }
