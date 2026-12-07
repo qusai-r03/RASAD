@@ -22,7 +22,9 @@ from firebase_admin import auth, firestore
 
 from backend.geography.service import (
     AmbiguousLocationError,
+    GeographicAssignmentError,
     GeographicAssignmentService,
+    LocationIQGeographicAssignmentService,
     GeographicConfigurationError,
     InvalidCoordinatesError,
     UnsupportedLocationError,
@@ -47,22 +49,34 @@ ALLOWED_IMAGE_TYPES = {
 
 def get_geographic_service():
     """
-    Load approved geographic boundaries.
+    Use LocationIQ to identify cities and optional GeoJSON
+    polygons to identify verified administrative areas.
 
-    RASD_GEOJSON_PATH must point to an approved GeoJSON
-    FeatureCollection containing municipality and area IDs.
+    If LocationIQ is not configured, preserve the existing
+    GeoJSON-only geographic assignment behavior.
 
-    The service fails closed if configuration is unavailable.
+    Never guess a city when geographic lookup fails.
     """
     configured_path = os.getenv("RASD_GEOJSON_PATH")
+    locationiq_key = os.getenv("LOCATIONIQ_API_KEY")
 
-    if not configured_path:
-        raise GeographicConfigurationError(
-            "RASD_GEOJSON_PATH is not configured"
+    if locationiq_key:
+        return LocationIQGeographicAssignmentService(
+            geojson_path=(
+                Path(configured_path)
+                if configured_path
+                else None
+            ),
+            api_key=locationiq_key,
         )
 
-    return GeographicAssignmentService(
-        Path(configured_path)
+    if configured_path:
+        return GeographicAssignmentService(
+            Path(configured_path)
+        )
+
+    raise GeographicConfigurationError(
+        "Configure LOCATIONIQ_API_KEY or RASD_GEOJSON_PATH"
     )
 
 
@@ -91,9 +105,11 @@ async def create_report(
     db = firestore.client()
 
     # 2. Verify active citizen account.
-    citizen = db.collection("citizens").document(
-        citizen_id
-    ).get()
+    citizen = (
+        db.collection("citizens")
+        .document(citizen_id)
+        .get()
+    )
 
     citizen_data = (
         citizen.to_dict() if citizen.exists else {}
@@ -134,13 +150,13 @@ async def create_report(
             detail="Invalid GPS coordinates",
         )
 
-    # 4. Resolve the municipality and area automatically.
+    # 4. Identify the city and optional area.
     #
-    # Never trust municipalityId, areaId or areaName
-    # supplied by the mobile client.
+    # Geographic assignment must be performed by the
+    # backend using the provided GPS coordinates.
     #
-    # The coordinates must represent the selected
-    # complaint location.
+    # Never trust cityId, cityName, areaId, or areaName
+    # supplied by the Flutter application.
     try:
         geographic_service = get_geographic_service()
 
@@ -160,7 +176,7 @@ async def create_report(
             status_code=422,
             detail=(
                 "The selected report location is not "
-                "within a supported geographic area"
+                "within a supported city"
             ),
         ) from exc
 
@@ -169,7 +185,7 @@ async def create_report(
             status_code=422,
             detail=(
                 "The selected location cannot be assigned "
-                "to a unique geographic area"
+                "to a unique city or area"
             ),
         ) from exc
 
@@ -182,11 +198,22 @@ async def create_report(
             ),
         ) from exc
 
-    # 5. Validate the uploaded image.
+    except GeographicAssignmentError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail=(
+                "Geographic lookup service is "
+                "temporarily unavailable"
+            ),
+        ) from exc
+
+    # 5. Validate uploaded image.
     if image.content_type not in ALLOWED_IMAGE_TYPES:
         raise HTTPException(
             status_code=400,
-            detail="Only JPG, PNG, and WebP images are allowed",
+            detail=(
+                "Only JPG, PNG, and WebP images are allowed"
+            ),
         )
 
     image_data = await image.read(MAX_IMAGE_SIZE + 1)
@@ -225,10 +252,10 @@ async def create_report(
         secure=True,
     )
 
-    # 7. Generate the Firestore report ID.
+    # 7. Generate Firestore report ID.
     report_ref = db.collection("reports").document()
 
-    # 8. Upload the report image to Cloudinary.
+    # 8. Upload report image.
     try:
         uploaded = cloudinary.uploader.upload(
             image_data,
@@ -244,7 +271,7 @@ async def create_report(
             detail="Cloudinary image upload failed",
         ) from exc
 
-    # 9. Prepare the Firestore report.
+    # 9. Prepare Firestore report data.
     report_data = {
         "reportId": report_ref.id,
         "citizenId": citizen_id,
@@ -258,17 +285,21 @@ async def create_report(
         "imageUrl": uploaded["secure_url"],
     }
 
-    # Set geographic fields using the backend resolver.
+    # Add geographic fields from the backend resolver.
+    #
+    # cityId and cityName identify the assigned city.
+    # areaId and areaName may be None when the area
+    # cannot be identified reliably.
     report_data.update(
         geographic_assignment.to_firestore_fields()
     )
 
-    # 10. Save the Firestore document.
+    # 10. Save report to Firestore.
     try:
         report_ref.set(report_data)
 
     except Exception as exc:
-        # Clean up Cloudinary if Firestore saving fails.
+        # Remove uploaded image if Firestore saving fails.
         try:
             cloudinary.uploader.destroy(
                 uploaded["public_id"],
@@ -282,12 +313,13 @@ async def create_report(
             detail="Failed to save report in Firestore",
         ) from exc
 
-    # 11. Return the report ID and geographic assignment.
+    # 11. Return successful report submission.
     return {
         "success": True,
         "reportId": report_ref.id,
         "imageUrl": uploaded["secure_url"],
-        "municipalityId": geographic_assignment.municipality_id,
+        "cityId": geographic_assignment.city_id,
+        "cityName": geographic_assignment.city_name,
         "areaId": geographic_assignment.area_id,
         "areaName": geographic_assignment.area_name,
         "message": "Report submitted successfully",

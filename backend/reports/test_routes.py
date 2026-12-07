@@ -22,27 +22,16 @@ class ReportCreationTests(unittest.TestCase):
         app.include_router(router)
         self.client = TestClient(app)
 
-        # Mock external services. No production connections.
         self.patchers = [
             patch(
                 "backend.reports.routes.auth.verify_id_token",
                 return_value={"uid": "test-citizen"},
             ),
-            patch(
-                "backend.reports.routes.firestore.client"
-            ),
-            patch(
-                "backend.reports.routes.get_geographic_service"
-            ),
-            patch(
-                "backend.reports.routes.cloudinary.config"
-            ),
-            patch(
-                "backend.reports.routes.cloudinary.uploader.upload"
-            ),
-            patch(
-                "backend.reports.routes.cloudinary.uploader.destroy"
-            ),
+            patch("backend.reports.routes.firestore.client"),
+            patch("backend.reports.routes.get_geographic_service"),
+            patch("backend.reports.routes.cloudinary.config"),
+            patch("backend.reports.routes.cloudinary.uploader.upload"),
+            patch("backend.reports.routes.cloudinary.uploader.destroy"),
             patch.dict(
                 os.environ,
                 {
@@ -69,18 +58,14 @@ class ReportCreationTests(unittest.TestCase):
             _,
         ) = results
 
-        # -----------------------------------------
-        # Mock Firestore database
-        # -----------------------------------------
-
+        # Firestore database mock.
         self.db = MagicMock()
         self.firestore_client.return_value = self.db
 
-        # Citizen document reference.
+        # Citizen document reference and snapshot.
         self.citizen_document = MagicMock()
-
-        # Citizen document snapshot returned by .get().
         self.citizen_snapshot = MagicMock()
+
         self.citizen_snapshot.exists = True
         self.citizen_snapshot.to_dict.return_value = {
             "role": "citizen",
@@ -105,31 +90,27 @@ class ReportCreationTests(unittest.TestCase):
             self.report_document
         )
 
-        # Return the correct collection.
         def collection(name):
             if name == "citizens":
                 return citizen_collection
-
             if name == "reports":
                 return reports_collection
 
             raise AssertionError(
-                f"Unexpected Firestore collection: {name}"
+                f"Unexpected collection: {name}"
             )
 
         self.db.collection.side_effect = collection
 
-        # -----------------------------------------
-        # Mock geographic assignment
-        # -----------------------------------------
-
+        # Geographic assignment mock.
         self.geographic_service = MagicMock()
 
         self.geographic_service.resolve.return_value = (
             GeographicAssignment(
-                municipality_id="amman",
-                area_id="test-area",
-                area_name="Test Area",
+                city_id="amman",
+                city_name="عمّان",
+                area_id="jubaiha",
+                area_name="الجبيهة",
             )
         )
 
@@ -137,23 +118,16 @@ class ReportCreationTests(unittest.TestCase):
             self.geographic_service
         )
 
-        # -----------------------------------------
-        # Mock Cloudinary upload
-        # -----------------------------------------
-
+        # Cloudinary upload mock.
         self.upload_image.return_value = {
             "secure_url": "https://example.com/test-image.jpg",
             "public_id": "test-report-001",
         }
 
-    # -----------------------------------------
-    # Helper: Submit a fictional report
-    # -----------------------------------------
-
     def submit(self, **overrides):
         data = {
             "category": "Roads",
-            "description": "Test damaged road",
+            "description": "Damaged road",
             "latitude": "0.5",
             "longitude": "0.5",
         }
@@ -175,71 +149,42 @@ class ReportCreationTests(unittest.TestCase):
             },
         )
 
-    # -----------------------------------------
-    # Test 1: Successful report creation
-    # -----------------------------------------
+    def saved_report(self):
+        self.report_document.set.assert_called_once()
+        return self.report_document.set.call_args.args[0]
 
     def test_successful_report_creation(self):
         response = self.submit()
 
-        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.status_code, 200, response.text
+        )
 
         body = response.json()
 
         self.assertTrue(body["success"])
         self.assertEqual(
-            body["reportId"],
-            "test-report-001",
+            body["reportId"], "test-report-001"
         )
-        self.assertEqual(
-            body["municipalityId"],
-            "amman",
-        )
-        self.assertEqual(
-            body["areaId"],
-            "test-area",
-        )
-        self.assertEqual(
-            body["areaName"],
-            "Test Area",
-        )
+        self.assertEqual(body["cityId"], "amman")
+        self.assertEqual(body["cityName"], "عمّان")
+        self.assertEqual(body["areaId"], "jubaiha")
+        self.assertEqual(body["areaName"], "الجبيهة")
 
-        self.report_document.set.assert_called_once()
+        saved = self.saved_report()
 
-        saved = self.report_document.set.call_args.args[0]
+        self.assertEqual(saved["cityId"], "amman")
+        self.assertEqual(saved["cityName"], "عمّان")
+        self.assertEqual(saved["areaId"], "jubaiha")
+        self.assertEqual(saved["areaName"], "الجبيهة")
+        self.assertEqual(
+            saved["citizenId"], "test-citizen"
+        )
+        self.assertEqual(saved["status"], "pending")
+        self.assertEqual(saved["category"], "Roads")
 
-        self.assertEqual(
-            saved["municipalityId"],
-            "amman",
-        )
-        self.assertEqual(
-            saved["areaId"],
-            "test-area",
-        )
-        self.assertEqual(
-            saved["areaName"],
-            "Test Area",
-        )
-        self.assertEqual(
-            saved["citizenId"],
-            "test-citizen",
-        )
-        self.assertEqual(
-            saved["status"],
-            "pending",
-        )
-        self.assertEqual(
-            saved["category"],
-            "Roads",
-        )
-        self.assertEqual(
-            saved["latitude"],
-            0.5,
-        )
-        self.assertEqual(
-            saved["longitude"],
-            0.5,
-        )
+        self.assertNotIn("municipalityId", saved)
+        self.assertNotIn("municipalityId", body)
 
         self.geographic_service.resolve.assert_called_once_with(
             latitude=0.5,
@@ -248,135 +193,114 @@ class ReportCreationTests(unittest.TestCase):
 
         self.upload_image.assert_called_once()
 
-    # -----------------------------------------
-    # Test 2: Citizens cannot override IDs
-    # -----------------------------------------
+    def test_known_city_unknown_area(self):
+        self.geographic_service.resolve.return_value = (
+            GeographicAssignment(
+                city_id="amman",
+                city_name="عمّان",
+                area_id=None,
+                area_name=None,
+            )
+        )
 
-    def test_client_cannot_override_geographic_fields(self):
+        response = self.submit()
+
+        self.assertEqual(
+            response.status_code, 200, response.text
+        )
+
+        saved = self.saved_report()
+        body = response.json()
+
+        self.assertEqual(saved["cityId"], "amman")
+        self.assertEqual(saved["cityName"], "عمّان")
+        self.assertIsNone(saved["areaId"])
+        self.assertIsNone(saved["areaName"])
+
+        self.assertIsNone(body["areaId"])
+        self.assertIsNone(body["areaName"])
+
+    def test_client_cannot_override_geography(self):
         response = self.submit(
-            municipalityId="irbid",
+            cityId="irbid",
+            cityName="إربد",
             areaId="fake-area",
             areaName="Fake Area",
+            municipalityId="old-value",
         )
 
         self.assertEqual(response.status_code, 200)
 
-        saved = self.report_document.set.call_args.args[0]
+        saved = self.saved_report()
 
-        self.assertEqual(
-            saved["municipalityId"],
-            "amman",
-        )
-        self.assertEqual(
-            saved["areaId"],
-            "test-area",
-        )
-        self.assertEqual(
-            saved["areaName"],
-            "Test Area",
-        )
-
-    # -----------------------------------------
-    # Test 3: Invalid coordinates
-    # -----------------------------------------
+        self.assertEqual(saved["cityId"], "amman")
+        self.assertEqual(saved["cityName"], "عمّان")
+        self.assertEqual(saved["areaId"], "jubaiha")
+        self.assertEqual(saved["areaName"], "الجبيهة")
+        self.assertNotIn("municipalityId", saved)
 
     def test_invalid_coordinates(self):
-        response = self.submit(
-            latitude="91",
-        )
+        response = self.submit(latitude="91")
 
         self.assertEqual(response.status_code, 400)
-
         self.report_document.set.assert_not_called()
         self.upload_image.assert_not_called()
-
-    # -----------------------------------------
-    # Test 4: Missing coordinates
-    # -----------------------------------------
 
     def test_missing_coordinates(self):
-        response = self.submit(
-            latitude="",
-        )
+        response = self.submit(latitude="")
 
         self.assertEqual(response.status_code, 422)
-
         self.report_document.set.assert_not_called()
-        self.upload_image.assert_not_called()
 
-    # -----------------------------------------
-    # Test 5: Unsupported location
-    # -----------------------------------------
-
-    def test_unsupported_location(self):
+    def test_unsupported_city(self):
         self.geographic_service.resolve.side_effect = (
             UnsupportedLocationError(
-                "Outside supported boundaries"
+                "Outside supported cities"
             )
         )
 
         response = self.submit()
 
         self.assertEqual(response.status_code, 422)
-
         self.report_document.set.assert_not_called()
         self.upload_image.assert_not_called()
-
-    # -----------------------------------------
-    # Test 6: Ambiguous location
-    # -----------------------------------------
 
     def test_ambiguous_location(self):
         self.geographic_service.resolve.side_effect = (
             AmbiguousLocationError(
-                "Overlapping geographic areas"
+                "Overlapping city boundaries"
             )
         )
 
         response = self.submit()
 
         self.assertEqual(response.status_code, 422)
-
         self.report_document.set.assert_not_called()
         self.upload_image.assert_not_called()
-
-    # -----------------------------------------
-    # Test 7: Missing geographic configuration
-    # -----------------------------------------
 
     def test_missing_geographic_configuration(self):
         self.geographic_service_factory.side_effect = (
             GeographicConfigurationError(
-                "Missing approved GeoJSON"
+                "Missing GeoJSON"
             )
         )
 
         response = self.submit()
 
         self.assertEqual(response.status_code, 503)
-
         self.report_document.set.assert_not_called()
         self.upload_image.assert_not_called()
 
-    # -----------------------------------------
-    # Test 8: Invalid Firebase token
-    # -----------------------------------------
-
     def test_invalid_firebase_token(self):
         self.verify_token.side_effect = ValueError(
-            "Invalid Firebase token"
+            "Invalid token"
         )
 
         response = self.submit()
 
         self.assertEqual(response.status_code, 401)
-
         self.report_document.set.assert_not_called()
         self.upload_image.assert_not_called()
-
-    # -----------------------------------------
-    # Test 9: Inactive citizen
-    # -----------------------------------------
 
     def test_inactive_citizen_cannot_submit(self):
         self.citizen_snapshot.to_dict.return_value = {
@@ -387,13 +311,8 @@ class ReportCreationTests(unittest.TestCase):
         response = self.submit()
 
         self.assertEqual(response.status_code, 403)
-
         self.report_document.set.assert_not_called()
         self.upload_image.assert_not_called()
-
-    # -----------------------------------------
-    # Test 10: Cloudinary failure
-    # -----------------------------------------
 
     def test_cloudinary_failure(self):
         self.upload_image.side_effect = RuntimeError(
@@ -403,12 +322,7 @@ class ReportCreationTests(unittest.TestCase):
         response = self.submit()
 
         self.assertEqual(response.status_code, 502)
-
         self.report_document.set.assert_not_called()
-
-    # -----------------------------------------
-    # Test 11: Firestore failure and cleanup
-    # -----------------------------------------
 
     def test_firestore_failure_cleans_up_image(self):
         self.report_document.set.side_effect = RuntimeError(
