@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 
 import 'citizen_bottom_bar.dart';
 import '../../core/services/local_report_submission_service.dart';
+import '../../core/services/report_submission_service.dart';
 
 class CitizenShell extends StatelessWidget {
   final Widget child;
@@ -27,7 +28,9 @@ class CitizenShell extends StatelessWidget {
         onReports: () => context.go('/reports'),
         onMap: () => _comingSoon(context),
         onAdd: () {
-          if (localSubmissionEnabled) {
+          if (realSubmissionEnabled) {
+            context.push('/add-report');
+          } else if (localSubmissionEnabled) {
             context.push('/submit-report');
           } else {
             _comingSoon(context);
