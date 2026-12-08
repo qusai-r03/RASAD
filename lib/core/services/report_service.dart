@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
 import '../../models/report_model.dart';
+import '../config/city_runtime.dart';
 import '../../models/employee_city_assignment.dart';
 
 class EmployeeNote {
@@ -120,7 +121,7 @@ class ReportService {
     return municipalityId;
   }
 
-  static const bool _atomicEditsRequested = bool.fromEnvironment('ENABLE_ATOMIC_EDITS_PREVIEW');
+  static const bool _atomicEditsRequested = CityRuntime.edits;
 
   // Update report priority.
   Future<void> updateReportPriority({
@@ -173,6 +174,9 @@ class ReportService {
       throw ArgumentError('Invalid review decision.');
     }
 
+    if (CityRuntime.city) {
+      throw StateError('City review requires the audited review operation.');
+    }
     await _reportsCollection.doc(reportId).update({
       'reviewStatus': reviewStatus,
     });
@@ -181,11 +185,8 @@ class ReportService {
   // Preview-only operations. The server rules validate identity, city, state,
   // protected fields and timestamps; this flag is not an authorization boundary.
   void _requireCityOperationsPreview() {
-    const enabled = bool.fromEnvironment('USE_FIREBASE_EMULATORS') &&
-        bool.fromEnvironment('ENABLE_CITY_REPORTS_PREVIEW') &&
-        bool.fromEnvironment('ENABLE_CITY_OPERATIONS_PREVIEW');
-    if (!enabled || _firestore.app.options.projectId != 'demo-rasd') {
-      throw StateError('City operations are available in the demo preview only.');
+    if (!CityRuntime.allowsProject(_firestore.app.options.projectId)) {
+      throw StateError('City operations are not enabled for this project.');
     }
   }
 
@@ -292,7 +293,7 @@ class ReportService {
     String? rejectionReason,
   }) async {
     final report = _operationReport(reportId);
-    const reviewEnabled = bool.fromEnvironment('ENABLE_ATOMIC_REVIEW_PREVIEW');
+    const reviewEnabled = CityRuntime.review;
     if (!reviewEnabled) throw StateError('Atomic review preview is disabled.');
     final uid = FirebaseAuth.instanceFor(app: _firestore.app).currentUser?.uid;
     if (uid == null) throw StateError('Employee is not signed in.');
@@ -396,7 +397,7 @@ class ReportService {
     required String reason,
   }) async {
     final report = _operationReport(reportId);
-    const enabled = bool.fromEnvironment('ENABLE_LOCATION_PROPOSALS_PREVIEW');
+    const enabled = CityRuntime.location;
     if (!enabled) throw StateError('Location proposal preview is disabled.');
     final trimmed = reason.trim();
     if (!latitude.isFinite || latitude < -90 || latitude > 90 ||
@@ -441,7 +442,7 @@ class ReportService {
     bool reopenResolved = false,
   }) async {
     final report = _operationReport(reportId);
-    const enabled = bool.fromEnvironment('ENABLE_CORRECTION_DECISIONS_PREVIEW');
+    const enabled = CityRuntime.corrections;
     if (!enabled) throw StateError('Correction preview is disabled.');
     if (!RegExp(r'^[A-Za-z0-9]{20}$').hasMatch(requestId)) {
       throw ArgumentError('Invalid request ID.');
@@ -502,7 +503,7 @@ class ReportService {
 
   DocumentReference<Map<String, dynamic>> _correctionReport(String reportId) {
     final report = _operationReport(reportId);
-    const enabled = bool.fromEnvironment('ENABLE_CORRECTION_DECISIONS_PREVIEW');
+    const enabled = CityRuntime.corrections;
     if (!enabled) throw StateError('Correction preview is disabled.');
     return report;
   }

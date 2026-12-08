@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../app/router.dart';
+import '../../core/config/city_runtime.dart';
 import 'city_employee_home_screen.dart';
 import '../../core/services/employee_home_service.dart';
 import '../../core/theme/app_theme.dart';
@@ -17,8 +18,7 @@ class EmployeeHomeScreen extends StatefulWidget {
 
 class _EmployeeHomeScreenState extends State<EmployeeHomeScreen> {
   late final Future<EmployeeHomeData> _homeData;
-  static const _cityPreview = bool.fromEnvironment('USE_FIREBASE_EMULATORS') &&
-      bool.fromEnvironment('ENABLE_CITY_REPORTS_PREVIEW');
+  static const _cityPreview = CityRuntime.city;
 
   @override
   void initState() {

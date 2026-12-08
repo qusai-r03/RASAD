@@ -2,9 +2,10 @@ import 'dart:convert';
 import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 import 'package:http_parser/http_parser.dart';
+import '../config/city_runtime.dart';
 
 const localSubmissionEnabled = bool.fromEnvironment('USE_FIREBASE_EMULATORS') &&
-    bool.fromEnvironment('ENABLE_CITY_REPORTS_PREVIEW') &&
+    CityRuntime.city &&
     bool.fromEnvironment('ENABLE_LOCAL_SUBMISSION_PREVIEW');
 const localReportEndpoint = 'http://127.0.0.1:8000/reports/';
 

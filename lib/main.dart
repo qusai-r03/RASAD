@@ -5,6 +5,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 import 'app/app.dart';
+import 'core/config/city_runtime.dart';
 import 'firebase_options.dart';
 
 const bool useFirebaseEmulators = bool.fromEnvironment(
@@ -17,8 +18,7 @@ Future<void> main() async {
 
   // Use a demo project identity only for the explicit city preview.
   // The normal production and legacy emulator configuration stay unchanged.
-  const cityPreview = useFirebaseEmulators &&
-      bool.fromEnvironment('ENABLE_CITY_REPORTS_PREVIEW');
+  const cityPreview = useFirebaseEmulators && CityRuntime.city;
   await Firebase.initializeApp(
     options: cityPreview
         ? const FirebaseOptions(
@@ -29,6 +29,10 @@ Future<void> main() async {
           )
         : DefaultFirebaseOptions.currentPlatform,
   );
+
+  if (!CityRuntime.validCutoverProject(Firebase.app().options.projectId)) {
+    throw StateError('City architecture requires the coordinated Firebase project.');
+  }
 
   if (useFirebaseEmulators) {
     final host = kIsWeb

@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../app/router.dart';
 import '../../../core/services/report_service.dart';
+import '../../../core/config/city_runtime.dart';
 import '../../../models/report_model.dart';
 
 import '../widgets/report_card.dart';
@@ -18,7 +19,7 @@ class ReportsScreen extends StatefulWidget {
 class _ReportsScreenState extends State<ReportsScreen> {
   String selectedStatus = 'All';
   String _search = '';
-  static const _cityMode = _useEmulators && _cityRequested;
+  static const _cityMode = CityRuntime.city;
   String? get selectedFirestoreStatus {
     switch (selectedStatus) {
       case 'Awaiting review':
@@ -48,9 +49,6 @@ class _ReportsScreenState extends State<ReportsScreen> {
     _reportsFuture = _loadReports();
   }
 
-  // City mode is opt-in and emulator-only until the coordinated cutover.
-  static const _useEmulators = bool.fromEnvironment('USE_FIREBASE_EMULATORS');
-  static const _cityRequested = bool.fromEnvironment('ENABLE_CITY_REPORTS_PREVIEW');
   Future<List<ReportModel>> _loadReports() async {
     final user = roleService.getCurrentUser();
     if (user == null) {
@@ -66,10 +64,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
     ).load(
       userId: user.id,
       role: user.role,
-      useCity: ReportsAccessLoader.cityPreviewEnabled(
-        useEmulators: _useEmulators,
-        cityRequested: _cityRequested,
-      ),
+      useCity: _cityMode,
     );
   }
 

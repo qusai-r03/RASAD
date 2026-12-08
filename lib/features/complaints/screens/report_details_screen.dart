@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/config/city_runtime.dart';
 
 import '../../../app/router.dart';
 import '../../../core/services/report_service.dart';
@@ -54,24 +55,12 @@ class _ReportDetailsScreenState extends State<ReportDetailsScreen> {
     defaultValue: false,
   );
 
-  static const bool _atomicReviewPreview = _useFirebaseEmulators &&
-      bool.fromEnvironment('ENABLE_CITY_REPORTS_PREVIEW') &&
-      bool.fromEnvironment('ENABLE_CITY_OPERATIONS_PREVIEW') &&
-      bool.fromEnvironment('ENABLE_ATOMIC_REVIEW_PREVIEW');
+  static const bool _atomicReviewPreview = CityRuntime.review;
 
-  static const bool _locationProposalsPreview = _useFirebaseEmulators &&
-      bool.fromEnvironment('ENABLE_CITY_REPORTS_PREVIEW') &&
-      bool.fromEnvironment('ENABLE_CITY_OPERATIONS_PREVIEW') &&
-      bool.fromEnvironment('ENABLE_LOCATION_PROPOSALS_PREVIEW');
+  static const bool _locationProposalsPreview = CityRuntime.location;
 
-  static const bool _atomicEditsPreview = _useFirebaseEmulators &&
-      bool.fromEnvironment('ENABLE_CITY_REPORTS_PREVIEW') &&
-      bool.fromEnvironment('ENABLE_CITY_OPERATIONS_PREVIEW') &&
-      bool.fromEnvironment('ENABLE_ATOMIC_EDITS_PREVIEW');
-  static const bool _correctionPreview = _useFirebaseEmulators &&
-      bool.fromEnvironment('ENABLE_CITY_REPORTS_PREVIEW') &&
-      bool.fromEnvironment('ENABLE_CITY_OPERATIONS_PREVIEW') &&
-      bool.fromEnvironment('ENABLE_CORRECTION_DECISIONS_PREVIEW');
+  static const bool _atomicEditsPreview = CityRuntime.edits;
+  static const bool _correctionPreview = CityRuntime.corrections;
 
   bool _isUpdatingReport = false;
 
