@@ -277,10 +277,13 @@ class _LocationConfirmationScreenState
               ],
             ),
 
-            const RichAttributionWidget(
-              attributions: [
-                TextSourceAttribution('OpenStreetMap contributors'),
-              ],
+            const Align(
+              alignment: Alignment.bottomRight,
+              child: ColoredBox(
+                color: Colors.white,
+                child: Text('© OpenStreetMap contributors',
+                    style: TextStyle(fontSize: 11, color: Colors.black)),
+              ),
             ),
           ],
         ),
