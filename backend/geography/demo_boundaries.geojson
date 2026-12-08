@@ -1,0 +1,112 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "featureType": "city",
+        "cityId": "amman",
+        "cityName": "Amman"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              35.8,
+              31.8
+            ],
+            [
+              36,
+              31.8
+            ],
+            [
+              36,
+              32.1
+            ],
+            [
+              35.8,
+              32.1
+            ],
+            [
+              35.8,
+              31.8
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "featureType": "area",
+        "cityId": "amman",
+        "cityName": "Amman",
+        "areaId": "jubaiha",
+        "areaName": "Jubaiha (synthetic)"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              35.86,
+              31.99
+            ],
+            [
+              35.92,
+              31.99
+            ],
+            [
+              35.92,
+              32.05
+            ],
+            [
+              35.86,
+              32.05
+            ],
+            [
+              35.86,
+              31.99
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "featureType": "city",
+        "cityId": "irbid",
+        "cityName": "Irbid"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              35.7,
+              32.4
+            ],
+            [
+              36,
+              32.4
+            ],
+            [
+              36,
+              32.7
+            ],
+            [
+              35.7,
+              32.7
+            ],
+            [
+              35.7,
+              32.4
+            ]
+          ]
+        ]
+      }
+    }
+  ]
+}
