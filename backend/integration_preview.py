@@ -59,13 +59,23 @@ async def lifespan(app):
                 # Only generated Firestore document IDs are accepted.
                 if not public_id.isalnum():
                     raise ValueError("Invalid demo image ID")
-                (root / public_id).write_bytes(data)
+                if data.startswith(b"\x89PNG\r\n\x1a\n"):
+                    extension = ".png"
+                elif data.startswith(b"\xff\xd8\xff"):
+                    extension = ".jpg"
+                elif data.startswith(b"RIFF") and data[8:12] == b"WEBP":
+                    extension = ".webp"
+                else:
+                    raise ValueError("Unsupported demo image bytes")
+                filename = public_id + extension
+                (root / filename).write_bytes(data)
                 return {"public_id": public_id,
-                        "secure_url": f"http://127.0.0.1:8000/demo-images/{public_id}"}
+                        "secure_url": f"http://127.0.0.1:8000/demo-images/{filename}"}
 
             def destroy(public_id, **kwargs):
                 if public_id.isalnum():
-                    (root / public_id).unlink(missing_ok=True)
+                    for extension in (".png", ".jpg", ".webp"):
+                        (root / (public_id + extension)).unlink(missing_ok=True)
 
             # Keep production implementation intact. Substitutes only in
             # this dedicated local process, not in backend.main.
