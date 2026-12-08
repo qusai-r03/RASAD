@@ -1,0 +1,326 @@
+
+import math
+import os
+from pathlib import Path
+
+import cloudinary
+import cloudinary.uploader
+
+from fastapi import (
+    APIRouter,
+    Depends,
+    File,
+    Form,
+    HTTPException,
+    UploadFile,
+)
+from fastapi.security import (
+    HTTPAuthorizationCredentials,
+    HTTPBearer,
+)
+from firebase_admin import auth, firestore
+
+from backend.geography.service import (
+    AmbiguousLocationError,
+    GeographicAssignmentError,
+    GeographicAssignmentService,
+    LocationIQGeographicAssignmentService,
+    GeographicConfigurationError,
+    InvalidCoordinatesError,
+    UnsupportedLocationError,
+)
+
+
+router = APIRouter(
+    prefix="/reports",
+    tags=["Reports"],
+)
+
+security = HTTPBearer()
+
+MAX_IMAGE_SIZE = 5 * 1024 * 1024
+
+ALLOWED_IMAGE_TYPES = {
+    "image/jpeg",
+    "image/png",
+    "image/webp",
+}
+
+
+def get_geographic_service():
+    """
+    Use LocationIQ to identify cities and optional GeoJSON
+    polygons to identify verified administrative areas.
+
+    If LocationIQ is not configured, preserve the existing
+    GeoJSON-only geographic assignment behavior.
+
+    Never guess a city when geographic lookup fails.
+    """
+    configured_path = os.getenv("RASD_GEOJSON_PATH")
+    locationiq_key = os.getenv("LOCATIONIQ_API_KEY")
+
+    if locationiq_key:
+        return LocationIQGeographicAssignmentService(
+            geojson_path=(
+                Path(configured_path)
+                if configured_path
+                else None
+            ),
+            api_key=locationiq_key,
+        )
+
+    if configured_path:
+        return GeographicAssignmentService(
+            Path(configured_path)
+        )
+
+    raise GeographicConfigurationError(
+        "Configure LOCATIONIQ_API_KEY or RASD_GEOJSON_PATH"
+    )
+
+
+@router.post("/")
+async def create_report(
+    category: str = Form(...),
+    description: str = Form(""),
+    latitude: float = Form(...),
+    longitude: float = Form(...),
+    image: UploadFile = File(...),
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+):
+    # 1. Verify Firebase authentication.
+    token = credentials.credentials
+
+    try:
+        decoded = auth.verify_id_token(token)
+        citizen_id = decoded["uid"]
+
+    except Exception as exc:
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid Firebase token",
+        ) from exc
+
+    db = firestore.client()
+
+    # 2. Verify active citizen account.
+    citizen = (
+        db.collection("citizens")
+        .document(citizen_id)
+        .get()
+    )
+
+    citizen_data = (
+        citizen.to_dict() if citizen.exists else {}
+    )
+
+    if (
+        citizen_data.get("role") != "citizen"
+        or citizen_data.get("accountStatus") != "active"
+    ):
+        raise HTTPException(
+            status_code=403,
+            detail="Only active citizens can submit reports",
+        )
+
+    # 3. Validate report information.
+    category = category.strip()
+
+    if not category or len(category) > 100:
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid category",
+        )
+
+    if len(description) > 2000:
+        raise HTTPException(
+            status_code=400,
+            detail="Description is too long",
+        )
+
+    if not (
+        math.isfinite(latitude)
+        and math.isfinite(longitude)
+        and -90 <= latitude <= 90
+        and -180 <= longitude <= 180
+    ):
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid GPS coordinates",
+        )
+
+    # 4. Identify the city and optional area.
+    #
+    # Geographic assignment must be performed by the
+    # backend using the provided GPS coordinates.
+    #
+    # Never trust cityId, cityName, areaId, or areaName
+    # supplied by the Flutter application.
+    try:
+        geographic_service = get_geographic_service()
+
+        geographic_assignment = geographic_service.resolve(
+            latitude=latitude,
+            longitude=longitude,
+        )
+
+    except InvalidCoordinatesError as exc:
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid GPS coordinates",
+        ) from exc
+
+    except UnsupportedLocationError as exc:
+        raise HTTPException(
+            status_code=422,
+            detail=(
+                "The selected report location is not "
+                "within a supported city"
+            ),
+        ) from exc
+
+    except AmbiguousLocationError as exc:
+        raise HTTPException(
+            status_code=422,
+            detail=(
+                "The selected location cannot be assigned "
+                "to a unique city or area"
+            ),
+        ) from exc
+
+    except GeographicConfigurationError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail=(
+                "Geographic assignment is temporarily "
+                "unavailable"
+            ),
+        ) from exc
+
+    except GeographicAssignmentError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail=(
+                "Geographic lookup service is "
+                "temporarily unavailable"
+            ),
+        ) from exc
+
+    # 5. Validate uploaded image.
+    if image.content_type not in ALLOWED_IMAGE_TYPES:
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                "Only JPG, PNG, and WebP images are allowed"
+            ),
+        )
+
+    image_data = await image.read(MAX_IMAGE_SIZE + 1)
+
+    if not image_data:
+        raise HTTPException(
+            status_code=400,
+            detail="Image cannot be empty",
+        )
+
+    if len(image_data) > MAX_IMAGE_SIZE:
+        raise HTTPException(
+            status_code=400,
+            detail="Image must be smaller than 5 MB",
+        )
+
+    # 6. Check Cloudinary configuration.
+    required_variables = [
+        "CLOUDINARY_CLOUD_NAME",
+        "CLOUDINARY_API_KEY",
+        "CLOUDINARY_API_SECRET",
+    ]
+
+    if not all(
+        os.getenv(key) for key in required_variables
+    ):
+        raise HTTPException(
+            status_code=503,
+            detail="Cloudinary is not configured",
+        )
+
+    cloudinary.config(
+        cloud_name=os.environ["CLOUDINARY_CLOUD_NAME"],
+        api_key=os.environ["CLOUDINARY_API_KEY"],
+        api_secret=os.environ["CLOUDINARY_API_SECRET"],
+        secure=True,
+    )
+
+    # 7. Generate Firestore report ID.
+    report_ref = db.collection("reports").document()
+
+    # 8. Upload report image.
+    try:
+        uploaded = cloudinary.uploader.upload(
+            image_data,
+            folder="rasd/reports",
+            public_id=report_ref.id,
+            resource_type="image",
+            overwrite=False,
+        )
+
+    except Exception as exc:
+        raise HTTPException(
+            status_code=502,
+            detail="Cloudinary image upload failed",
+        ) from exc
+
+    # 9. Prepare Firestore report data.
+    report_data = {
+        "reportId": report_ref.id,
+        "citizenId": citizen_id,
+        "category": category,
+        "description": description,
+        "status": "pending",
+        "priority": "medium",
+        "latitude": latitude,
+        "longitude": longitude,
+        "createdAt": firestore.SERVER_TIMESTAMP,
+        "imageUrl": uploaded["secure_url"],
+    }
+
+    # Add geographic fields from the backend resolver.
+    #
+    # cityId and cityName identify the assigned city.
+    # areaId and areaName may be None when the area
+    # cannot be identified reliably.
+    report_data.update(
+        geographic_assignment.to_firestore_fields()
+    )
+
+    # 10. Save report to Firestore.
+    try:
+        report_ref.set(report_data)
+
+    except Exception as exc:
+        # Remove uploaded image if Firestore saving fails.
+        try:
+            cloudinary.uploader.destroy(
+                uploaded["public_id"],
+                resource_type="image",
+            )
+        except Exception:
+            pass
+
+        raise HTTPException(
+            status_code=500,
+            detail="Failed to save report in Firestore",
+        ) from exc
+
+    # 11. Return successful report submission.
+    return {
+        "success": True,
+        "reportId": report_ref.id,
+        "imageUrl": uploaded["secure_url"],
+        "cityId": geographic_assignment.city_id,
+        "cityName": geographic_assignment.city_name,
+        "areaId": geographic_assignment.area_id,
+        "areaName": geographic_assignment.area_name,
+        "message": "Report submitted successfully",
+    }
