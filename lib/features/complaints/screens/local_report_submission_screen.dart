@@ -62,9 +62,11 @@ class _LocalReportSubmissionScreenState extends State<LocalReportSubmissionScree
       if (!mounted || FirebaseAuth.instance.currentUser?.uid != user.uid) return;
       context.go('/reports/$reportId');
     } catch (error) {
-      if (mounted) setState(() => _error = error is StateError
-          ? error.message.toString()
-          : 'Unable to submit. Check the backend and refresh Reports before retrying.');
+      if (mounted) {
+        setState(() => _error = error is StateError
+            ? error.message.toString()
+            : 'Unable to submit. Check the backend and refresh Reports before retrying.');
+      }
     } finally {
       client.close();
       if (mounted) setState(() => _busy = false);
