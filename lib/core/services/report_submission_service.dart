@@ -27,7 +27,7 @@ Uri submissionEndpoint({required bool emulator, required String baseUrl}) {
     throw const FormatException('يجب إعداد عنوان HTTPS للخادم');
   }
   final path = uri.path.replaceAll(RegExp(r'/+$'), '');
-  return uri.replace(path: path + '/reports/');
+  return uri.replace(path: '$path/reports/');
 }
 
 class ReportSubmissionService {
