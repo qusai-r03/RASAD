@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../features/complaints/screens/report_details_screen.dart';
+import '../features/complaints/screens/local_report_submission_screen.dart';
+import '../core/services/local_report_submission_service.dart';
 import '../shared/widgets/employee_shell.dart';
 import '../features/profile/profile_screen.dart';
 import '../features/complaints/screens/reports_screen.dart';
@@ -51,6 +53,10 @@ final GoRouter appRouter = GoRouter(
             path == '/profile') &&
         role == null) {
       return '/login';
+    }
+    if (path == '/submit-report') {
+      if (role == null) return '/login';
+      if (role != UserRole.citizen || !localSubmissionEnabled) return '/dashboard';
     }
     // Protect employee-only routes.
     if (path.startsWith('/employee/') && role == null) {
@@ -185,6 +191,10 @@ final GoRouter appRouter = GoRouter(
       ],
     ),
 
+    GoRoute(
+      path: '/submit-report',
+      builder: (context, state) => const LocalReportSubmissionScreen(),
+    ),
     // Employee reports.
     GoRoute(
       path: '/employee/reports',

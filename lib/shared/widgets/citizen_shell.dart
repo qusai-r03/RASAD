@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import 'citizen_bottom_bar.dart';
+import '../../core/services/local_report_submission_service.dart';
 
 class CitizenShell extends StatelessWidget {
   final Widget child;
@@ -25,7 +26,13 @@ class CitizenShell extends StatelessWidget {
         onHome: () => context.go('/dashboard'),
         onReports: () => context.go('/reports'),
         onMap: () => _comingSoon(context),
-        onAdd: () => _comingSoon(context),
+        onAdd: () {
+          if (localSubmissionEnabled) {
+            context.push('/submit-report');
+          } else {
+            _comingSoon(context);
+          }
+        },
         onProfile: () => context.go('/profile'),
       ),
     );
