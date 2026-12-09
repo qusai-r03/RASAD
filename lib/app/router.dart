@@ -8,6 +8,7 @@ import '../core/services/report_submission_service.dart';
 import '../core/services/local_report_submission_service.dart';
 import '../shared/widgets/employee_shell.dart';
 import '../features/profile/profile_screen.dart';
+import '../features/map/map_screen.dart';
 import '../features/complaints/screens/reports_screen.dart';
 import '../shared/widgets/citizen_shell.dart';
 import '../models/user_role.dart';
@@ -56,6 +57,10 @@ final GoRouter appRouter = GoRouter(
         role == null) {
       return '/login';
     }
+    if (path == '/map') {
+      if (role == null) return '/login';
+      if (role != UserRole.citizen) return '/dashboard';
+    }
     if (path == '/submit-report') {
       if (role == null) return '/login';
       if (role != UserRole.citizen || !localSubmissionEnabled) return '/dashboard';
@@ -103,6 +108,21 @@ final GoRouter appRouter = GoRouter(
         return child;
       },
       routes: [
+        GoRoute(
+          path: '/map',
+          builder: (context, state) {
+            final citizenId = roleService.getCurrentUser()?.id;
+            if (citizenId == null) {
+              return const Scaffold(
+                body: Center(child: Text('Not authenticated')),
+              );
+            }
+            return MapScreen(
+              key: ValueKey(citizenId),
+              citizenId: citizenId,
+            );
+          },
+        ),
         // Citizen or employee dashboard based on role.
         GoRoute(
           path: '/dashboard',

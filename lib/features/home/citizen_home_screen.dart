@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../app/router.dart';
+import '../../core/services/report_submission_service.dart';
+import '../../core/services/local_report_submission_service.dart';
 import '../../core/l10n/app_strings.dart';
 import '../../core/services/citizen_home_service.dart';
 import '../../core/theme/app_theme.dart';
@@ -166,7 +168,15 @@ class _CitizenHomeScreenState extends State<CitizenHomeScreen> {
 
   Widget _buildHeroCard() {
     return InkWell(
-      onTap: _comingSoon,
+      onTap: () {
+        if (realSubmissionEnabled) {
+          context.push('/add-report');
+        } else if (localSubmissionEnabled) {
+          context.push('/submit-report');
+        } else {
+          _comingSoon();
+        }
+      },
       borderRadius: BorderRadius.circular(18),
       child: Container(
         height: 128,
