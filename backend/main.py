@@ -10,6 +10,7 @@ from backend.reports.correction_routes import router as correction_router
 from backend.reports.employee_routes import router as employee_router
 from backend.reports.employee_edit_routes import router as employee_edit_router
 from backend.reports.correction_decision_routes import router as correction_decision_router
+from backend.reports.location_validation_routes import router as location_validation_router
 
 
 RASD_PROJECT_ID = "rasd-5896e"
@@ -73,6 +74,7 @@ app.include_router(correction_router)
 app.include_router(employee_router)
 app.include_router(employee_edit_router)
 app.include_router(correction_decision_router)
+app.include_router(location_validation_router)
 
 @app.get("/health")
 def health_check():
