@@ -1,0 +1,24 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Government identity information is accessible only
+    // through authorized server-side operations using IAM.
+
+    match /gov_citizens/{document=**} {
+      allow read, write: if false;
+    }
+
+    match /gov_employees/{document=**} {
+      allow read, write: if false;
+    }
+
+    // Default denial for every other collection,
+    // including future government collections.
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
