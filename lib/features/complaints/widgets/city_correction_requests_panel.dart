@@ -5,6 +5,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../../core/services/report_service.dart';
+import '../../../core/services/correction_request_api_service.dart';
 import '../../../models/report_model.dart';
 import '../logic/correction_review_logic.dart';
 import 'correction_decision_form.dart';
@@ -16,6 +17,10 @@ class CityCorrectionRequestsPanel extends StatefulWidget {
   final ReportModel report;
   final bool isEmployee;
   final ReportService service;
+
+  final CorrectionRequestApiService? correctionApi;
+  final bool useCorrectionApi;
+
   final void Function(String) onReportChanged;
 
   const CityCorrectionRequestsPanel({
@@ -25,6 +30,8 @@ class CityCorrectionRequestsPanel extends StatefulWidget {
     required this.isEmployee,
     required this.service,
     required this.onReportChanged,
+    this.correctionApi,
+    this.useCorrectionApi = correctionApiEnabled,
   });
 
   @override
@@ -36,6 +43,8 @@ class _CityCorrectionRequestsPanelState
     extends State<CityCorrectionRequestsPanel> {
   final _reason = TextEditingController();
   final _form = GlobalKey<FormState>();
+
+  late final CorrectionRequestApiService _correctionApi;
 
   // Camera evidence.
   final ImagePicker _imagePicker = ImagePicker();
@@ -87,6 +96,8 @@ class _CityCorrectionRequestsPanelState
   @override
   void initState() {
     super.initState();
+
+    _correctionApi = widget.correctionApi ?? CorrectionRequestApiService();
 
     _requests = widget.service.watchCorrectionRequests(widget.reportId);
   }
@@ -185,13 +196,10 @@ class _CityCorrectionRequestsPanelState
 
     return Card(
       margin: const EdgeInsets.symmetric(vertical: 12),
-
       child: Padding(
         padding: const EdgeInsets.all(16),
-
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
-
           children: [
             const Text(
               'صورة توضيحية للمشكلة (اختياري)',
@@ -207,17 +215,14 @@ class _CityCorrectionRequestsPanelState
             if (hasImage) ...[
               ClipRRect(
                 borderRadius: BorderRadius.circular(12),
-
                 child: Image.memory(
                   _evidenceBytes!,
                   height: 220,
                   width: double.infinity,
                   fit: BoxFit.cover,
-
                   errorBuilder: (context, error, stackTrace) {
                     return const SizedBox(
                       height: 150,
-
                       child: Center(child: Text('تعذر عرض الصورة')),
                     );
                   },
@@ -236,39 +241,37 @@ class _CityCorrectionRequestsPanelState
 
               OutlinedButton.icon(
                 key: const Key('retake-correction-evidence'),
-
                 onPressed: _busy || _cameraBusy ? null : _captureEvidence,
-
                 icon: const Icon(Icons.camera_alt_outlined),
-
                 label: const Text('إعادة التقاط الصورة'),
               ),
 
               OutlinedButton.icon(
                 key: const Key('remove-correction-evidence'),
-
                 onPressed: _busy || _cameraBusy ? null : _removeEvidence,
-
                 icon: const Icon(Icons.delete_outline),
-
                 label: const Text('حذف الصورة'),
               ),
 
               const SizedBox(height: 8),
 
               Text(
-                'الصورة محفوظة مؤقتاً للمعاينة فقط. '
-                'إرسال الصور غير متاح حتى اكتمال ربط التخزين.',
-                style: TextStyle(fontSize: 12, color: Colors.orange.shade900),
+                widget.useCorrectionApi
+                    ? 'سيتم إرفاق الصورة بطلب التصحيح عند الإرسال.'
+                    : 'الصورة محفوظة مؤقتاً للمعاينة فقط. '
+                          'إرسال الصور غير متاح حتى اكتمال ربط التخزين.',
+                style: TextStyle(
+                  fontSize: 12,
+                  color: widget.useCorrectionApi
+                      ? Colors.green.shade800
+                      : Colors.orange.shade900,
+                ),
               ),
             ] else ...[
               OutlinedButton.icon(
                 key: const Key('capture-correction-evidence'),
-
                 onPressed: _busy || _cameraBusy ? null : _captureEvidence,
-
                 icon: const Icon(Icons.camera_alt_outlined),
-
                 label: Text(
                   _cameraBusy ? 'جاري فتح الكاميرا...' : 'التقاط صورة',
                 ),
@@ -277,7 +280,6 @@ class _CityCorrectionRequestsPanelState
 
             if (_cameraBusy) ...[
               const SizedBox(height: 12),
-
               const LinearProgressIndicator(),
             ],
 
@@ -286,7 +288,6 @@ class _CityCorrectionRequestsPanelState
 
               Text(
                 _cameraError!,
-
                 style: TextStyle(color: Theme.of(context).colorScheme.error),
               ),
             ],
@@ -296,17 +297,17 @@ class _CityCorrectionRequestsPanelState
     );
   }
 
+  // Submit correction with optional camera evidence.
   Future<void> _submit() async {
     if (_busy ||
         _cameraBusy ||
         widget.isEmployee ||
-        !_form.currentState!.validate()) {
+        !(_form.currentState?.validate() ?? false)) {
       return;
     }
 
-    // Prevent silently losing attached evidence.
-    // Remove this restriction only after storage integration.
-    if (_evidenceBytes != null) {
+    // Preserve the original restriction when the API is disabled.
+    if (_evidenceBytes != null && !widget.useCorrectionApi) {
       setState(() {
         _error =
             'إرسال الصور غير متاح حالياً. '
@@ -318,29 +319,60 @@ class _CityCorrectionRequestsPanelState
 
     FocusScope.of(context).unfocus();
 
+    final reportId = widget.reportId;
+    final reasonType = _type;
+    final reason = _reason.text.trim();
+    final imageBytes = _evidenceBytes;
+
     setState(() {
       _busy = true;
       _error = null;
     });
 
     try {
-      await widget.service.submitCorrectionRequest(
-        reportId: widget.reportId,
-        reasonType: _type,
-        reason: _reason.text.trim(),
-      );
+      if (widget.useCorrectionApi) {
+        // Backend supports image and text-only requests.
+        await _correctionApi.submitCorrectionRequest(
+          reportId: reportId,
+          reasonType: reasonType,
+          reason: reason,
+          imageBytes: imageBytes,
+        );
+      } else {
+        // Original text-only Firestore flow.
+        await widget.service.submitCorrectionRequest(
+          reportId: reportId,
+          reasonType: reasonType,
+          reason: reason,
+        );
+      }
 
       if (!mounted) return;
 
       _reason.clear();
 
+      setState(() {
+        _evidenceBytes = null;
+        _cameraError = null;
+        _error = null;
+      });
+
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('تم إرسال طلب التصحيح بنجاح')),
       );
+    } on CorrectionApiException catch (error) {
+      if (mounted) {
+        setState(() {
+          _error = error.message;
+        });
+      }
     } catch (_) {
       if (mounted) {
         setState(() {
-          _error = 'تعذر إرسال الطلب. تحقق من الاتصال والصلاحيات.';
+          _error = widget.useCorrectionApi
+              ? 'تعذر تأكيد إرسال الطلب. '
+                    'تحقق من قائمة طلباتك قبل إعادة الإرسال.'
+              : 'تعذر إرسال الطلب. تحقق من الاتصال والصلاحيات.';
         });
       }
     } finally {
@@ -372,10 +404,8 @@ class _CityCorrectionRequestsPanelState
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16),
-
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
-
           children: [
             const Text(
               'معلومات البلاغ المرتبط بالطلب',
@@ -408,14 +438,11 @@ class _CityCorrectionRequestsPanelState
   Widget _citizenForm() {
     return Form(
       key: _form,
-
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
-
         children: [
           const Text(
             'الإبلاغ عن معلومات غير صحيحة',
-
             style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
           ),
 
@@ -434,18 +461,14 @@ class _CityCorrectionRequestsPanelState
 
           DropdownButtonFormField<String>(
             initialValue: _type,
-
             isExpanded: true,
-
             decoration: const InputDecoration(
               labelText: 'نوع الخطأ',
               border: OutlineInputBorder(),
             ),
-
             items: _types.keys.map((type) {
               return DropdownMenuItem(value: type, child: Text(_label(type)));
             }).toList(),
-
             onChanged: _busy || _cameraBusy
                 ? null
                 : (value) {
@@ -461,20 +484,15 @@ class _CityCorrectionRequestsPanelState
 
           TextFormField(
             controller: _reason,
-
             maxLength: 500,
-
             maxLines: 4,
-
             enabled: !_busy && !_cameraBusy,
-
             decoration: const InputDecoration(
               labelText: 'شرح المشكلة (إجباري)',
               hintText: 'اكتب المعلومات التي تحتاج إلى تصحيح',
               border: OutlineInputBorder(),
               alignLabelWithHint: true,
             ),
-
             validator: (value) {
               if (value == null || value.trim().isEmpty) {
                 return 'يرجى كتابة شرح المشكلة';
@@ -494,25 +512,20 @@ class _CityCorrectionRequestsPanelState
           if (_error != null)
             Padding(
               padding: const EdgeInsets.only(bottom: 12),
-
               child: Text(
                 _error!,
-
                 style: TextStyle(color: Theme.of(context).colorScheme.error),
               ),
             ),
 
           FilledButton.icon(
             onPressed: _busy || _cameraBusy ? null : _submit,
-
             icon: const Icon(Icons.send_outlined),
-
             label: Text(_busy ? 'جاري إرسال الطلب...' : 'إرسال طلب التصحيح'),
           ),
 
           if (_busy) ...[
             const SizedBox(height: 8),
-
             const LinearProgressIndicator(),
           ],
         ],
@@ -535,17 +548,13 @@ class _CityCorrectionRequestsPanelState
 
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
-
       child: Padding(
         padding: const EdgeInsets.all(16),
-
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
-
           children: [
             Text(
               _label(reasonType),
-
               style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
             ),
 
@@ -553,14 +562,11 @@ class _CityCorrectionRequestsPanelState
 
             Align(
               alignment: AlignmentDirectional.centerStart,
-
               child: Chip(
                 label: Text(
                   _label(status),
-
                   style: TextStyle(color: statusColor),
                 ),
-
                 avatar: Icon(Icons.info_outline, color: statusColor, size: 18),
               ),
             ),
@@ -569,7 +575,6 @@ class _CityCorrectionRequestsPanelState
 
             const Text(
               'شرح المشكلة:',
-
               style: TextStyle(fontWeight: FontWeight.bold),
             ),
 
@@ -582,7 +587,6 @@ class _CityCorrectionRequestsPanelState
 
               Text(
                 status == 'rejected' ? 'سبب الرفض:' : 'ملاحظة الموظف:',
-
                 style: const TextStyle(fontWeight: FontWeight.bold),
               ),
 
@@ -592,7 +596,6 @@ class _CityCorrectionRequestsPanelState
             if (data['reopened'] == true)
               const Padding(
                 padding: EdgeInsets.only(top: 8),
-
                 child: Text('تمت إعادة فتح البلاغ'),
               ),
 
@@ -620,13 +623,9 @@ class _CityCorrectionRequestsPanelState
 
                   await widget.service.decideCorrectionRequest(
                     reportId: reportId,
-
                     requestId: request.id,
-
                     decision: draft.decision.name,
-
                     decisionReason: draft.decisionReason,
-
                     reopenResolved: draft.reopenResolved,
                   );
 
@@ -644,12 +643,10 @@ class _CityCorrectionRequestsPanelState
   Widget _requestsList() {
     return StreamBuilder<List<QueryDocumentSnapshot<Map<String, dynamic>>>>(
       stream: _requests,
-
       builder: (context, snapshot) {
         if (snapshot.hasError) {
           return const Padding(
             padding: EdgeInsets.all(16),
-
             child: Text(
               'تعذر تحميل طلبات التصحيح',
               textAlign: TextAlign.center,
@@ -666,7 +663,6 @@ class _CityCorrectionRequestsPanelState
         if (requests.isEmpty) {
           return const Padding(
             padding: EdgeInsets.all(16),
-
             child: Text(
               'لا توجد طلبات تصحيح حالياً',
               textAlign: TextAlign.center,
@@ -676,7 +672,6 @@ class _CityCorrectionRequestsPanelState
 
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
-
           children: requests.map(_requestCard).toList(),
         );
       },
@@ -687,10 +682,8 @@ class _CityCorrectionRequestsPanelState
   Widget build(BuildContext context) {
     return Directionality(
       textDirection: TextDirection.rtl,
-
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
-
         children: [
           if (!widget.isEmployee) ...[
             _citizenForm(),
@@ -702,7 +695,6 @@ class _CityCorrectionRequestsPanelState
             widget.isEmployee
                 ? 'طلبات التصحيح الواردة'
                 : 'طلبات التصحيح الخاصة بي',
-
             style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
           ),
 

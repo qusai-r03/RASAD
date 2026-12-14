@@ -2,22 +2,31 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/services/report_service.dart';
+import '../../../core/services/correction_request_api_service.dart';
 import '../../../models/report_model.dart';
+
 import '../logic/correction_review_logic.dart';
-import '../widgets/correction_labels.dart';
 import '../widgets/correction_decision_form.dart';
-import '../widgets/correction_evidence_panel.dart';
+import '../widgets/correction_labels.dart';
+import '../widgets/correction_remote_evidence.dart';
 
 class CorrectionRequestDetailsScreen extends StatefulWidget {
   final String requestId;
   final ReportModel report;
+
   final ImageProvider<Object>? evidenceImage;
+
+  final CorrectionRequestApiService? correctionApi;
+
+  final bool useCorrectionApi;
 
   const CorrectionRequestDetailsScreen({
     super.key,
     required this.requestId,
     required this.report,
     this.evidenceImage,
+    this.correctionApi,
+    this.useCorrectionApi = correctionApiEnabled,
   });
 
   @override
@@ -34,8 +43,11 @@ class _CorrectionRequestDetailsScreenState
 
   static const _types = {
     'incorrect_category': CorrectionReason.incorrectCategory,
+
     'incorrect_status': CorrectionReason.incorrectStatus,
+
     'incorrect_location': CorrectionReason.incorrectLocation,
+
     'other': CorrectionReason.other,
   };
 
@@ -44,11 +56,14 @@ class _CorrectionRequestDetailsScreenState
     'incorrect_status': 'حالة البلاغ غير صحيحة',
     'incorrect_location': 'الموقع غير صحيح',
     'other': 'سبب آخر',
+
     'pending': 'قيد الانتظار',
     'accepted': 'تم القبول',
     'rejected': 'تم الرفض',
+
     'in_progress': 'قيد المعالجة',
     'resolved': 'تم الحل',
+
     'approved': 'تم الاعتماد',
     'awaiting_review': 'بانتظار المراجعة',
   };
@@ -69,11 +84,14 @@ class _CorrectionRequestDetailsScreenState
   Widget _detail(String title, String value) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 7),
+
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(title, style: const TextStyle(fontWeight: FontWeight.bold)),
+
           const SizedBox(height: 5),
+
           SelectableText(value),
         ],
       ),
@@ -83,16 +101,21 @@ class _CorrectionRequestDetailsScreenState
   Widget _section(String title, List<Widget> children) {
     return Card(
       margin: const EdgeInsets.only(bottom: 16),
+
       child: Padding(
         padding: const EdgeInsets.all(16),
+
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
+
           children: [
             Text(
               title,
               style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
             ),
+
             const Divider(),
+
             ...children,
           ],
         ),
@@ -138,8 +161,13 @@ class _CorrectionRequestDetailsScreenState
 
     final decisionReason = data['decisionReason']?.toString().trim();
 
+    // New requests contain hasImage.
+    // Legacy requests without the field remain supported.
+    final hasImage = data['hasImage'] == true;
+
     return ListView(
       padding: const EdgeInsets.all(16),
+
       children: [
         // Linked complaint information.
         _section('معلومات البلاغ المرتبط', [
@@ -186,8 +214,10 @@ class _CorrectionRequestDetailsScreenState
 
           Align(
             alignment: AlignmentDirectional.centerStart,
+
             child: Chip(
               avatar: Icon(Icons.info_outline, color: _statusColor(status)),
+
               label: Text(
                 _label(status),
                 style: TextStyle(color: _statusColor(status)),
@@ -196,11 +226,23 @@ class _CorrectionRequestDetailsScreenState
           ),
         ]),
 
-        // Independent correction evidence UI.
-        // Actual image retrieval requires the agreed backend contract.
-        CorrectionEvidencePanel(
-          key: ValueKey('correction_evidence_${widget.requestId}'),
-          image: widget.evidenceImage,
+        // Retrieve protected correction evidence.
+        CorrectionRemoteEvidence(
+          key: ValueKey(
+            'correction_evidence_${widget.report.reportId}_${widget.requestId}',
+          ),
+
+          reportId: widget.report.reportId,
+
+          requestId: widget.requestId,
+
+          hasImage: hasImage,
+
+          localImage: widget.evidenceImage,
+
+          api: widget.correctionApi,
+
+          enabled: widget.useCorrectionApi,
         ),
 
         // Display the employee's completed decision.
@@ -210,6 +252,7 @@ class _CorrectionRequestDetailsScreenState
 
             _detail(
               status == 'rejected' ? 'سبب الرفض' : 'ملاحظة الموظف',
+
               decisionReason == null || decisionReason.isEmpty
                   ? 'لا توجد ملاحظات'
                   : decisionReason,
@@ -220,10 +263,13 @@ class _CorrectionRequestDetailsScreenState
             if (data['reopened'] == true)
               Container(
                 padding: const EdgeInsets.all(12),
+
                 decoration: BoxDecoration(
                   color: Colors.green.withValues(alpha: 0.08),
+
                   borderRadius: BorderRadius.circular(12),
                 ),
+
                 child: Row(
                   children: [
                     Icon(
@@ -236,6 +282,7 @@ class _CorrectionRequestDetailsScreenState
                     Expanded(
                       child: Text(
                         'تمت إعادة فتح البلاغ',
+
                         style: TextStyle(
                           color: Colors.green.shade700,
                           fontWeight: FontWeight.bold,
@@ -309,8 +356,10 @@ class _CorrectionRequestDetailsScreenState
                     return const Center(
                       child: Padding(
                         padding: EdgeInsets.all(24),
+
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
+
                           children: [
                             Icon(Icons.error_outline, size: 48),
 
@@ -319,6 +368,7 @@ class _CorrectionRequestDetailsScreenState
                             Text(
                               'تعذر تحميل تفاصيل الطلب.\n'
                               'تحقق من الاتصال والصلاحيات.',
+
                               textAlign: TextAlign.center,
                             ),
                           ],
@@ -343,6 +393,7 @@ class _CorrectionRequestDetailsScreenState
                   return const Center(
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
+
                       children: [
                         Icon(Icons.inbox_outlined, size: 48),
 
