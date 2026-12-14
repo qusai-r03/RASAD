@@ -8,6 +8,7 @@ from backend.auth.routes import router as auth_router
 from backend.reports.routes import router as reports_router
 from backend.reports.correction_routes import router as correction_router
 from backend.reports.employee_routes import router as employee_router
+from backend.reports.employee_edit_routes import router as employee_edit_router
 
 
 RASD_PROJECT_ID = "rasd-5896e"
@@ -69,6 +70,7 @@ app.include_router(auth_router)
 app.include_router(reports_router)
 app.include_router(correction_router)
 app.include_router(employee_router)
+app.include_router(employee_edit_router)
 
 @app.get("/health")
 def health_check():
