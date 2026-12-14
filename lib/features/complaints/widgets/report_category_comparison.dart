@@ -4,12 +4,14 @@ class ReportCategoryComparison extends StatelessWidget {
   final String? aiPrediction;
   final String? citizenSelection;
   final String? officialCategory;
+  final String? legacyCategory;
 
   const ReportCategoryComparison({
     super.key,
     this.aiPrediction,
     this.citizenSelection,
     this.officialCategory,
+    this.legacyCategory,
   });
 
   Widget _buildCategoryRow({
@@ -69,6 +71,17 @@ class ReportCategoryComparison extends StatelessWidget {
             ),
 
             const SizedBox(height: 12),
+            if (legacyCategory != null &&
+                legacyCategory!.trim().isNotEmpty &&
+                (citizenSelection == null || citizenSelection!.trim().isEmpty)) ...[
+              _buildCategoryRow(
+                title: 'Stored category (unverified source)',
+                value: legacyCategory,
+                icon: Icons.info_outline,
+                color: Colors.grey,
+              ),
+              const Divider(),
+            ],
 
             _buildCategoryRow(
               title: 'AI Prediction',

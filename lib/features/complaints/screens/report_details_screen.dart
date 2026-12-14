@@ -9,6 +9,7 @@ import '../../../models/user_role.dart';
 import '../logic/complaint_review_draft.dart';
 import '../widgets/complaint_review_form.dart';
 import '../widgets/location_correction_form.dart';
+import '../widgets/location_proposals_panel.dart';
 import '../widgets/city_report_operations_panel.dart';
 import '../widgets/city_audit_history_panel.dart';
 import '../widgets/city_correction_requests_panel.dart';
@@ -371,6 +372,7 @@ class _ReportDetailsScreenState extends State<ReportDetailsScreen> {
             aiPrediction: report.aiPredictedCategory,
             citizenSelection: report.citizenSelectedCategory,
             officialCategory: report.officialCategory,
+            legacyCategory: report.category,
           ),
 
           if (!hasClassificationData)
@@ -509,6 +511,7 @@ class _ReportDetailsScreenState extends State<ReportDetailsScreen> {
             aiPrediction: report.aiPredictedCategory,
             citizenSelection: report.citizenSelectedCategory,
             officialCategory: report.officialCategory,
+            legacyCategory: report.category,
           ),
 
           if (!hasClassificationData)
@@ -661,6 +664,11 @@ class _ReportDetailsScreenState extends State<ReportDetailsScreen> {
             ),
             if (_locationProposalsPreview && report.reviewStatus != 'approved')
               const Text('Location proposals require an approved complaint.'),
+            if (_locationProposalsPreview)
+              LocationProposalsPanel(
+                key: ValueKey('location-proposals-${report.reportId}'),
+                watch: () => _reportService.watchLocationProposals(report.reportId),
+              ),
             if (_locationDraft case final correction?)
               Card(
                 child: Padding(

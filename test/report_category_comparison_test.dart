@@ -9,6 +9,7 @@ void main() {
     String? aiPrediction,
     String? citizenSelection,
     String? officialCategory,
+    String? legacyCategory,
   }) async {
     await tester.pumpWidget(
       MaterialApp(
@@ -17,6 +18,7 @@ void main() {
             aiPrediction: aiPrediction,
             citizenSelection: citizenSelection,
             officialCategory: officialCategory,
+            legacyCategory: legacyCategory,
           ),
         ),
       ),
@@ -67,6 +69,20 @@ void main() {
     );
 
     expect(find.text('Not available'), findsNWidgets(3));
+  });
+
+  testWidgets('Legacy value is not attributed to AI or citizen', (tester) async {
+    await renderComparison(tester, legacyCategory: 'pothole');
+    expect(find.text('Stored category (unverified source)'), findsOneWidget);
+    expect(find.text('pothole'), findsOneWidget);
+    expect(find.text('Not available'), findsNWidgets(3));
+  });
+
+  testWidgets('Explicit citizen selection takes precedence', (tester) async {
+    await renderComparison(tester, legacyCategory: 'pothole', citizenSelection: 'garbage');
+    expect(find.text('Stored category (unverified source)'), findsNothing);
+    expect(find.text('pothole'), findsNothing);
+    expect(find.text('garbage'), findsOneWidget);
   });
 
   testWidgets('Handles identical category values', (tester) async {

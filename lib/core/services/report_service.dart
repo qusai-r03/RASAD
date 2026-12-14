@@ -433,6 +433,18 @@ class ReportService {
     });
   }
 
+  /// Read-only proposal history; Firestore rules enforce same-city access.
+  Stream<List<Map<String, dynamic>>> watchLocationProposals(String reportId) {
+    final report = _operationReport(reportId);
+    if (!CityRuntime.location) {
+      throw StateError('Location proposals are disabled.');
+    }
+    return report.collection('locationProposals')
+        .orderBy('createdAt', descending: true)
+        .snapshots()
+        .map((snapshot) => snapshot.docs.map((doc) => doc.data()).toList());
+  }
+
   // Isolated correction contract; reason type is read from the stored request.
   Future<void> decideCorrectionRequest({
     required String reportId,
