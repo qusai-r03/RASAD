@@ -6,6 +6,8 @@ from fastapi import FastAPI
 
 from backend.auth.routes import router as auth_router
 from backend.reports.routes import router as reports_router
+from backend.reports.correction_routes import router as correction_router
+from backend.reports.employee_routes import router as employee_router
 
 
 RASD_PROJECT_ID = "rasd-5896e"
@@ -65,6 +67,8 @@ app = FastAPI(
 
 app.include_router(auth_router)
 app.include_router(reports_router)
+app.include_router(correction_router)
+app.include_router(employee_router)
 
 @app.get("/health")
 def health_check():
