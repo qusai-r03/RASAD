@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../app/router.dart';
+import '../../core/config/city_runtime.dart';
 import '../../core/services/city_employee_home_service.dart';
 import '../../core/theme/app_theme.dart';
 import '../../models/report_model.dart';
@@ -256,6 +257,20 @@ class _CityEmployeeHomeScreenState extends State<CityEmployeeHomeScreen> {
                       label: const Text('عرض الخريطة'),
                     ),
 
+                    if (CityRuntime.corrections) ...[
+                      const SizedBox(height: 12),
+                      FilledButton.icon(
+                        onPressed: () async {
+                          await context.push('/employee/correction-requests');
+
+                          if (mounted) {
+                            await _refreshDashboard();
+                          }
+                        },
+                        icon: const Icon(Icons.rate_review_outlined),
+                        label: const Text('طلبات التصحيح الواردة'),
+                      ),
+                    ],
                     // Area Statistics
                     const SizedBox(height: 24),
 

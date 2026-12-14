@@ -4,6 +4,9 @@ import 'package:go_router/go_router.dart';
 import '../features/complaints/screens/report_details_screen.dart';
 import '../features/complaints/screens/local_report_submission_screen.dart';
 import '../features/complaints/screens/add_report_screen.dart';
+import '../features/complaints/screens/employee_correction_requests_screen.dart';
+
+import '../core/config/city_runtime.dart';
 import '../core/services/report_submission_service.dart';
 import '../core/services/local_report_submission_service.dart';
 import '../shared/widgets/employee_shell.dart';
@@ -28,6 +31,7 @@ final GoRouter appRouter = GoRouter(
   redirect: (context, state) {
     final role = roleService.getCurrentUserRole();
     final path = state.uri.path;
+
     // Wait until Firebase session restoration finishes.
     if (roleService.isRestoringSession) {
       return path == '/loading' ? null : '/loading';
@@ -48,7 +52,6 @@ final GoRouter appRouter = GoRouter(
       return '/dashboard';
     }
 
-    // Protect the dashboard.
     // Protect authenticated application pages.
     if ((path == '/dashboard' ||
             path == '/reports' ||
@@ -57,21 +60,43 @@ final GoRouter appRouter = GoRouter(
         role == null) {
       return '/login';
     }
+
+    // Citizen map.
     if (path == '/map') {
       if (role == null) return '/login';
       if (role != UserRole.citizen) return '/dashboard';
     }
+
+    // Local report submission.
     if (path == '/submit-report') {
       if (role == null) return '/login';
-      if (role != UserRole.citizen || !localSubmissionEnabled) return '/dashboard';
+
+      if (role != UserRole.citizen || !localSubmissionEnabled) {
+        return '/dashboard';
+      }
     }
+
+    // Real report submission.
     if (path == '/add-report') {
       if (role == null) return '/login';
-      if (role != UserRole.citizen || !realSubmissionEnabled) return '/dashboard';
+
+      if (role != UserRole.citizen || !realSubmissionEnabled) {
+        return '/dashboard';
+      }
     }
+
     // Protect employee-only routes.
-    if (path.startsWith('/employee/') && role == null) {
-      return '/login';
+    if (path.startsWith('/employee/')) {
+      if (role == null) return '/login';
+
+      if (role != UserRole.employee) {
+        return '/dashboard';
+      }
+    }
+
+    // Week 4: Protect correction requests when disabled.
+    if (path == '/employee/correction-requests' && !CityRuntime.corrections) {
+      return '/dashboard';
     }
 
     return null;
@@ -84,6 +109,7 @@ final GoRouter appRouter = GoRouter(
         return const Scaffold(body: Center(child: CircularProgressIndicator()));
       },
     ),
+
     GoRoute(
       path: '/',
       builder: (context, state) {
@@ -93,6 +119,7 @@ final GoRouter appRouter = GoRouter(
 
     // Ghazal's original login screen.
     GoRoute(path: '/login', builder: (context, state) => const LoginScreen()),
+
     ShellRoute(
       builder: (context, state, child) {
         final role = roleService.getCurrentUserRole();
@@ -107,22 +134,24 @@ final GoRouter appRouter = GoRouter(
 
         return child;
       },
+
       routes: [
+        // Citizen map.
         GoRoute(
           path: '/map',
           builder: (context, state) {
             final citizenId = roleService.getCurrentUser()?.id;
+
             if (citizenId == null) {
               return const Scaffold(
                 body: Center(child: Text('Not authenticated')),
               );
             }
-            return MapScreen(
-              key: ValueKey(citizenId),
-              citizenId: citizenId,
-            );
+
+            return MapScreen(key: ValueKey(citizenId), citizenId: citizenId);
           },
         ),
+
         // Citizen or employee dashboard based on role.
         GoRoute(
           path: '/dashboard',
@@ -146,6 +175,8 @@ final GoRouter appRouter = GoRouter(
             );
           },
         ),
+
+        // Shared reports screen.
         GoRoute(
           path: '/reports',
           builder: (context, state) {
@@ -168,6 +199,8 @@ final GoRouter appRouter = GoRouter(
             );
           },
         ),
+
+        // Shared report details.
         GoRoute(
           path: '/reports/:reportId',
           builder: (context, state) {
@@ -192,6 +225,8 @@ final GoRouter appRouter = GoRouter(
             );
           },
         ),
+
+        // Shared profile.
         GoRoute(
           path: '/profile',
           builder: (context, state) {
@@ -217,14 +252,57 @@ final GoRouter appRouter = GoRouter(
       ],
     ),
 
+    // Local report submission.
     GoRoute(
       path: '/submit-report',
       builder: (context, state) => const LocalReportSubmissionScreen(),
     ),
+
+    // Real report submission.
     GoRoute(
       path: '/add-report',
       builder: (context, state) => const AddReportScreen(),
     ),
+
+    // Week 4 - Member 1:
+    // Employee Correction Requests.
+    GoRoute(
+      path: '/employee/correction-requests',
+
+      redirect: (context, state) {
+        final role = roleService.getCurrentUserRole();
+
+        if (role == null) {
+          return '/login';
+        }
+
+        if (role != UserRole.employee || !CityRuntime.corrections) {
+          return '/dashboard';
+        }
+
+        return null;
+      },
+
+      builder: (context, state) {
+        final uid = roleService.getCurrentUser()?.id;
+
+        if (uid == null) {
+          return const Scaffold(
+            body: Center(child: Text('تعذر التحقق من حساب الموظف')),
+          );
+        }
+
+        return RoleGuard(
+          roleService: roleService,
+          requiredPermission: AppPermission.viewMunicipalityReports,
+          child: EmployeeCorrectionRequestsScreen(
+            key: ValueKey(uid),
+            employeeUid: uid,
+          ),
+        );
+      },
+    ),
+
     // Employee reports.
     GoRoute(
       path: '/employee/reports',
