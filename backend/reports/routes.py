@@ -19,6 +19,9 @@ from fastapi.security import (
     HTTPBearer,
 )
 from firebase_admin import auth, firestore
+from starlette.concurrency import run_in_threadpool
+
+from backend.reports.correction_images import validate_image
 
 from backend.geography.service import (
     AmbiguousLocationError,
@@ -93,7 +96,11 @@ async def create_report(
     token = credentials.credentials
 
     try:
-        decoded = auth.verify_id_token(token)
+        decoded = await run_in_threadpool(
+            auth.verify_id_token,
+            token,
+            check_revoked=True,
+        )
         citizen_id = decoded["uid"]
 
     except Exception as exc:
@@ -148,6 +155,38 @@ async def create_report(
         raise HTTPException(
             status_code=400,
             detail="Invalid GPS coordinates",
+        )
+
+    # Validate image content before geographic network requests.
+    declared_type = image.content_type
+
+    try:
+        if declared_type not in ALLOWED_IMAGE_TYPES:
+            raise HTTPException(
+                status_code=400,
+                detail="Only JPEG, PNG and WebP images are allowed",
+            )
+
+        image_data = await image.read(MAX_IMAGE_SIZE + 1)
+
+    finally:
+        await image.close()
+
+    detected_format = await run_in_threadpool(
+        validate_image,
+        image_data,
+    )
+
+    expected_formats = {
+        "image/jpeg": "jpg",
+        "image/png": "png",
+        "image/webp": "webp",
+    }
+
+    if detected_format != expected_formats[declared_type]:
+        raise HTTPException(
+            status_code=400,
+            detail="Detected image format does not match MIME type",
         )
 
     # 4. Identify the city and optional area.
@@ -206,29 +245,6 @@ async def create_report(
                 "temporarily unavailable"
             ),
         ) from exc
-
-    # 5. Validate uploaded image.
-    if image.content_type not in ALLOWED_IMAGE_TYPES:
-        raise HTTPException(
-            status_code=400,
-            detail=(
-                "Only JPG, PNG, and WebP images are allowed"
-            ),
-        )
-
-    image_data = await image.read(MAX_IMAGE_SIZE + 1)
-
-    if not image_data:
-        raise HTTPException(
-            status_code=400,
-            detail="Image cannot be empty",
-        )
-
-    if len(image_data) > MAX_IMAGE_SIZE:
-        raise HTTPException(
-            status_code=400,
-            detail="Image must be smaller than 5 MB",
-        )
 
     # 6. Check Cloudinary configuration.
     required_variables = [
