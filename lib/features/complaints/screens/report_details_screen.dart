@@ -34,28 +34,16 @@ class _ReportDetailsScreenState extends State<ReportDetailsScreen> {
   final ReportService _reportService = ReportService();
 
   // Keep classification writes disabled by default.
-  static const bool _useFirebaseEmulators = bool.fromEnvironment(
-    'USE_FIREBASE_EMULATORS',
-    defaultValue: false,
-  );
-
-  static const bool _classificationWritesRequested = bool.fromEnvironment(
-    'ENABLE_CLASSIFICATION_WRITES',
-    defaultValue: false,
-  );
-
   static const bool _enableClassificationWrites =
-      _useFirebaseEmulators && _classificationWritesRequested;
+      CityRuntime.classificationWritesEnabled;
   String? _previewReviewStatus;
   String? _previewOfficialCategory;
   ComplaintReviewDraft? _week4ReviewDraft;
   ComplaintLocationCorrectionDraft? _locationDraft;
 
   // Opt-in local preview; keep the Week 3 flow available until integration.
-  static const bool _week4ReviewPreview = bool.fromEnvironment(
-    'ENABLE_WEEK4_REVIEW_PREVIEW',
-    defaultValue: false,
-  );
+  static const bool _week4ReviewPreview =
+      CityRuntime.week4ReviewPreview;
 
   static const bool _atomicReviewPreview = CityRuntime.review;
 
