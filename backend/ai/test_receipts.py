@@ -50,3 +50,54 @@ class ReceiptTests(unittest.TestCase):
     def test_resolve_does_not_consume(self):
         self.assertEqual(self.store.resolve(self.ref, "citizen-a", b"original"),
                          self.store.resolve(self.ref, "citizen-a", b"original"))
+
+    def test_single_use(self):
+        result = self.store.consume(self.ref, "citizen-a", b"original")
+        self.assertEqual(result["aiPredictedCategory"], "pothole")
+        with self.assertRaises(InvalidPredictionReference):
+            self.store.consume(self.ref, "citizen-a", b"original")
+        with self.assertRaises(InvalidPredictionReference):
+            self.store.resolve(self.ref, "citizen-a", b"original")
+
+    def test_invalid_attempt_does_not_consume(self):
+        for uid, image in (("citizen-b", b"original"), ("citizen-a", b"changed")):
+            with self.assertRaises(InvalidPredictionReference):
+                self.store.consume(self.ref, uid, image)
+        self.assertEqual(self.store.consume(self.ref, "citizen-a", b"original")
+                         ["aiPredictedCategory"], "pothole")
+
+    def test_concurrent_consumption(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Barrier
+        barrier = Barrier(8)
+
+        def attempt(_):
+            barrier.wait(timeout=5)
+            try:
+                self.store.consume(self.ref, "citizen-a", b"original")
+                return True
+            except InvalidPredictionReference:
+                return False
+
+        with ThreadPoolExecutor(max_workers=8) as executor:
+            self.assertEqual(sum(executor.map(attempt, range(8))), 1)
+
+    def test_expired_consume(self):
+        with patch("backend.ai.receipts.time.monotonic", return_value=100):
+            ref = self.store.issue("citizen-a", b"original", self.prediction)
+        with patch("backend.ai.receipts.time.monotonic", return_value=100 + TTL_SECONDS):
+            with self.assertRaises(InvalidPredictionReference):
+                self.store.consume(ref, "citizen-a", b"original")
+
+    def test_bounded_registry(self):
+        with patch("backend.ai.receipts.MAX_RECEIPTS", 2):
+            with patch("backend.ai.receipts.time.monotonic", return_value=100):
+                first = self.store.issue("citizen-a", b"a", self.prediction)
+            with patch("backend.ai.receipts.time.monotonic", return_value=101):
+                second = self.store.issue("citizen-a", b"b", self.prediction)
+            with patch("backend.ai.receipts.time.monotonic", return_value=102):
+                third = self.store.issue("citizen-a", b"c", self.prediction)
+                with self.assertRaises(InvalidPredictionReference):
+                    self.store.resolve(first, "citizen-a", b"a")
+                self.store.resolve(second, "citizen-a", b"b")
+                self.store.resolve(third, "citizen-a", b"c")

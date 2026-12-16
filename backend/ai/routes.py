@@ -11,7 +11,8 @@ from PIL import Image, ImageOps
 from starlette.concurrency import run_in_threadpool
 
 from backend.ai.gemini_service import (
-    AIConfigurationError, AIProviderError, MAX_IMAGE_BYTES, predict_image,
+    AIConfigurationError, AIProviderError, AIProviderQuotaError,
+    AIProviderTimeoutError, AIProviderUnavailableError, MAX_IMAGE_BYTES, predict_image,
 )
 from backend.ai.priority_rules import public_prediction
 from backend.ai.receipts import receipts, TTL_SECONDS
@@ -35,10 +36,18 @@ class PreviewQuota:
             while self.calls and self.calls[0][0] <= now - 86400:
                 self.calls.popleft()
             recent = [t for t, user in self.calls if t > now - 60]
-            if self.active or len(recent) >= 3 or len(self.calls) >= 20:
-                raise HTTPException(429, "AI temporarily busy or quota reached")
-            if any(user == uid and t > now - 30 for t, user in self.calls):
-                raise HTTPException(429, "Please wait before another prediction")
+            if len(self.calls) >= 20:
+                delay = max(1, int(self.calls[0][0] + 86400 - now + 0.999))
+            elif len(recent) >= 3:
+                delay = max(1, int(recent[0] + 60 - now + 0.999))
+            elif self.active:
+                delay = 30
+            else:
+                delay = max((max(1, int(t + 30 - now + 0.999))
+                             for t, user in self.calls if user == uid and t > now - 30), default=0)
+            if delay:
+                raise HTTPException(429, "AI temporarily busy or quota reached",
+                                    headers={"Retry-After": str(delay)})
             self.calls.append((now, uid))
             self.active = True
 
@@ -112,6 +121,12 @@ async def predict(
                 "predictionExpiresIn": TTL_SECONDS}
     except AIConfigurationError:
         raise HTTPException(503, "AI provider unavailable") from None
+    except AIProviderQuotaError:
+        raise HTTPException(429, "AI provider quota reached") from None
+    except AIProviderTimeoutError:
+        raise HTTPException(504, "AI prediction timed out") from None
+    except AIProviderUnavailableError:
+        raise HTTPException(503, "AI provider temporarily unavailable") from None
     except AIProviderError:
         raise HTTPException(502, "AI prediction unavailable") from None
     finally:

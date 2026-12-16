@@ -6,6 +6,9 @@ from unittest.mock import patch
 from backend.ai.gemini_service import (
     AIConfigurationError,
     AIProviderError,
+    AIProviderQuotaError,
+    AIProviderTimeoutError,
+    AIProviderUnavailableError,
     DEFAULT_MODEL,
     predict_image,
 )
@@ -92,6 +95,24 @@ class GeminiServiceTests(unittest.TestCase):
                 self.generate.return_value.text = raw
                 with self.assertRaises(AIProviderError):
                     predict_image(b"mock image", "image/png")
+
+    def test_provider_status_mapping(self):
+        for status, expected in ((429, AIProviderQuotaError), (408, AIProviderTimeoutError),
+                                 (504, AIProviderTimeoutError), (503, AIProviderUnavailableError),
+                                 (500, AIProviderUnavailableError), (400, AIProviderError)):
+            with self.subTest(status=status):
+                error = RuntimeError("sensitive")
+                error.code = status
+                self.generate.side_effect = error
+                with self.assertRaises(expected) as caught:
+                    predict_image(b"mock image", "image/png")
+                self.assertIs(type(caught.exception), expected)
+                self.assertNotIn("sensitive", str(caught.exception))
+
+    def test_native_timeout(self):
+        self.generate.side_effect = TimeoutError("sensitive")
+        with self.assertRaises(AIProviderTimeoutError):
+            predict_image(b"mock image", "image/png")
 
     def test_provider_failure_is_sanitized(self):
         self.generate.side_effect = RuntimeError("secret test credential")

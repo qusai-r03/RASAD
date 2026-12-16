@@ -24,6 +24,18 @@ class AIProviderError(RuntimeError):
     """Provider call failed or returned invalid output."""
 
 
+class AIProviderQuotaError(AIProviderError):
+    """Provider quota exhausted."""
+
+
+class AIProviderTimeoutError(AIProviderError):
+    """Provider request timed out."""
+
+
+class AIProviderUnavailableError(AIProviderError):
+    """Provider temporarily unavailable."""
+
+
 def predict_image(image_bytes: bytes, mime_type: str) -> ModelPrediction:
     """Classify a previously content-validated image.
 
@@ -67,6 +79,12 @@ def predict_image(image_bytes: bytes, mime_type: str) -> ModelPrediction:
         code = getattr(exc, "code", None)
         log.warning("Gemini request failed: type=%s status=%s", type(exc).__name__,
                     code if type(code) is int else "unknown")
+        if code == 429:
+            raise AIProviderQuotaError("AI provider quota reached") from None
+        if isinstance(exc, TimeoutError) or type(exc).__name__ in {"TimeoutException", "ReadTimeout", "WriteTimeout", "ConnectTimeout", "PoolTimeout"} or code in (408, 504):
+            raise AIProviderTimeoutError("AI provider timed out") from None
+        if code in (500, 502, 503):
+            raise AIProviderUnavailableError("AI provider unavailable") from None
         raise AIProviderError("AI provider request failed") from None
 
     if not isinstance(raw, str) or not raw.strip():

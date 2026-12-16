@@ -95,3 +95,15 @@ References are not single-use yet: consumption, atomicity, retry/idempotency,
 Firestore storage, and production durability remain to be coordinated.
 If a reference expires or is absent, manual submission must remain possible.
 Do not trust raw prediction fields sent by Flutter.
+
+## Local single-use and failure handling
+
+The registry now exposes consume(id, uid, image_bytes), which atomically
+checks and deletes a matching reference under its process-local lock.
+resolve() remains non-consuming for inspection. Failed binding checks do not
+consume the reference. Do not confuse this with atomic Firestore persistence:
+report submission integration remains pending, as do durable single-use and
+idempotent retries across restarts. Provider quota, timeout and temporary
+unavailability map to 429, 504 and 503 respectively; other provider failures
+remain 502. Local quota responses carry Retry-After. No retry or billing
+guarantee is introduced. The request schema and model are unchanged.

@@ -48,7 +48,8 @@ reference on image replacement, logout or expiry. Do not print tokens or IDs.
 Do not send raw AI fields as trusted values. Handle all nullable fields.
 401: authentication required; 403: active citizen required; 400: invalid image;
 422: malformed/missing multipart input; 429: local quota; 502: provider failure;
-503: disabled or unavailable. On failure allow manual selection and submission
+503: disabled or unavailable; 504: provider timeout. Local quota responses
+include Retry-After (seconds); provider quota responses may not. On failure allow manual selection and submission
 where authentication and report validation permit. Avoid automatic retries.
 
 ## Member 2 — trusted report persistence (proposed, not implemented)
@@ -57,6 +58,8 @@ Coordinate a submission field predictionId (optional) on POST /reports/.
 Use verified citizen UID and exact original bytes to look up trusted AI
 fields. Current backend.ai.receipts.receipts.resolve(id, uid, image_bytes)
 validates identity, image digest and expiry, but does NOT consume the ID.
+The new consume(id, uid, image_bytes) method atomically validates and removes
+a reference within one process. It is not yet connected to report saving.
 Do not use it as a complete production save solution. Agree on atomic
 single-use consumption and retry/idempotency, ideally with durable server-side
 storage and transaction semantics. Never trust arbitrary client-supplied
@@ -85,7 +88,7 @@ Existing Week 4 uses pothole, garbage, street_light, water_leak in multiple
 validators. Agree on new category rollout and legacy compatibility before
 changing backend, Flutter, Firestore rules or statistics. The four proposed
 categories are not yet supported throughout the application.
-Production privacy, durable quota enforcement, receipt consumption, real-image
+Production privacy, durable quota enforcement, atomic report/receipt persistence, real-image
 evaluation, Firestore saving and Flutter integration remain outstanding.
 The in-memory preview quota is 3 calls/minute, 20/rolling 24 hours, 30 seconds
 per account, one concurrent call; resets on process restart. Not a billing cap.

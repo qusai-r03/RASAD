@@ -8,7 +8,8 @@ from fastapi.testclient import TestClient
 from PIL import Image
 
 from backend.ai import routes
-from backend.ai.gemini_service import AIProviderError, AIConfigurationError
+from backend.ai.gemini_service import (AIProviderError, AIConfigurationError,
+    AIProviderQuotaError, AIProviderTimeoutError, AIProviderUnavailableError)
 from backend.ai.schemas import ModelPrediction
 
 
@@ -118,5 +119,24 @@ class RouteTests(unittest.TestCase):
 
     def test_rate_limit(self):
         self.assertEqual(self.send().status_code, 200)
-        self.assertEqual(self.send().status_code, 429)
+        limited = self.send()
+        self.assertEqual(limited.status_code, 429)
+        self.assertGreater(int(limited.headers["Retry-After"]), 0)
         self.predict_image.assert_called_once()
+
+    def test_provider_quota(self):
+        self.predict_image.side_effect = AIProviderQuotaError("sensitive")
+        response = self.send()
+        self.assertEqual(response.status_code, 429)
+        self.assertNotIn("sensitive", response.text)
+        self.assertFalse(routes.quota.active)
+
+    def test_provider_timeout(self):
+        self.predict_image.side_effect = AIProviderTimeoutError("sensitive")
+        self.assertEqual(self.send().status_code, 504)
+        self.assertFalse(routes.quota.active)
+
+    def test_provider_unavailable(self):
+        self.predict_image.side_effect = AIProviderUnavailableError("sensitive")
+        self.assertEqual(self.send().status_code, 503)
+        self.assertFalse(routes.quota.active)

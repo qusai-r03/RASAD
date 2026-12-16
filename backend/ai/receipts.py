@@ -2,7 +2,8 @@
 
 No client-supplied classification fields are trusted. The future report-saving
 service must atomically consume a reference alongside successful persistence.
-This module deliberately does not implement report persistence or consumption.
+This module provides atomic local single-use consumption, not report persistence.
+A durable transaction is still required for production report saving.
 """
 import hashlib
 import hmac
@@ -56,8 +57,7 @@ class PredictionReceipts:
                 prediction.model_copy(deep=True), now + TTL_SECONDS)
             return ref
 
-    def resolve(self, ref: str, uid: str, image: bytes) -> dict:
-        """Return trusted AI fields after binding checks, without consuming."""
+    def _read(self, ref: str, uid: str, image: bytes, *, consume: bool) -> dict:
         if not isinstance(ref, str) or not 1 <= len(ref) <= 128:
             raise InvalidPredictionReference("Invalid prediction reference")
         now = time.monotonic()
@@ -68,7 +68,22 @@ class PredictionReceipts:
                     or not hmac.compare_digest(receipt.image_digest,
                                                hashlib.sha256(image).digest())):
                 raise InvalidPredictionReference("Invalid prediction reference")
-            return public_prediction(receipt.prediction)
+            result = public_prediction(receipt.prediction)
+            if consume:
+                del self._items[ref]
+            return result
+
+    def resolve(self, ref: str, uid: str, image: bytes) -> dict:
+        """Inspect trusted fields; does not reserve or consume the reference."""
+        return self._read(ref, uid, image, consume=False)
+
+    def consume(self, ref: str, uid: str, image: bytes) -> dict:
+        """Atomically retrieve and invalidate a reference within this process.
+
+        Not atomic with external report persistence. Do not call this before
+        a save that may fail unless the integration explicitly handles loss.
+        """
+        return self._read(ref, uid, image, consume=True)
 
 
 receipts = PredictionReceipts()
