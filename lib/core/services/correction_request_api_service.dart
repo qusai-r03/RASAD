@@ -9,9 +9,7 @@ import 'package:http_parser/http_parser.dart';
 
 import '../config/city_runtime.dart';
 
-const correctionApiEnabled =
-    CityRuntime.corrections &&
-    bool.fromEnvironment('ENABLE_CORRECTION_IMAGE_API');
+const correctionApiEnabled = CityRuntime.correctionApiEnabled;
 
 class CorrectionApiException implements Exception {
   final String message;
@@ -119,7 +117,7 @@ class CorrectionRequestApiService {
       requestId: requestId,
       emulator: CityRuntime.useEmulators,
       android: !kIsWeb && defaultTargetPlatform == TargetPlatform.android,
-      baseUrl: const String.fromEnvironment('RASD_API_URL'),
+      baseUrl: CityRuntime.apiBaseUrl,
     );
   }
 
