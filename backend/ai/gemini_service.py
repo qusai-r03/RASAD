@@ -6,7 +6,7 @@ from google.genai import types
 from pydantic import ValidationError
 
 from backend.ai.prompts import CLASSIFICATION_PROMPT
-from backend.ai.schemas import ModelPrediction
+from backend.ai.schemas import GeminiResponseSchema, ModelPrediction
 
 
 log = logging.getLogger(__name__)
@@ -57,7 +57,7 @@ def predict_image(image_bytes: bytes, mime_type: str) -> ModelPrediction:
                 ],
                 config=types.GenerateContentConfig(
                     response_mime_type="application/json",
-                    response_schema=ModelPrediction,
+                    response_schema=GeminiResponseSchema,
                     max_output_tokens=1024,
                 ),
             )

@@ -9,7 +9,7 @@ from backend.ai.gemini_service import (
     DEFAULT_MODEL,
     predict_image,
 )
-from backend.ai.schemas import ModelPrediction
+from backend.ai.schemas import GeminiResponseSchema, ModelPrediction
 from pydantic import ValidationError
 
 
@@ -53,6 +53,20 @@ class GeminiServiceTests(unittest.TestCase):
         self.assertEqual(result.confidence, 0.95)
         self.assertEqual(self.generate.call_args.kwargs["model"], DEFAULT_MODEL)
         self.generate.assert_called_once()
+
+    def test_provider_schema_is_separate_from_strict_validation(self):
+        predict_image(b"mock image", "image/png")
+        schema = GeminiResponseSchema.model_json_schema()
+        self.assertNotIn("additionalProperties", schema)
+        self.assertNotIn("minLength", schema["properties"]["explanation"])
+        self.assertNotIn("maxLength", schema["properties"]["explanation"])
+        config = self.generate.call_args.kwargs["config"]
+        self.assertIsNotNone(config.response_schema)
+        for invalid in ({**VALID, "extra": "unexpected"},
+                        {**VALID, "explanation": "x" * 501}):
+            self.generate.return_value.text = json.dumps(invalid)
+            with self.assertRaises(AIProviderError):
+                predict_image(b"mock image", "image/png")
 
     def test_configurable_model(self):
         with patch.dict(os.environ, {"RASD_GEMINI_MODEL": "test-model"}):

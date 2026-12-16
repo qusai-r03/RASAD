@@ -16,3 +16,12 @@ class ModelPrediction(BaseModel):
     confidence: float = Field(ge=0, le=1, allow_inf_nan=False)
     severity: Severity
     explanation: str = Field(min_length=1, max_length=500)
+
+
+class GeminiResponseSchema(BaseModel):
+    """Provider-facing schema matching the successful standalone smoke test."""
+
+    category: Category
+    confidence: float = Field(ge=0, le=1)
+    severity: Severity
+    explanation: str
