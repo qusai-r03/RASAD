@@ -35,6 +35,7 @@ class ReportGeographicDetails extends StatelessWidget {
   Widget build(BuildContext context) {
     final cityId = _validId(report.cityId);
     final areaId = _validId(report.areaId);
+    final officialAreaId = _validId(report.officialAreaId);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -47,7 +48,7 @@ class ReportGeographicDetails extends StatelessWidget {
             child: Column(
               children: [
                 _row('City', cityId == null ? 'City not assigned' : _displayName(report.cityName, cityId)),
-                _row('Area', cityId == null || areaId == null
+                _row(report.hasOfficialLocation ? 'Original area' : 'Area', cityId == null || areaId == null
                     ? 'Area not assigned' : _displayName(report.areaName, areaId)),
                 if (cityId == null)
                   const Text('Verified city assignment is not available.'),
@@ -58,6 +59,22 @@ class ReportGeographicDetails extends StatelessWidget {
                 ),
                 _row('Latitude', report.latitude.toString()),
                 _row('Longitude', report.longitude.toString()),
+                if (report.hasOfficialLocation) ...[
+                  const Divider(),
+                  const Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text('Official GPS',
+                        style: TextStyle(fontWeight: FontWeight.bold)),
+                  ),
+                  _row('Latitude', report.officialLatitude.toString()),
+                  _row('Longitude', report.officialLongitude.toString()),
+                  _row(
+                    'Official area',
+                    cityId == null || officialAreaId == null
+                        ? 'Corrected area not assigned'
+                        : _displayName(report.officialAreaName, officialAreaId),
+                  ),
+                ],
               ],
             ),
           ),

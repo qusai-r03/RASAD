@@ -20,6 +20,66 @@ Map<String, dynamic> createReportData() {
 }
 
 void main() {
+  group('Official geographic correction', () {
+    test('legacy records have no official location', () {
+      final report = ReportModel.fromMap(createReportData(), 'legacy');
+      expect(report.hasOfficialLocation, isFalse);
+      expect(report.officialLatitude, isNull);
+      expect(report.officialLongitude, isNull);
+    });
+
+    test('reads independent original and official location', () {
+      final data = createReportData()..addAll({
+        'officialLatitude': 31.97,
+        'officialLongitude': 35.94,
+        'officialAreaId': 'new-area',
+        'officialAreaName': 'New area',
+      });
+      final report = ReportModel.fromMap(data, 'report');
+      expect(report.hasOfficialLocation, isTrue);
+      expect(report.latitude, data['latitude']);
+      expect(report.longitude, data['longitude']);
+      expect(report.officialLatitude, 31.97);
+      expect(report.officialLongitude, 35.94);
+      expect(report.officialAreaId, 'new-area');
+      expect(report.officialAreaName, 'New area');
+      expect(ReportModel.fromMap(report.toSnapshotMap(), 'report')
+          .toSnapshotMap(), report.toSnapshotMap());
+      for (final key in ['officialLatitude', 'officialLongitude',
+          'officialAreaId', 'officialAreaName']) {
+        expect(report.toFirestore().containsKey(key), isFalse);
+      }
+    });
+
+    test('valid corrected coordinates can have unknown area', () {
+      final data = createReportData()..addAll({
+        'areaId': 'old-area',
+        'officialLatitude': 31.97,
+        'officialLongitude': 35.94,
+      });
+      final report = ReportModel.fromMap(data, 'report');
+      expect(report.hasOfficialLocation, isTrue);
+      expect(report.officialAreaId, isNull);
+      expect(report.officialAreaName, isNull);
+      expect(report.areaId, 'old-area');
+    });
+
+    test('invalid or incomplete coordinate pairs are not applied', () {
+      for (final value in [null, '31.97', double.nan, double.infinity, 91]) {
+        final data = createReportData()..addAll({
+          'officialLatitude': value,
+          'officialLongitude': 35.94,
+        });
+        expect(ReportModel.fromMap(data, 'report').hasOfficialLocation, isFalse);
+      }
+      final data = createReportData()..addAll({
+        'officialLatitude': 31.97, 'officialLongitude': 181,
+      });
+      expect(ReportModel.fromMap(data, 'report').hasOfficialLocation, isFalse);
+    });
+  });
+
+
   group('ReportModel classification tests', () {
     // Test 1: Backward compatibility with legacy reports.
     test('Reads legacy reports without new fields', () {

@@ -9,6 +9,10 @@ ReportModel report({
   String? areaId,
   String? areaName,
   String? municipalityId,
+  double? officialLatitude,
+  double? officialLongitude,
+  String? officialAreaId,
+  String? officialAreaName,
 }) => ReportModel(
   reportId: 'TEST-001',
   citizenId: 'citizenA',
@@ -23,13 +27,44 @@ ReportModel report({
   priority: 'medium',
   latitude: 31.95,
   longitude: 35.91,
+  officialLatitude: officialLatitude,
+  officialLongitude: officialLongitude,
+  officialAreaId: officialAreaId,
+  officialAreaName: officialAreaName,
   createdAt: DateTime(2026, 11, 27),
 );
 
 Future<void> mount(WidgetTester tester, ReportModel value) =>
-    tester.pumpWidget(MaterialApp(home: Scaffold(body: ReportGeographicDetails(report: value))));
+    tester.pumpWidget(MaterialApp(home: Scaffold(body: SingleChildScrollView(child: ReportGeographicDetails(report: value)))));
 
 void main() {
+  testWidgets('shows original and official GPS separately', (tester) async {
+    await mount(tester, report(cityId: 'amman', areaId: 'old',
+      officialLatitude: 31.97, officialLongitude: 35.94,
+      officialAreaId: 'new', officialAreaName: 'New area'));
+    expect(find.text('Original GPS'), findsOneWidget);
+    expect(find.text('Official GPS'), findsOneWidget);
+    expect(find.text('31.95'), findsOneWidget);
+    expect(find.text('31.97'), findsOneWidget);
+    expect(find.text('35.91'), findsOneWidget);
+    expect(find.text('35.94'), findsOneWidget);
+    expect(find.text('New area'), findsOneWidget);
+  });
+
+  testWidgets('unknown corrected area does not inherit original area', (tester) async {
+    await mount(tester, report(cityId: 'amman', areaId: 'old',
+      officialLatitude: 31.97, officialLongitude: 35.94));
+    expect(find.text('Corrected area not assigned'), findsOneWidget);
+    expect(find.text('Original area:'), findsOneWidget);
+  });
+
+  testWidgets('incomplete correction is not presented as official GPS', (tester) async {
+    await mount(tester, report(cityId: 'amman', officialLatitude: 31.97));
+    expect(find.text('Official GPS'), findsNothing);
+    expect(find.text('Original GPS'), findsOneWidget);
+  });
+
+
   testWidgets('shows stored city and area names', (tester) async {
     await mount(tester, report(cityId: 'amman', cityName: 'Amman',
       areaId: 'jubaiha', areaName: 'Jubaiha'));

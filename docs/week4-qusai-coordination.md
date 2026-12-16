@@ -34,3 +34,14 @@ report_details_screen.dart (classification fallback and proposal display).
 Preserve Ghazal's changes in correction sections during later merge.
 Location proposal rules already restrict reads to active same-city employees.
 Five widget tests added; run before marking tasks complete.
+
+## Official location read contract (agreed field names)
+Flutter reads officialLatitude, officialLongitude, officialAreaId and
+officialAreaName independently of the original GPS and area. A valid pair
+of official coordinates is required to display a correction. A null
+corrected area is not replaced with the original area. These fields are
+included in read snapshots only, never in the legacy write serializer.
+This is read-side support, not proof of trusted application or authorization.
+Await final endpoint, audit contract and explicit area semantics from Member 2.
+Seven targeted tests added, pending local execution. No map or statistics
+behavior changed; coordinate consumers need coordinated integration.

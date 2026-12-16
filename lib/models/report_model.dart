@@ -29,6 +29,10 @@ class ReportModel {
   final String priority;
   final double latitude;
   final double longitude;
+  final double? officialLatitude;
+  final double? officialLongitude;
+  final String? officialAreaId;
+  final String? officialAreaName;
   final DateTime createdAt;
   final DateTime? workStartedAt;
   final DateTime? resolvedAt;
@@ -56,12 +60,30 @@ class ReportModel {
     required this.priority,
     required this.latitude,
     required this.longitude,
+    this.officialLatitude,
+    this.officialLongitude,
+    this.officialAreaId,
+    this.officialAreaName,
     required this.createdAt,
     this.workStartedAt,
     this.resolvedAt,
     this.citizenConfirmedAt,
     this.imageUrl,
   });
+
+  /// Both coordinates must be valid before treating a correction as applied.
+  bool get hasOfficialLocation =>
+      _validCoordinate(officialLatitude, 90) &&
+      _validCoordinate(officialLongitude, 180);
+
+  static bool _validCoordinate(double? value, double limit) =>
+      value != null && value.isFinite && value.abs() <= limit;
+
+  static double? _readCoordinate(Object? value, double limit) {
+    if (value is! num) return null;
+    final coordinate = value.toDouble();
+    return _validCoordinate(coordinate, limit) ? coordinate : null;
+  }
 
   /// Official category for approved-category statistics only.
   /// Pending, rejected, legacy and incomplete reviews are not classified.
@@ -97,6 +119,10 @@ class ReportModel {
     'cityName': cityName,
     'areaId': areaId,
     'areaName': areaName,
+    'officialLatitude': officialLatitude,
+    'officialLongitude': officialLongitude,
+    'officialAreaId': officialAreaId,
+    'officialAreaName': officialAreaName,
     'aiPredictedCategory': aiPredictedCategory,
     'citizenSelectedCategory': citizenSelectedCategory,
     'officialCategory': officialCategory,
@@ -185,6 +211,10 @@ class ReportModel {
       latitude: (data['latitude'] as num).toDouble(),
 
       longitude: (data['longitude'] as num).toDouble(),
+      officialLatitude: _readCoordinate(data['officialLatitude'], 90),
+      officialLongitude: _readCoordinate(data['officialLongitude'], 180),
+      officialAreaId: _readIdentifier(data['officialAreaId']),
+      officialAreaName: _readOptionalString(data['officialAreaName']),
 
       createdAt: (data['createdAt'] as Timestamp).toDate(),
       workStartedAt: _readOptionalTimestamp(data['workStartedAt']),
