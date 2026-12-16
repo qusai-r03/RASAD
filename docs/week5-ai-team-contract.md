@@ -1,0 +1,97 @@
+# Weeks 5–6 — AI integration handoff (draft for team agreement)
+
+Member 3 / Qusai. Development only, branch qusai. Gemini replaces model training.
+Verified at 808d16d: 34 AI unit tests and 263 Week 4 backend tests passed.
+Earlier live smoke check at 4232f6e: all five checks passed, synthetic pothole,
+0.95 subjective confidence, medium severity and priority, 2.27 s. The new
+prediction reference was unit-tested but not yet verified in a live request.
+
+## Contract implemented in preview
+
+POST http://127.0.0.1:8000/ai/predict
+Authorization: Bearer <Firebase ID token for active citizen>
+multipart/form-data: image (one JPEG, PNG or WebP, max 5 MiB).
+Use actual image MIME type. Backend verifies content, strips embedded metadata,
+resizes for Gemini and keeps a digest of original bytes. The local backend
+must be explicitly enabled with RASD_ENABLE_GEMINI_PREVIEW=true, demo-rasd
+and the exact local emulator hosts. Never include GEMINI_API_KEY in Flutter.
+Use only synthetic or privacy-cleared test images.
+
+Example HTTP 200 (illustrative reference, not a usable ID):
+
+```json
+{
+  "success": true,
+  "aiPredictedCategory": "pothole",
+  "aiConfidence": 0.95,
+  "severity": "medium",
+  "suggestedPriority": "medium",
+  "requiresManualSelection": false,
+  "predictionId": "opaque-server-generated-reference",
+  "predictionExpiresIn": 600
+}
+```
+
+Proposed four category values: pothole, garbage, damaged_sidewalk, stray_dogs.
+Unknown maps to null aiPredictedCategory; no priority is suggested for unknown
+category, confidence below 0.70, or unknown severity. Low confidence also
+requires manual selection. Confidence is not a calibrated probability.
+The citizen always confirms or changes the category. Official category and
+actual priority are employee decisions.
+
+## Member 1 — Flutter
+
+Use mock response above until branches are integrated. Call predict with the
+current user's ID token. Show loading and allow manual selection after errors.
+Keep exact original image bytes and opaque predictionId together. Discard
+reference on image replacement, logout or expiry. Do not print tokens or IDs.
+Do not send raw AI fields as trusted values. Handle all nullable fields.
+401: authentication required; 403: active citizen required; 400: invalid image;
+422: malformed/missing multipart input; 429: local quota; 502: provider failure;
+503: disabled or unavailable. On failure allow manual selection and submission
+where authentication and report validation permit. Avoid automatic retries.
+
+## Member 2 — trusted report persistence (proposed, not implemented)
+
+Coordinate a submission field predictionId (optional) on POST /reports/.
+Use verified citizen UID and exact original bytes to look up trusted AI
+fields. Current backend.ai.receipts.receipts.resolve(id, uid, image_bytes)
+validates identity, image digest and expiry, but does NOT consume the ID.
+Do not use it as a complete production save solution. Agree on atomic
+single-use consumption and retry/idempotency, ideally with durable server-side
+storage and transaction semantics. Never trust arbitrary client-supplied
+AI fields. On missing/expired reference allow a manual report with no AI fields
+after explicit client handling; reject forged or mismatched reference.
+Keep existing citizenSelectedCategory, aiPredictedCategory, officialCategory,
+category and priority. Proposed aiConfidence and suggestedPriority are nullable.
+Do not overwrite original AI result when citizen or employee changes category.
+Deny direct client writes to trusted AI fields. Coordinate rules and tests.
+
+## Member 4 — evaluation
+
+Prepare separately labeled, privacy-cleared images of each of the four
+classes plus ambiguous/unrelated cases. Record ground truth, returned category
+(including unknown), latency, subjective confidence and expected severity.
+Measure confusion matrix, per-class precision/recall/F1, coverage and overall
+accuracy (count unknown on known-class images as misses; report unknown cases
+separately). Severity labels need a documented rubric and independent review.
+Record API failures separately; do not treat provider confidence as accuracy.
+No training dataset or model training required. Avoid duplicate test images.
+Coordinate live requests with Qusai; do not exceed free-tier limits.
+
+## Coordination blockers
+
+Existing Week 4 uses pothole, garbage, street_light, water_leak in multiple
+validators. Agree on new category rollout and legacy compatibility before
+changing backend, Flutter, Firestore rules or statistics. The four proposed
+categories are not yet supported throughout the application.
+Production privacy, durable quota enforcement, receipt consumption, real-image
+evaluation, Firestore saving and Flutter integration remain outstanding.
+The in-memory preview quota is 3 calls/minute, 20/rolling 24 hours, 30 seconds
+per account, one concurrent call; resets on process restart. Not a billing cap.
+Production backend and main remain unchanged.
+
+References:
+- https://ai.google.dev/gemini-api/docs/structured-output
+- https://ai.google.dev/gemini-api/docs/rate-limits
+- https://firebase.google.com/docs/auth/admin/verify-id-tokens
