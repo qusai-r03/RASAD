@@ -635,14 +635,31 @@ class _ReportDetailsScreenState extends State<ReportDetailsScreen> {
           const SizedBox(height: 24),
 
               ], subtitle: 'Category and priority'),
+
+            // Week 4 - Member 1: Arabic correction requests.
             if (_correctionPreview)
-              _reportSection('Correction requests', Icons.rate_review_outlined, [
-                CityCorrectionRequestsPanel(
-                  key: ValueKey('corrections-${report.reportId}'), reportId: report.reportId,
-                  report: report, isEmployee: _isEmployee, service: _reportService,
-                  onReportChanged: _refreshReport),
-              ], subtitle: _isEmployee ? 'Review citizen requests' : 'Request a correction',
-                 initiallyExpanded: !_isEmployee),
+              Directionality(
+                textDirection: TextDirection.rtl,
+                child: _reportSection(
+                  'طلبات التصحيح',
+                  Icons.rate_review_outlined,
+                  [
+                    CityCorrectionRequestsPanel(
+                      key: ValueKey('corrections-${report.reportId}'),
+                      reportId: report.reportId,
+                      report: report,
+                      isEmployee: _isEmployee,
+                      service: _reportService,
+                      onReportChanged: _refreshReport,
+                    ),
+                  ],
+                  subtitle: _isEmployee
+                      ? 'مراجعة طلبات المواطنين'
+                      : 'طلب تصحيح المعلومات',
+                  initiallyExpanded: !_isEmployee,
+                ),
+              ),
+
             if (_atomicEditsPreview && _isEmployee)
               _reportSection('Employee notes', Icons.sticky_note_2_outlined, [
                 CityReportOperationsPanel(
