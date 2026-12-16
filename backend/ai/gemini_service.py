@@ -1,4 +1,5 @@
 import os
+import logging
 
 from google import genai
 from google.genai import types
@@ -7,6 +8,8 @@ from pydantic import ValidationError
 from backend.ai.prompts import CLASSIFICATION_PROMPT
 from backend.ai.schemas import ModelPrediction
 
+
+log = logging.getLogger(__name__)
 
 DEFAULT_MODEL = "gemini-3.5-flash-lite"
 SUPPORTED_MIME_TYPES = frozenset({"image/jpeg", "image/png", "image/webp"})
@@ -59,14 +62,19 @@ def predict_image(image_bytes: bytes, mime_type: str) -> ModelPrediction:
                 ),
             )
             raw = response.text
-    except Exception:
-        # Never expose provider exception messages: they may contain credentials.
+    except Exception as exc:
+        # Log only safe diagnostics, never exception text or provider payloads.
+        code = getattr(exc, "code", None)
+        log.warning("Gemini request failed: type=%s status=%s", type(exc).__name__,
+                    code if type(code) is int else "unknown")
         raise AIProviderError("AI provider request failed") from None
 
     if not isinstance(raw, str) or not raw.strip():
+        log.warning("Gemini response empty")
         raise AIProviderError("AI provider returned no prediction")
 
     try:
         return ModelPrediction.model_validate_json(raw)
-    except ValidationError:
+    except ValidationError as exc:
+        log.warning("Gemini response schema rejected: error_count=%d", exc.error_count())
         raise AIProviderError("AI provider returned an invalid prediction") from None

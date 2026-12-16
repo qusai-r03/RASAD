@@ -81,8 +81,11 @@ class GeminiServiceTests(unittest.TestCase):
 
     def test_provider_failure_is_sanitized(self):
         self.generate.side_effect = RuntimeError("secret test credential")
-        with self.assertRaisesRegex(AIProviderError, "^AI provider request failed$"):
-            predict_image(b"mock image", "image/png")
+        with self.assertLogs("backend.ai.gemini_service", level="WARNING") as logs:
+            with self.assertRaisesRegex(AIProviderError, "^AI provider request failed$"):
+                predict_image(b"mock image", "image/png")
+        self.assertNotIn("secret test credential", " ".join(logs.output))
+        self.assertIn("RuntimeError", " ".join(logs.output))
 
 
 if __name__ == "__main__":
