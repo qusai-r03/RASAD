@@ -1,5 +1,8 @@
 
 import os
+import io
+
+from PIL import Image
 import unittest
 from unittest.mock import MagicMock, patch
 
@@ -13,6 +16,18 @@ from backend.geography.service import (
     UnsupportedLocationError,
 )
 from backend.reports.routes import router
+
+
+def valid_report_jpeg():
+    buffer = io.BytesIO()
+
+    Image.new(
+        "RGB",
+        (32, 32),
+        (30, 100, 180),
+    ).save(buffer, format="JPEG")
+
+    return buffer.getvalue()
 
 
 class ReportCreationTests(unittest.TestCase):
@@ -140,7 +155,7 @@ class ReportCreationTests(unittest.TestCase):
             files={
                 "image": (
                     "test.jpg",
-                    b"fake-image-content",
+                    valid_report_jpeg(),
                     "image/jpeg",
                 ),
             },
