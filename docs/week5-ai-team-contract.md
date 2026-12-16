@@ -1,7 +1,7 @@
 # Weeks 5–6 — AI integration handoff (draft for team agreement)
 
 Member 3 / Qusai. Development only, branch qusai. Gemini replaces model training.
-Verified at 808d16d: 34 AI unit tests and 263 Week 4 backend tests passed.
+Verified at 2009cc5: 49 AI unit tests and 263 Week 4 backend tests passed.
 Earlier live smoke check at 4232f6e: all five checks passed, synthetic pothole,
 0.95 subjective confidence, medium severity and priority, 2.27 s. The new
 prediction reference was unit-tested but not yet verified in a live request.
@@ -98,3 +98,5 @@ References:
 - https://ai.google.dev/gemini-api/docs/structured-output
 - https://ai.google.dev/gemini-api/docs/rate-limits
 - https://firebase.google.com/docs/auth/admin/verify-id-tokens
+
+Evaluation tools and proposed pilot procedure: [week5-ai-evaluation.md](week5-ai-evaluation.md).
