@@ -34,6 +34,9 @@ class RouteTests(unittest.TestCase):
         p = patch.object(routes, "quota", routes.PreviewQuota())
         p.start()
         self.addCleanup(p.stop)
+        p = patch.object(routes, "receipts", routes.receipts.__class__())
+        p.start()
+        self.addCleanup(p.stop)
         self.verify_id_token.return_value = {"uid": "citizen-a"}
         self.snapshot = self.client_mock_snapshot()
         self.snapshot.exists = True
@@ -56,6 +59,10 @@ class RouteTests(unittest.TestCase):
         result = self.send()
         self.assertEqual(result.status_code, 200)
         self.assertEqual(result.json()["suggestedPriority"], "medium")
+        self.assertEqual(result.json()["predictionExpiresIn"], 600)
+        ref = result.json()["predictionId"]
+        self.assertEqual(routes.receipts.resolve(ref, "citizen-a", self.image)
+                         ["aiPredictedCategory"], "pothole")
         self.verify_id_token.assert_called_once_with("test-token", check_revoked=True)
         data, mime = self.predict_image.call_args.args
         self.assertEqual(mime, "image/jpeg")

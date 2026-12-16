@@ -55,8 +55,8 @@ Provider errors are sanitized. The proposed 0.70 confidence threshold is not
 calibrated. Unknown or low confidence implies manual selection and no priority
 suggestion. Otherwise known severity maps to low/medium/high; unknown severity
 produces no priority suggestion. Employee decisions remain authoritative.
-No prediction persistence or image-bound receipt yet; do not trust client AI
-fields when report saving is integrated. Production router remains unchanged.
+No Firestore prediction persistence yet; see the prediction reference contract
+below. Do not trust client AI fields when report saving is integrated. Production router remains unchanged.
 
 Run offline tests:
 
@@ -76,3 +76,22 @@ by four negative checks expected not to call the provider. The script does not
 submit a report, persist a prediction, or print tokens. Its success validates
 transport and response contract, not classification accuracy. Run once against
 a fresh backend quota window. Provider-side SDK retries may occur.
+
+## Prediction reference contract (emulator only)
+
+On 2026-12-16, commit 4232f6e passed the authenticated live smoke check:
+pothole, confidence 0.95, medium severity/priority, elapsed 2.27 seconds.
+All four negative checks passed. This is not a real-image accuracy estimate.
+The separate provider wire schema fixed the observed HTTP 400.
+
+The next version returns predictionId (opaque random reference) and
+predictionExpiresIn (600 seconds). The registry retains only UID, SHA-256
+of original uploaded bytes, validated prediction, and expiration. It is
+bounded to 256 records and lost on restart. No images are persisted here.
+The future submission service must use the same original image bytes and
+verified UID; resolve() returns server-trusted fields or rejects a mismatch.
+This is a proposed handoff for Member 2, NOT a completed save integration.
+References are not single-use yet: consumption, atomicity, retry/idempotency,
+Firestore storage, and production durability remain to be coordinated.
+If a reference expires or is absent, manual submission must remain possible.
+Do not trust raw prediction fields sent by Flutter.

@@ -14,6 +14,7 @@ from backend.ai.gemini_service import (
     AIConfigurationError, AIProviderError, MAX_IMAGE_BYTES, predict_image,
 )
 from backend.ai.priority_rules import public_prediction
+from backend.ai.receipts import receipts, TTL_SECONDS
 from backend.reports.correction_images import validate_image
 
 router = APIRouter(prefix="/ai", tags=["AI"])
@@ -106,7 +107,9 @@ async def predict(
     quota.reserve(uid)
     try:
         result = await run_in_threadpool(predict_image, clean, "image/jpeg")
-        return public_prediction(result)
+        return {**public_prediction(result),
+                "predictionId": receipts.issue(uid, data, result),
+                "predictionExpiresIn": TTL_SECONDS}
     except AIConfigurationError:
         raise HTTPException(503, "AI provider unavailable") from None
     except AIProviderError:

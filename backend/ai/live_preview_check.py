@@ -94,8 +94,12 @@ def main():
     require(body.get("requiresManualSelection") is manual, "Manual fallback mismatch")
     expected_priority = None if manual or body["severity"] == "unknown" else body["severity"]
     require(body.get("suggestedPriority") == expected_priority, "Priority mismatch")
+    require(isinstance(body.get("predictionId"), str) and len(body["predictionId"]) >= 32,
+            "Missing prediction reference")
+    require(body.get("predictionExpiresIn") == 600, "Invalid reference lifetime")
     print("PASS: Live authenticated prediction contract")
-    print(json.dumps(body, indent=2))
+    print(json.dumps({k: v for k, v in body.items() if k != "predictionId"}, indent=2))
+    print("Prediction reference received (not displayed)")
     print("Elapsed seconds:", round(time.perf_counter() - start, 2))
     print("Expected synthetic category: pothole; match:", body["aiPredictedCategory"] == "pothole")
     print("LIVE PREVIEW CHECK PASSED (5 checks; one provider request initiated)")
