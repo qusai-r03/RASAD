@@ -61,3 +61,18 @@ fields when report saving is integrated. Production router remains unchanged.
 Run offline tests:
 
     python -m unittest discover -s backend/ai -p "test_*.py" -v
+
+## Live preview smoke check
+
+Start fresh demo Auth and Firestore emulators using firebase.week4.emulator.json,
+seed with tests/firestore/seed-city-preview.cjs, then run backend.integration_preview
+on 127.0.0.1:8000 with the documented demo environment variables, GEMINI_API_KEY
+and RASD_ENABLE_GEMINI_PREVIEW=true. Use a single backend worker.
+
+    python -m backend.ai.live_preview_check --live
+
+The explicit --live option authorizes one synthetic-image prediction, preceded
+by four negative checks expected not to call the provider. The script does not
+submit a report, persist a prediction, or print tokens. Its success validates
+transport and response contract, not classification accuracy. Run once against
+a fresh backend quota window. Provider-side SDK retries may occur.
