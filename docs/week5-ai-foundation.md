@@ -39,3 +39,25 @@ References:
 - https://ai.google.dev/gemini-api/docs/image-understanding
 - https://ai.google.dev/gemini-api/docs/structured-output
 - https://ai.google.dev/gemini-api/terms
+
+## Emulator-only prediction route
+
+POST /ai/predict, multipart field image, Firebase bearer token. Registered only
+in backend.integration_preview, disabled unless RASD_ENABLE_GEMINI_PREVIEW=true
+and the exact demo emulator settings are present. Use only synthetic or
+privacy-cleared photos; metadata removal does not anonymize visible content.
+JPEG pixels are resized to at most 1024 px per side, without EXIF metadata.
+The prototype allows one concurrent call, three calls per minute globally,
+20 per rolling 24 hours per process, and 30 seconds between calls per account.
+These in-memory limits reset on restart and are not production quota controls.
+HTTP 401/403/400/429/502/503 require manual fallback in the future Flutter client.
+Provider errors are sanitized. The proposed 0.70 confidence threshold is not
+calibrated. Unknown or low confidence implies manual selection and no priority
+suggestion. Otherwise known severity maps to low/medium/high; unknown severity
+produces no priority suggestion. Employee decisions remain authoritative.
+No prediction persistence or image-bound receipt yet; do not trust client AI
+fields when report saving is integrated. Production router remains unchanged.
+
+Run offline tests:
+
+    python -m unittest discover -s backend/ai -p "test_*.py" -v

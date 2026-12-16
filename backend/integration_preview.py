@@ -24,6 +24,7 @@ from google.auth.credentials import AnonymousCredentials
 from firebase_admin import credentials
 
 from backend.geography.service import GeographicAssignmentService
+from backend.ai.routes import router as ai_router
 from backend.reports.routes import router
 from backend.reports.correction_routes import router as correction_router
 from backend.reports.employee_routes import router as employee_router
@@ -171,6 +172,7 @@ app = FastAPI(title="RASD local integration only", lifespan=lifespan)
 app.add_middleware(CORSMiddleware, allow_origin_regex=r"http://(localhost|127\.0\.0\.1)(:\d+)?",
                    allow_methods=["GET", "POST", "PATCH"], allow_headers=["Authorization", "Content-Type"])
 app.include_router(router)
+app.include_router(ai_router)
 app.include_router(correction_router)
 app.include_router(employee_router)
 app.include_router(employee_edit_router)
