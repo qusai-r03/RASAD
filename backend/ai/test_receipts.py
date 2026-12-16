@@ -90,14 +90,16 @@ class ReceiptTests(unittest.TestCase):
                 self.store.consume(ref, "citizen-a", b"original")
 
     def test_bounded_registry(self):
+        # Isolate this capacity test from the real-clock receipt in setUp.
+        store = PredictionReceipts()
         with patch("backend.ai.receipts.MAX_RECEIPTS", 2):
             with patch("backend.ai.receipts.time.monotonic", return_value=100):
-                first = self.store.issue("citizen-a", b"a", self.prediction)
+                first = store.issue("citizen-a", b"a", self.prediction)
             with patch("backend.ai.receipts.time.monotonic", return_value=101):
-                second = self.store.issue("citizen-a", b"b", self.prediction)
+                second = store.issue("citizen-a", b"b", self.prediction)
             with patch("backend.ai.receipts.time.monotonic", return_value=102):
-                third = self.store.issue("citizen-a", b"c", self.prediction)
+                third = store.issue("citizen-a", b"c", self.prediction)
                 with self.assertRaises(InvalidPredictionReference):
-                    self.store.resolve(first, "citizen-a", b"a")
-                self.store.resolve(second, "citizen-a", b"b")
-                self.store.resolve(third, "citizen-a", b"c")
+                    store.resolve(first, "citizen-a", b"a")
+                store.resolve(second, "citizen-a", b"b")
+                store.resolve(third, "citizen-a", b"c")
