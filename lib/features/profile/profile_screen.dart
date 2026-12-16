@@ -172,11 +172,14 @@ class ProfileScreen extends StatelessWidget {
   }
 
   Widget _profileItem(BuildContext context, IconData icon, String title) {
-    return ListTile(
-      leading: Icon(icon, color: AppColors.muted),
-      title: Text(title, style: const TextStyle(fontWeight: FontWeight.w600)),
-      trailing: const Icon(Icons.chevron_left, color: AppColors.muted),
-      onTap: () => _comingSoon(context),
+    return Material(
+      type: MaterialType.transparency,
+      child: ListTile(
+        leading: Icon(icon, color: AppColors.muted),
+        title: Text(title, style: const TextStyle(fontWeight: FontWeight.w600)),
+        trailing: const Icon(Icons.chevron_left, color: AppColors.muted),
+        onTap: () => _comingSoon(context),
+      ),
     );
   }
 }

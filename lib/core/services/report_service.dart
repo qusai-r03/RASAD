@@ -3,6 +3,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 
 import '../../models/report_model.dart';
 import '../config/city_runtime.dart';
+import 'employee_operations_api_service.dart';
 import '../../models/employee_city_assignment.dart';
 
 class EmployeeNote {
@@ -19,6 +20,9 @@ class EmployeeNote {
 
 class ReportService {
   final FirebaseFirestore _firestore;
+
+  EmployeeOperationsApiService get _employeeApi =>
+      EmployeeOperationsApiService(app: _firestore.app);
 
   ReportService({FirebaseFirestore? firestore})
     : _firestore = firestore ?? FirebaseFirestore.instance;
@@ -72,11 +76,16 @@ class ReportService {
   }
 
   /// Read the employee city assignment in a single profile read.
-  Future<EmployeeCityAssignment> getEmployeeCityAssignment(String employeeUid) async {
+  Future<EmployeeCityAssignment> getEmployeeCityAssignment(
+    String employeeUid,
+  ) async {
     if (employeeUid.trim().isEmpty) {
       throw ArgumentError('Employee UID cannot be empty.');
     }
-    final document = await _firestore.collection('employees').doc(employeeUid).get();
+    final document = await _firestore
+        .collection('employees')
+        .doc(employeeUid)
+        .get();
     final data = document.data();
     if (data == null) {
       throw StateError('Employee profile not found.');
@@ -91,7 +100,9 @@ class ReportService {
       (await getEmployeeCityAssignment(employeeUid)).cityName;
 
   // Temporary legacy query for existing screens only, until coordinated cutover.
-  Future<List<ReportModel>> getLegacyMunicipalityReports(String municipalityId) async {
+  Future<List<ReportModel>> getLegacyMunicipalityReports(
+    String municipalityId,
+  ) async {
     final snapshot = await _reportsCollection
         .where('municipalityId', isEqualTo: municipalityId)
         .get();
@@ -132,6 +143,17 @@ class ReportService {
       throw ArgumentError('Invalid report priority.');
     }
 
+    if (employeeOperationsApiEnabled) {
+      _operationReport(reportId);
+      await _employeeApi.execute(
+        reportId: reportId,
+        operation: ['priority'],
+        method: 'PATCH',
+        body: {'priority': priority},
+      );
+      return;
+    }
+
     if (_atomicEditsRequested) {
       await _atomicEdit(reportId, 'priority_changed', {'priority': priority});
       return;
@@ -152,8 +174,21 @@ class ReportService {
       throw ArgumentError('Invalid official category.');
     }
 
+    if (employeeOperationsApiEnabled) {
+      _operationReport(reportId);
+      await _employeeApi.execute(
+        reportId: reportId,
+        operation: ['category'],
+        method: 'PATCH',
+        body: {'officialCategory': officialCategory},
+      );
+      return;
+    }
+
     if (_atomicEditsRequested) {
-      await _atomicEdit(reportId, 'category_corrected', {'officialCategory': officialCategory});
+      await _atomicEdit(reportId, 'category_corrected', {
+        'officialCategory': officialCategory,
+      });
       return;
     }
     await _reportsCollection.doc(reportId).update({
@@ -192,7 +227,8 @@ class ReportService {
 
   DocumentReference<Map<String, dynamic>> _operationReport(String reportId) {
     _requireCityOperationsPreview();
-    if (reportId.trim().isEmpty || reportId.trim() != reportId ||
+    if (reportId.trim().isEmpty ||
+        reportId.trim() != reportId ||
         reportId.contains('/')) {
       throw ArgumentError('Invalid report ID.');
     }
@@ -213,6 +249,16 @@ class ReportService {
       'status': status,
       timestampField: FieldValue.serverTimestamp(),
     };
+    if (employeeOperationsApiEnabled) {
+      await _employeeApi.execute(
+        reportId: reportId,
+        operation: ['status'],
+        method: 'PATCH',
+        body: {'status': status},
+      );
+      return;
+    }
+
     if (_atomicEditsRequested) {
       await _atomicEdit(reportId, 'resolution_changed', changes);
       return;
@@ -222,7 +268,9 @@ class ReportService {
 
   Future<void> confirmComplaintResolution({required String reportId}) async {
     final report = _operationReport(reportId);
-    final changes = <String, dynamic>{'citizenConfirmedAt': FieldValue.serverTimestamp()};
+    final changes = <String, dynamic>{
+      'citizenConfirmedAt': FieldValue.serverTimestamp(),
+    };
     if (_atomicEditsRequested) {
       await _atomicEdit(reportId, 'citizen_confirmed', changes);
       return;
@@ -250,7 +298,9 @@ class ReportService {
 
   // Internal audit reads use the same city-scoped rules as employee notes.
   // Correction audits live in separate request subcollections.
-  Future<List<Map<String, dynamic>>> loadReportAuditHistory(String reportId) async {
+  Future<List<Map<String, dynamic>>> loadReportAuditHistory(
+    String reportId,
+  ) async {
     final report = _operationReport(reportId);
     final events = <Map<String, dynamic>>[];
     final ordinary = await report.collection('auditHistory').get();
@@ -259,8 +309,13 @@ class ReportService {
     }
     final requests = await report.collection('correctionRequests').get();
     for (final request in requests.docs) {
-      if (!['accepted', 'rejected'].contains(request.data()['status'])) continue;
-      final decision = await request.reference.collection('audit').doc('decision').get();
+      if (!['accepted', 'rejected'].contains(request.data()['status'])) {
+        continue;
+      }
+      final decision = await request.reference
+          .collection('audit')
+          .doc('decision')
+          .get();
       final data = decision.data();
       if (data != null) events.add(data);
     }
@@ -272,15 +327,17 @@ class ReportService {
         .collection('employeeNotes')
         .orderBy('createdAt', descending: true)
         .snapshots()
-        .map((snapshot) => snapshot.docs.map((document) {
-          final data = document.data();
-          final timestamp = data['createdAt'];
-          return EmployeeNote(
-            text: data['text'] as String,
-            employeeId: data['employeeId'] as String,
-            createdAt: timestamp is Timestamp ? timestamp.toDate() : null,
-          );
-        }).toList());
+        .map(
+          (snapshot) => snapshot.docs.map((document) {
+            final data = document.data();
+            final timestamp = data['createdAt'];
+            return EmployeeNote(
+              text: data['text'] as String,
+              employeeId: data['employeeId'] as String,
+              createdAt: timestamp is Timestamp ? timestamp.toDate() : null,
+            );
+          }).toList(),
+        );
   }
 
   /// Emulator-only initial review. Rules require the matching immutable audit
@@ -305,19 +362,43 @@ class ReportService {
         throw ArgumentError('Approval requires a valid category and priority.');
       }
     } else if (decision == 'rejected') {
-      if (reason == null || reason.isEmpty || reason.runes.length > 500 ||
-          officialCategory != null || priority != null) {
-        throw ArgumentError('Rejection requires a reason only (1–500 characters).');
+      if (reason == null ||
+          reason.isEmpty ||
+          reason.runes.length > 500 ||
+          officialCategory != null ||
+          priority != null) {
+        throw ArgumentError(
+          'Rejection requires a reason only (1–500 characters).',
+        );
       }
     } else {
       throw ArgumentError('Invalid review decision.');
     }
+    if (employeeOperationsApiEnabled) {
+      await _employeeApi.execute(
+        reportId: reportId,
+        operation: ['review'],
+        method: 'POST',
+        body: {
+          'decision': decision,
+          'officialCategory': ?officialCategory,
+          'priority': ?priority,
+          if (reason != null && reason.isNotEmpty) 'rejectionReason': reason,
+        },
+      );
+      return;
+    }
+
     final audit = report.collection('auditHistory').doc('initial-review');
     await _firestore.runTransaction((transaction) async {
       final snapshot = await transaction.get(report);
       final before = snapshot.data();
       if (before == null ||
-          ![null, 'pending', 'awaiting_review'].contains(before['reviewStatus']) ||
+          ![
+            null,
+            'pending',
+            'awaiting_review',
+          ].contains(before['reviewStatus']) ||
           before['status'] != 'pending') {
         throw StateError('Report is not awaiting initial review.');
       }
@@ -333,7 +414,9 @@ class ReportService {
       transaction.set(audit, {
         'reportId': report.id,
         'actorUid': uid,
-        'action': decision == 'approved' ? 'complaint_approved' : 'complaint_rejected',
+        'action': decision == 'approved'
+            ? 'complaint_approved'
+            : 'complaint_rejected',
         'cityId': before['cityId'],
         'oldValues': {
           'reviewStatus': before['reviewStatus'],
@@ -342,7 +425,9 @@ class ReportService {
         },
         'newValues': {
           'reviewStatus': decision,
-          'officialCategory': decision == 'approved' ? officialCategory : before['officialCategory'],
+          'officialCategory': decision == 'approved'
+              ? officialCategory
+              : before['officialCategory'],
           'priority': decision == 'approved' ? priority : before['priority'],
           'rejectionReason': decision == 'rejected' ? reason : null,
         },
@@ -352,8 +437,12 @@ class ReportService {
   }
 
   static const _auditedFields = [
-    'priority', 'officialCategory', 'status', 'workStartedAt',
-    'resolvedAt', 'citizenConfirmedAt',
+    'priority',
+    'officialCategory',
+    'status',
+    'workStartedAt',
+    'resolvedAt',
+    'citizenConfirmedAt',
   ];
 
   Future<void> _atomicEdit(
@@ -400,9 +489,14 @@ class ReportService {
     const enabled = CityRuntime.location;
     if (!enabled) throw StateError('Location proposal preview is disabled.');
     final trimmed = reason.trim();
-    if (!latitude.isFinite || latitude < -90 || latitude > 90 ||
-        !longitude.isFinite || longitude < -180 || longitude > 180 ||
-        trimmed.isEmpty || trimmed.runes.length > 500) {
+    if (!latitude.isFinite ||
+        latitude < -90 ||
+        latitude > 90 ||
+        !longitude.isFinite ||
+        longitude < -180 ||
+        longitude > 180 ||
+        trimmed.isEmpty ||
+        trimmed.runes.length > 500) {
       throw ArgumentError('Invalid coordinates or correction reason.');
     }
     final uid = FirebaseAuth.instanceFor(app: _firestore.app).currentUser?.uid;
@@ -439,10 +533,51 @@ class ReportService {
     if (!CityRuntime.location) {
       throw StateError('Location proposals are disabled.');
     }
-    return report.collection('locationProposals')
+    return report
+        .collection('locationProposals')
         .orderBy('createdAt', descending: true)
         .snapshots()
-        .map((snapshot) => snapshot.docs.map((doc) => doc.data()).toList());
+        .map(
+          (snapshot) => snapshot.docs
+              .map((doc) => {...doc.data(), 'proposalId': doc.id})
+              .toList(),
+        );
+  }
+
+  bool get trustedLocationEnabled =>
+      employeeOperationsApiEnabled && CityRuntime.location;
+
+  Future<Map<String, dynamic>> validateLocationCorrection({
+    required String reportId,
+    required String proposalId,
+  }) async {
+    _operationReport(reportId);
+    if (!trustedLocationEnabled) {
+      throw StateError('Trusted location operations are disabled.');
+    }
+    return _employeeApi.execute(
+      reportId: reportId,
+      operation: ['location-proposals', proposalId, 'validate'],
+      method: 'POST',
+    );
+  }
+
+  Future<void> applyLocationCorrection({
+    required String reportId,
+    required String proposalId,
+  }) async {
+    _operationReport(reportId);
+    if (!trustedLocationEnabled) {
+      throw StateError('Trusted location operations are disabled.');
+    }
+    final result = await _employeeApi.execute(
+      reportId: reportId,
+      operation: ['location-proposals', proposalId, 'apply'],
+      method: 'POST',
+    );
+    if (result['applied'] != true || result['proposalId'] != proposalId) {
+      throw StateError('Unable to confirm location application.');
+    }
   }
 
   // Isolated correction contract; reason type is read from the stored request.
@@ -467,46 +602,79 @@ class ReportService {
     }
     final uid = FirebaseAuth.instanceFor(app: _firestore.app).currentUser?.uid;
     if (uid == null) throw StateError('Authentication required.');
+    if (employeeOperationsApiEnabled) {
+      await _employeeApi.execute(
+        reportId: reportId,
+        operation: ['correction-requests', requestId, 'decision'],
+        method: 'POST',
+        body: {
+          'decision': decision,
+          'decisionReason': reason == null || reason.isEmpty ? null : reason,
+          'reopenResolved': reopenResolved,
+        },
+      );
+      return;
+    }
+
     final request = report.collection('correctionRequests').doc(requestId);
     final audit = request.collection('audit').doc('decision');
     await _firestore.runTransaction((tx) async {
       final parent = (await tx.get(report)).data();
       final before = (await tx.get(request)).data();
-      if (parent == null || before == null || before['status'] != 'pending' ||
-          before['reportId'] != reportId || before['citizenId'] != parent['citizenId']) {
+      if (parent == null ||
+          before == null ||
+          before['status'] != 'pending' ||
+          before['reportId'] != reportId ||
+          before['citizenId'] != parent['citizenId']) {
         throw StateError('Correction request is unavailable.');
       }
-      if (reopenResolved && (decision != 'accepted' ||
-          before['reasonType'] != 'incorrect_status' ||
-          parent['reviewStatus'] != 'approved' || parent['status'] != 'resolved')) {
+      if (reopenResolved &&
+          (decision != 'accepted' ||
+              before['reasonType'] != 'incorrect_status' ||
+              parent['reviewStatus'] != 'approved' ||
+              parent['status'] != 'resolved')) {
         throw StateError('Complaint is not eligible for reopening.');
       }
       final note = reason == null || reason.isEmpty ? null : reason;
-      final oldValues = <String,dynamic>{
-        'requestStatus': before['status'], 'complaintStatus': parent['status'],
-        'resolvedAt': parent['resolvedAt'], 'citizenConfirmedAt': parent['citizenConfirmedAt'],
+      final oldValues = <String, dynamic>{
+        'requestStatus': before['status'],
+        'complaintStatus': parent['status'],
+        'resolvedAt': parent['resolvedAt'],
+        'citizenConfirmedAt': parent['citizenConfirmedAt'],
       };
       tx.update(request, {
-        'status': decision, 'decisionReason': note, 'decidedBy': uid,
-        'decidedAt': FieldValue.serverTimestamp(), 'reopened': reopenResolved,
+        'status': decision,
+        'decisionReason': note,
+        'decidedBy': uid,
+        'decidedAt': FieldValue.serverTimestamp(),
+        'reopened': reopenResolved,
       });
       if (reopenResolved) {
         tx.update(report, {
-          'status': 'in_progress', 'resolvedAt': null, 'citizenConfirmedAt': null,
+          'status': 'in_progress',
+          'resolvedAt': null,
+          'citizenConfirmedAt': null,
           'lastCorrectionRequestId': requestId,
         });
       }
       tx.set(audit, {
-        'reportId': reportId, 'requestId': requestId, 'actorUid': uid,
+        'reportId': reportId,
+        'requestId': requestId,
+        'actorUid': uid,
         'cityId': parent['cityId'],
-        'action': decision == 'accepted' ? 'correction_accepted' : 'correction_rejected',
+        'action': decision == 'accepted'
+            ? 'correction_accepted'
+            : 'correction_rejected',
         'oldValues': oldValues,
         'newValues': {
           'requestStatus': decision,
           'complaintStatus': reopenResolved ? 'in_progress' : parent['status'],
           'resolvedAt': reopenResolved ? null : parent['resolvedAt'],
-          'citizenConfirmedAt': reopenResolved ? null : parent['citizenConfirmedAt'],
-          'reopened': reopenResolved, 'decisionReason': note,
+          'citizenConfirmedAt': reopenResolved
+              ? null
+              : parent['citizenConfirmedAt'],
+          'reopened': reopenResolved,
+          'decisionReason': note,
         },
         'createdAt': FieldValue.serverTimestamp(),
       });
@@ -527,19 +695,33 @@ class ReportService {
   }) async {
     final report = _correctionReport(reportId);
     final text = reason.trim();
-    if (!['incorrect_category', 'incorrect_status', 'incorrect_location', 'other']
-        .contains(reasonType) || text.isEmpty || text.runes.length > 500) {
+    if (![
+          'incorrect_category',
+          'incorrect_status',
+          'incorrect_location',
+          'other',
+        ].contains(reasonType) ||
+        text.isEmpty ||
+        text.runes.length > 500) {
       throw ArgumentError('Invalid correction request.');
     }
     final uid = FirebaseAuth.instanceFor(app: _firestore.app).currentUser?.uid;
     if (uid == null) throw StateError('Authentication required.');
     await report.collection('correctionRequests').add({
-      'reportId': report.id, 'citizenId': uid, 'reasonType': reasonType,
-      'reason': text, 'status': 'pending', 'createdAt': FieldValue.serverTimestamp(),
+      'reportId': report.id,
+      'citizenId': uid,
+      'reasonType': reasonType,
+      'reason': text,
+      'status': 'pending',
+      'createdAt': FieldValue.serverTimestamp(),
     });
   }
 
-  Stream<List<QueryDocumentSnapshot<Map<String, dynamic>>>> watchCorrectionRequests(String reportId) =>
-      _correctionReport(reportId).collection('correctionRequests')
-          .orderBy('createdAt', descending: true).snapshots().map((s) => s.docs);
+  Stream<List<QueryDocumentSnapshot<Map<String, dynamic>>>>
+  watchCorrectionRequests(String reportId) =>
+      _correctionReport(reportId)
+          .collection('correctionRequests')
+          .orderBy('createdAt', descending: true)
+          .snapshots()
+          .map((s) => s.docs);
 }

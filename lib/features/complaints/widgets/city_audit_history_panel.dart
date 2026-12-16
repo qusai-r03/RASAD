@@ -33,7 +33,8 @@ class _CityAuditHistoryPanelState extends State<CityAuditHistoryPanel> {
   String _label(Map<String, dynamic> event) {
     final action = event['action'];
     final values = event['newValues'];
-    if (action == 'correction_accepted' && values is Map &&
+    if (action == 'correction_accepted' &&
+        values is Map &&
         values['reopened'] == true) {
       return 'Correction accepted — complaint reopened';
     }
@@ -42,6 +43,7 @@ class _CityAuditHistoryPanelState extends State<CityAuditHistoryPanel> {
       'complaint_rejected' => 'Complaint rejected',
       'priority_changed' => 'Priority changed',
       'category_corrected' => 'Official category corrected',
+      'location_corrected' => 'Official location corrected',
       'resolution_changed' => 'Status changed',
       'citizen_confirmed' => 'Citizen confirmed resolution',
       'correction_accepted' => 'Correction accepted',
@@ -63,6 +65,7 @@ class _CityAuditHistoryPanelState extends State<CityAuditHistoryPanel> {
         children: [
           Text(_format(event['createdAt'])),
           if (event['actorUid'] != null) Text('Actor: ${event['actorUid']}'),
+          if (event['reason'] != null) Text('Reason: ${event['reason']}'),
           for (final key in keys)
             if (before[key] != after[key])
               Text('$key: ${_format(before[key])} → ${_format(after[key])}'),
@@ -78,29 +81,37 @@ class _CityAuditHistoryPanelState extends State<CityAuditHistoryPanel> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(children: [
-            const Expanded(child: Text('Internal audit history')),
-            IconButton(
-              tooltip: 'Refresh audit history',
-              icon: const Icon(Icons.refresh),
-              onPressed: () {
-                final future = widget.load();
-                setState(() {
-                  _history = future;
-                });
-              },
-            ),
-          ]),
+          Row(
+            children: [
+              const Expanded(child: Text('Internal audit history')),
+              IconButton(
+                tooltip: 'Refresh audit history',
+                icon: const Icon(Icons.refresh),
+                onPressed: () {
+                  final future = widget.load();
+                  setState(() {
+                    _history = future;
+                  });
+                },
+              ),
+            ],
+          ),
           FutureBuilder<List<Map<String, dynamic>>>(
             future: _history,
             builder: (context, snapshot) {
               if (snapshot.connectionState != ConnectionState.done) {
                 return const LinearProgressIndicator();
               }
-              if (snapshot.hasError) return const Text('Unable to load audit history.');
+              if (snapshot.hasError) {
+                return const Text('Unable to load audit history.');
+              }
               final events = List<Map<String, dynamic>>.of(snapshot.data ?? [])
-                ..sort((a, b) => (_date(b['createdAt'])?.millisecondsSinceEpoch ?? 0)
-                    .compareTo(_date(a['createdAt'])?.millisecondsSinceEpoch ?? 0));
+                ..sort(
+                  (a, b) => (_date(b['createdAt'])?.millisecondsSinceEpoch ?? 0)
+                      .compareTo(
+                        _date(a['createdAt'])?.millisecondsSinceEpoch ?? 0,
+                      ),
+                );
               if (events.isEmpty) return const Text('No audit events yet.');
               return Column(children: events.map(_event).toList());
             },

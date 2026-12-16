@@ -1,4 +1,4 @@
-﻿import unittest
+import unittest
 
 from datetime import datetime, timezone
 from unittest.mock import MagicMock, patch
@@ -482,7 +482,7 @@ class GeographicValidationTests(unittest.TestCase):
 
     @patch(MODULE + ".firestore.transactional", side_effect=lambda f: f)
     @patch(MODULE + ".resolve_assignment")
-    def test_validation_write_only(self, resolver, decorator):
+    def test_validation_and_proposal_outcome_atomic(self, resolver, decorator):
         db, report, proposal, validation = self.database()
 
         resolver.return_value = (self.assignment, None)
@@ -494,7 +494,13 @@ class GeographicValidationTests(unittest.TestCase):
         tx = db.transaction.return_value
 
         tx.create.assert_called_once()
-        tx.update.assert_not_called()
+        tx.update.assert_called_once_with(
+            validation.parent.parent,
+            {
+                "validationOutcome": SAME_CITY,
+                "validatedAt": firestore.SERVER_TIMESTAMP,
+            },
+        )
         tx.set.assert_not_called()
         tx.delete.assert_not_called()
 

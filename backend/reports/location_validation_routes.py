@@ -1,4 +1,4 @@
-﻿from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from firebase_admin import firestore
 
 from backend.reports.employee_edit_routes import (
@@ -41,6 +41,28 @@ def validate_proposal(
     _: None = Depends(reject_client_fields),
 ):
     return validate_location_proposal(
+        db=firestore.client(),
+        uid=uid,
+        report_id=report_id,
+        proposal_id=proposal_id,
+    )
+
+
+from backend.reports.location_application import (
+    apply_location_proposal,
+)
+
+
+@router.post(
+    "/{report_id}/location-proposals/{proposal_id}/apply"
+)
+def apply_proposal(
+    report_id: str,
+    proposal_id: str,
+    uid: str = Depends(authenticated_employee),
+    _: None = Depends(reject_client_fields),
+):
+    return apply_location_proposal(
         db=firestore.client(),
         uid=uid,
         report_id=report_id,

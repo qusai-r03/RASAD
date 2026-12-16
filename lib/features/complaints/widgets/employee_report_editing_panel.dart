@@ -129,20 +129,25 @@ class _EmployeeReportEditingPanelState
             ),
             const SizedBox(height: 16),
 
-            TextField(
-              controller: _categoryController,
-              readOnly: !widget.allowCategoryEditing,
-              decoration: InputDecoration(
-                labelText: 'Official Category',
-                border: const OutlineInputBorder(),
-                helperText: widget.allowCategoryEditing
-                    ? null
-                    : 'Use the Official Category Correction section.',
-                suffixIcon: widget.allowCategoryEditing
-                    ? null
-                    : const Icon(Icons.lock_outline),
+            if (widget.allowCategoryEditing)
+              TextField(
+                key: const PageStorageKey('editable-category-field'),
+                controller: _categoryController,
+                decoration: const InputDecoration(
+                  labelText: 'Official Category',
+                  border: OutlineInputBorder(),
+                ),
+              )
+            else
+              InputDecorator(
+                decoration: const InputDecoration(
+                  labelText: 'Official Category',
+                  border: OutlineInputBorder(),
+                  helperText: 'Use the Official Category Correction section.',
+                  suffixIcon: Icon(Icons.lock_outline),
+                ),
+                child: Text(widget.initialCategory),
               ),
-            ),
 
             const SizedBox(height: 16),
 

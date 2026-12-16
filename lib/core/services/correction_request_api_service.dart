@@ -378,8 +378,16 @@ class CorrectionRequestApiService {
 
     final url = Uri.tryParse(rawUrl);
 
+    final localEvidence =
+        CityRuntime.useEmulators &&
+        url != null &&
+        url.scheme == 'http' &&
+        url.host == '127.0.0.1' &&
+        url.port == 8000 &&
+        url.path.startsWith('/private-evidence/');
+
     if (url == null ||
-        url.scheme != 'https' ||
+        (url.scheme != 'https' && !localEvidence) ||
         url.host.isEmpty ||
         url.userInfo.isNotEmpty ||
         url.hasFragment) {

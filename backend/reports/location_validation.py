@@ -414,6 +414,10 @@ def validate_location_proposal(
         )
 
         transaction.create(validation_ref, record)
+        transaction.update(validation_ref.parent.parent, {
+            "validationOutcome": record["outcome"],
+            "validatedAt": firestore.SERVER_TIMESTAMP,
+        })
 
         return {
             "success": True,
