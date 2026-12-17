@@ -12,6 +12,10 @@ from backend.auth.schemas import (
     GovernmentVerificationResponse,
 )
 from backend.auth.government_service import verify_government_citizen
+from backend.auth.registration_store import (
+    RegistrationConflict,
+    register_citizen,
+)
 
 
 class RegistrationRoute(APIRoute):
@@ -188,58 +192,24 @@ def complete_citizen_registration(
             detail="Government identity verification failed",
         )
 
-    db = firestore.client()
+    try:
+        register_citizen(
+            firestore.client(),
+            uid,
+            data,
+        )
 
-    # Check citizens and employees for duplicate National IDs.
-    if national_id_already_registered(data.nationalId):
+    except RegistrationConflict:
         raise HTTPException(
             status_code=409,
-            detail="National ID already registered",
-        )
+            detail="Registration could not be completed",
+        ) from None
 
-    # Citizen document uses the Firebase Authentication UID.
-    citizen_ref = (
-        db.collection("citizens")
-        .document(uid)
-    )
-
-    transaction = db.transaction()
-
-    @firestore.transactional
-    def save_citizen(transaction):
-
-        existing_citizen = citizen_ref.get(
-            transaction=transaction
-        )
-
-        # Prevent overwriting an existing citizen account.
-        if existing_citizen.exists:
-            raise HTTPException(
-                status_code=409,
-                detail="Citizen account already exists",
-            )
-
-        citizen_data = {
-            "uid": uid,
-            "nationalId": data.nationalId,
-            "firstName": data.firstName.strip(),
-            "lastName": data.lastName.strip(),
-            "dateOfBirth": data.dateOfBirth,
-            "phoneNumber": data.phoneNumber,
-            "phoneVerified": True,
-            "role": "citizen",
-            "accountStatus": "active",
-            "identityVerificationStatus": "verified",
-            "createdAt": firestore.SERVER_TIMESTAMP,
-        }
-
-        # Save citizen account to Firestore.
-        transaction.set(
-            citizen_ref,
-            citizen_data,
-        )
-
-    save_citizen(transaction)
+    except Exception:
+        raise HTTPException(
+            status_code=503,
+            detail="Registration service unavailable",
+        ) from None
 
     return {
         "success": True,
