@@ -307,4 +307,156 @@ void main() {
       );
     });
   });
+  group('Temporary registration authorization API', () {
+    final ticket = List.filled(43, 'A').join();
+
+    Future<String> authorize(RegistrationApiService api) {
+      return api.authorizeCitizen(
+        identity: identity,
+        phoneNumber: '0790000000',
+        token: 'phone-token',
+        emulator: false,
+        android: false,
+        baseUrl: baseUrl,
+      );
+    }
+
+    test('Correct authorization endpoint and body', () async {
+      final api = service((request) async {
+        expect(request.method, 'POST');
+        expect(request.url.path, '/auth/authorize-citizen');
+        expect(request.headers['Authorization'], 'Bearer phone-token');
+        expect(request.followRedirects, isFalse);
+
+        final data = jsonDecode(request.body) as Map<String, dynamic>;
+
+        expect(data.length, 5);
+        expect(data['phoneNumber'], '+962790000000');
+        expect(data.containsKey('password'), isFalse);
+        expect(data.containsKey('role'), isFalse);
+
+        return http.Response(
+          jsonEncode({
+            'authorized': true,
+            'registrationAuthorization': ticket,
+            'expiresIn': 300,
+          }),
+          200,
+        );
+      });
+
+      expect(await authorize(api), ticket);
+    });
+
+    for (final invalid in [
+      '',
+      'short',
+      'invalid-ticket',
+      '!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!',
+    ]) {
+      test('Reject malformed authorization $invalid', () async {
+        final api = service(
+          (_) async => http.Response(
+            jsonEncode({
+              'authorized': true,
+              'registrationAuthorization': invalid,
+              'expiresIn': 300,
+            }),
+            200,
+          ),
+        );
+
+        await expectLater(
+          authorize(api),
+          throwsA(registrationError('invalid_authorization_response')),
+        );
+      });
+    }
+
+    for (final duration in [-1, 0, 301, 3600]) {
+      test('Reject invalid expiration $duration', () async {
+        final api = service(
+          (_) async => http.Response(
+            jsonEncode({
+              'authorized': true,
+              'registrationAuthorization': ticket,
+              'expiresIn': duration,
+            }),
+            200,
+          ),
+        );
+
+        await expectLater(
+          authorize(api),
+          throwsA(registrationError('invalid_authorization_response')),
+        );
+      });
+    }
+
+    test('Authorization rejection handled', () async {
+      final api = service((_) async => http.Response('{}', 403));
+
+      await expectLater(
+        authorize(api),
+        throwsA(registrationError('verification_required')),
+      );
+    });
+
+    test('Missing authorization rejected', () async {
+      final api = service(
+        (_) async => http.Response('{"authorized":true,"expiresIn":300}', 200),
+      );
+
+      await expectLater(
+        authorize(api),
+        throwsA(registrationError('invalid_authorization_response')),
+      );
+    });
+
+    test('Authorization transmitted through header', () async {
+      final api = service((request) async {
+        expect(request.headers['X-Registration-Authorization'], ticket);
+
+        expect(request.headers['Authorization'], 'Bearer fresh-token');
+
+        expect(request.body, isNot(contains(ticket)));
+
+        return http.Response(
+          '{"success":true,"uid":"citizen-uid","role":"citizen"}',
+          200,
+        );
+      });
+
+      await api.completeCitizen(
+        identity: identity,
+        phoneNumber: '0790000000',
+        token: 'fresh-token',
+        uid: 'citizen-uid',
+        registrationAuthorization: ticket,
+        emulator: false,
+        android: false,
+        baseUrl: baseUrl,
+      );
+    });
+
+    test('Malformed authorization rejected locally', () async {
+      final api = service((_) async {
+        fail('Network request must not occur');
+      });
+
+      await expectLater(
+        api.completeCitizen(
+          identity: identity,
+          phoneNumber: '0790000000',
+          token: 'fresh-token',
+          uid: 'citizen-uid',
+          registrationAuthorization: 'invalid',
+          emulator: false,
+          android: false,
+          baseUrl: baseUrl,
+        ),
+        throwsA(registrationError('invalid_registration_authorization')),
+      );
+    });
+  });
 }

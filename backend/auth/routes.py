@@ -15,6 +15,13 @@ from backend.auth.government_service import verify_government_citizen
 from backend.auth.registration_recovery import (
     registration_already_completed,
 )
+from backend.auth.registration_authorization import (
+    InvalidRegistrationAuthorization,
+    authorization_reference,
+    create_authorization,
+)
+from fastapi import Response
+
 from backend.auth.registration_store import (
     RegistrationConflict,
     register_citizen,
@@ -102,10 +109,143 @@ def verify_citizen(data: CitizenRegistrationRequest):
     }
 
 
+@router.post("/authorize-citizen")
+def authorize_citizen(
+    data: CompleteCitizenRegistrationRequest,
+    response: Response,
+    authorization: str = Header(...),
+):
+    response.headers["Cache-Control"] = "no-store"
+    response.headers["Pragma"] = "no-cache"
+
+    if not authorization.startswith("Bearer "):
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid authorization",
+        )
+
+    token = authorization.removeprefix("Bearer ").strip()
+
+    if not token or any(char.isspace() for char in token):
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid authorization",
+        )
+
+    try:
+        decoded = auth.verify_id_token(
+            token,
+            check_revoked=True,
+        )
+
+        uid = decoded["uid"]
+        firebase_user = auth.get_user(uid)
+
+    except Exception:
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid Firebase token",
+        ) from None
+
+    provider = decoded.get("firebase", {}).get(
+        "sign_in_provider"
+    )
+
+    if provider != "phone":
+        raise HTTPException(
+            status_code=403,
+            detail="Phone verification required",
+        )
+
+    auth_time = decoded.get("auth_time")
+    now = datetime.now(timezone.utc).timestamp()
+
+    if (
+        type(auth_time) not in (int, float)
+        or not 0 <= now - auth_time <= 300
+    ):
+        raise HTTPException(
+            status_code=403,
+            detail="Recent phone verification required",
+        )
+
+    if (
+        firebase_user.phone_number != data.phoneNumber
+        or decoded.get("phone_number") != data.phoneNumber
+    ):
+        raise HTTPException(
+            status_code=403,
+            detail="Verified phone number does not match",
+        )
+
+    expected_email = f"{data.nationalId}@rasd.invalid"
+
+    if firebase_user.email not in (None, expected_email):
+        raise HTTPException(
+            status_code=403,
+            detail="Registration identity mismatch",
+        )
+
+    try:
+        verified = verify_government_citizen(
+            national_id=data.nationalId,
+            first_name=data.firstName,
+            last_name=data.lastName,
+            date_of_birth=data.dateOfBirth,
+        )
+
+        if not verified:
+            raise HTTPException(
+                status_code=400,
+                detail="Registration details could not be verified",
+            )
+
+        db = firestore.client()
+
+        citizen = db.collection("citizens").document(uid).get()
+        employee = db.collection("employees").document(uid).get()
+
+        if (
+            citizen.exists
+            or employee.exists
+            or national_id_already_registered(data.nationalId)
+        ):
+            raise HTTPException(
+                status_code=409,
+                detail="Registration could not be authorized",
+            )
+
+        registration_token, record = create_authorization(
+            uid,
+            data,
+        )
+
+        authorization_reference(db, uid).set(record)
+
+    except HTTPException:
+        raise
+
+    except Exception:
+        raise HTTPException(
+            status_code=503,
+            detail="Registration service unavailable",
+        ) from None
+
+    return {
+        "authorized": True,
+        "registrationAuthorization": registration_token,
+        "expiresIn": 300,
+    }
+
+
 @router.post("/complete-citizen")
 def complete_citizen_registration(
     data: CompleteCitizenRegistrationRequest,
     authorization: str = Header(...),
+    registration_authorization: str | None = Header(
+        default=None,
+        alias="X-Registration-Authorization",
+    ),
 ):
 
     # Require a Firebase ID token.
@@ -132,26 +272,48 @@ def complete_citizen_registration(
             detail="Invalid Firebase token",
         )
 
-    # Require recent Firebase phone authentication.
     firebase_data = decoded.get("firebase", {})
+    provider = firebase_data.get("sign_in_provider")
 
-    if firebase_data.get("sign_in_provider") != "phone":
-        raise HTTPException(
-            status_code=403,
-            detail="Phone verification required",
-        )
+    if registration_authorization is not None:
+        if provider not in ("password", "phone"):
+            raise HTTPException(
+                status_code=403,
+                detail="Unsupported authentication provider",
+            )
 
-    authentication_time = decoded.get("auth_time", 0)
+        if (
+            len(registration_authorization) != 43
+            or not registration_authorization.isascii()
+            or not all(
+                char.isalnum() or char in "-_"
+                for char in registration_authorization
+            )
+        ):
+            raise HTTPException(
+                status_code=403,
+                detail="Invalid registration authorization",
+            )
 
-    current_time = datetime.now(
-        timezone.utc
-    ).timestamp()
+    else:
+        # Preserve the original recent phone authentication flow.
+        if provider != "phone":
+            raise HTTPException(
+                status_code=403,
+                detail="Phone verification required",
+            )
 
-    if current_time - authentication_time > 600:
-        raise HTTPException(
-            status_code=403,
-            detail="Recent phone verification required",
-        )
+        authentication_time = decoded.get("auth_time")
+        current_time = datetime.now(timezone.utc).timestamp()
+
+        if (
+            type(authentication_time) not in (int, float)
+            or not 0 <= current_time - authentication_time <= 600
+        ):
+            raise HTTPException(
+                status_code=403,
+                detail="Recent phone verification required",
+            )
 
     # Check that the verified phone belongs to the user.
     if firebase_user.phone_number != data.phoneNumber:
@@ -196,11 +358,25 @@ def complete_citizen_registration(
         )
 
     try:
-        register_citizen(
-            firestore.client(),
-            uid,
-            data,
-        )
+        if registration_authorization is None:
+            register_citizen(
+                firestore.client(),
+                uid,
+                data,
+            )
+        else:
+            register_citizen(
+                firestore.client(),
+                uid,
+                data,
+                registration_token=registration_authorization,
+            )
+
+    except InvalidRegistrationAuthorization:
+        raise HTTPException(
+            status_code=403,
+            detail="Invalid or expired registration authorization",
+        ) from None
 
     except RegistrationConflict:
         try:

@@ -153,6 +153,62 @@ class RegistrationApiService {
     }
   }
 
+  static bool validRegistrationAuthorization(String value) {
+    return RegExp(r'^[A-Za-z0-9_-]{43}$').hasMatch(value);
+  }
+
+  Future<String> authorizeCitizen({
+    required CitizenIdentity identity,
+    required String phoneNumber,
+    required String token,
+    required bool emulator,
+    required bool android,
+    required String baseUrl,
+  }) async {
+    if (token.trim().isEmpty || RegExp(r'\s').hasMatch(token)) {
+      throw const RegistrationApiException('authentication_required');
+    }
+
+    final completion = buildEndpoint(
+      emulator: emulator,
+      android: android,
+      baseUrl: baseUrl,
+      completion: true,
+    );
+
+    const suffix = '/auth/complete-citizen';
+
+    if (!completion.path.endsWith(suffix)) {
+      throw const RegistrationApiException('configuration');
+    }
+
+    final prefix = completion.path.substring(
+      0,
+      completion.path.length - suffix.length,
+    );
+
+    final endpoint = completion.replace(path: '$prefix/auth/authorize-citizen');
+
+    final response = await _post(endpoint, {
+      ...identity.toJson(),
+      'phoneNumber': normalizePhone(phoneNumber),
+    }, token: token);
+
+    final authorization = response['registrationAuthorization'];
+    final expiresIn = response['expiresIn'];
+
+    if (response['authorized'] != true ||
+        authorization is! String ||
+        !validRegistrationAuthorization(authorization) ||
+        expiresIn is! int ||
+        expiresIn <= 0 ||
+        expiresIn > 300) {
+      throw const RegistrationApiException('invalid_authorization_response');
+    }
+
+    return authorization;
+  }
+
   Future<void> completeCitizen({
     required CitizenIdentity identity,
     required String phoneNumber,
@@ -161,11 +217,19 @@ class RegistrationApiService {
     required bool emulator,
     required bool android,
     required String baseUrl,
+    String? registrationAuthorization,
   }) async {
     if (token.trim().isEmpty ||
         uid.trim().isEmpty ||
         RegExp(r'\s').hasMatch(token)) {
       throw const RegistrationApiException('authentication_required');
+    }
+
+    if (registrationAuthorization != null &&
+        !validRegistrationAuthorization(registrationAuthorization)) {
+      throw const RegistrationApiException(
+        'invalid_registration_authorization',
+      );
     }
 
     final endpoint = buildEndpoint(
@@ -175,10 +239,12 @@ class RegistrationApiService {
       completion: true,
     );
 
-    final response = await _post(endpoint, {
-      ...identity.toJson(),
-      'phoneNumber': normalizePhone(phoneNumber),
-    }, token: token);
+    final response = await _post(
+      endpoint,
+      {...identity.toJson(), 'phoneNumber': normalizePhone(phoneNumber)},
+      token: token,
+      registrationAuthorization: registrationAuthorization,
+    );
 
     if (response['success'] != true ||
         response['uid'] != uid ||
@@ -191,6 +257,7 @@ class RegistrationApiService {
     Uri endpoint,
     Map<String, String> body, {
     String? token,
+    String? registrationAuthorization,
   }) async {
     final client = _clientFactory();
 
@@ -204,6 +271,11 @@ class RegistrationApiService {
 
       if (token != null) {
         request.headers['Authorization'] = 'Bearer $token';
+      }
+
+      if (registrationAuthorization != null) {
+        request.headers['X-Registration-Authorization'] =
+            registrationAuthorization;
       }
 
       final streamed = await client

@@ -4,6 +4,18 @@ import random
 import time
 
 from firebase_admin import firestore
+
+from backend.auth.registration_recovery import (
+    _check_completed_registration,
+)
+
+from backend.auth.registration_authorization import (
+    CompletedAuthorization,
+    InvalidRegistrationAuthorization,
+    read_authorization,
+    consume_authorization,
+)
+
 from google.api_core.exceptions import Aborted
 from google.cloud.firestore_v1.base_query import FieldFilter
 
@@ -139,7 +151,7 @@ def _transaction_aborted(error):
     return False
 
 
-def register_citizen(db, uid, data):
+def register_citizen(db, uid, data, *, registration_token=None):
     if not isinstance(uid, str) or not uid.strip() or "/" in uid:
         raise ValueError("Invalid authenticated UID")
 
@@ -148,7 +160,36 @@ def register_citizen(db, uid, data):
 
         @firestore.transactional
         def save(transaction):
+            authorization_ref = None
+
+            if registration_token is not None:
+                try:
+                    authorization_ref = read_authorization(
+                        transaction,
+                        db,
+                        registration_token,
+                        uid,
+                        data,
+                    )
+                except CompletedAuthorization:
+                    if not _check_completed_registration(
+                        transaction,
+                        db,
+                        uid,
+                        data,
+                    ):
+                        raise InvalidRegistrationAuthorization() from None
+
+                    # Matching completed registration, no writes.
+                    return
+
             _write_citizen(transaction, db, uid, data)
+
+            if authorization_ref is not None:
+                consume_authorization(
+                    transaction,
+                    authorization_ref,
+                )
 
         try:
             save(transaction)

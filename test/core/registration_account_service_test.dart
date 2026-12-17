@@ -43,6 +43,8 @@ class FakeAccountGateway implements RegistrationAccountGateway {
   int verifyCalls = 0;
   int linkCalls = 0;
   int tokenCalls = 0;
+  int freshTokenCalls = 0;
+  String freshToken = 'fresh-firebase-token';
   int signOutCalls = 0;
 
   Completer<void>? blocker;
@@ -71,6 +73,7 @@ class FakeAccountGateway implements RegistrationAccountGateway {
     required String password,
   }) async {
     linkCalls++;
+    events.add('link-password');
 
     if (linkError != null) {
       throw FirebaseAuthException(code: linkError!);
@@ -109,9 +112,44 @@ class FakeAccountGateway implements RegistrationAccountGateway {
   Future<void> signOut() async {
     signOutCalls++;
   }
+
+  @override
+  Future<String> getFreshToken(String uid) async {
+    freshTokenCalls++;
+    return freshToken;
+  }
 }
 
 void main() {
+  final ticket = List.filled(43, 'A').join();
+
+  int authorizationRequests = 0;
+  String? authorizationPhoneHeader;
+  String? completionTicket;
+  int authorizationStatus = 200;
+
+  http.Response? handleAuthorization(http.Request request) {
+    if (request.url.path.endsWith('/auth/authorize-citizen')) {
+      authorizationRequests++;
+      authorizationPhoneHeader = request.headers['Authorization'];
+
+      return http.Response(
+        jsonEncode({
+          'authorized': true,
+          'registrationAuthorization': ticket,
+          'expiresIn': 300,
+        }),
+        authorizationStatus,
+      );
+    }
+
+    if (request.url.path.endsWith('/auth/complete-citizen')) {
+      completionTicket = request.headers['X-Registration-Authorization'];
+    }
+
+    return null;
+  }
+
   const identity = CitizenIdentity(
     firstName: 'Test',
     lastName: 'Citizen',
@@ -136,6 +174,12 @@ void main() {
       gateway: gateway,
       api: RegistrationApiService(
         clientFactory: () => MockClient((request) async {
+          final authorizationResponse = handleAuthorization(request);
+
+          if (authorizationResponse != null) {
+            return authorizationResponse;
+          }
+
           requests++;
 
           sentBody = jsonDecode(request.body) as Map<String, dynamic>;
@@ -152,6 +196,11 @@ void main() {
   }
 
   setUp(() {
+    authorizationRequests = 0;
+    authorizationPhoneHeader = null;
+    completionTicket = null;
+    authorizationStatus = 200;
+
     gateway = FakeAccountGateway();
 
     requests = 0;
@@ -276,7 +325,7 @@ void main() {
     test('Token sent through authorization header', () async {
       await register();
 
-      expect(authorization, 'Bearer firebase-test-token');
+      expect(authorization, 'Bearer fresh-firebase-token');
       expect(sentBody!.containsKey('token'), isFalse);
     });
 
@@ -793,6 +842,12 @@ void main() {
         baseUrl: baseUrl,
         api: RegistrationApiService(
           clientFactory: () => MockClient((request) async {
+            final authorizationResponse = handleAuthorization(request);
+
+            if (authorizationResponse != null) {
+              return authorizationResponse;
+            }
+
             bodies.add(request.body);
             tokens.add(request.headers['Authorization']);
 
@@ -826,6 +881,12 @@ void main() {
         baseUrl: baseUrl,
         api: RegistrationApiService(
           clientFactory: () => MockClient((request) async {
+            final authorizationResponse = handleAuthorization(request);
+
+            if (authorizationResponse != null) {
+              return authorizationResponse;
+            }
+
             attempts++;
 
             if (attempts == 1) {
@@ -866,5 +927,154 @@ void main() {
         expect(service.completed, isFalse);
       });
     }
+  });
+  group('Phone authentication token preservation', () {
+    test('New registration captures token before linking', () async {
+      await register();
+
+      expect(gateway.events, ['phone-token', 'link-password']);
+
+      expect(gateway.tokenCalls, 1);
+      expect(gateway.linkCalls, 1);
+      expect(requests, 1);
+    });
+
+    test('No password linking without phone token', () async {
+      gateway.token = '';
+
+      await expectLater(register(), throwsA(accountError('missing_token')));
+
+      expect(gateway.linkCalls, 0);
+      expect(requests, 0);
+      expect(gateway.signOutCalls, 1);
+    });
+
+    test('Original phone token reaches authorization endpoint', () async {
+      gateway.token = 'original-phone-token';
+
+      await register();
+
+      expect(authorizationPhoneHeader, 'Bearer original-phone-token');
+      expect(authorization, 'Bearer fresh-firebase-token');
+      expect(gateway.tokenCalls, 1);
+    });
+
+    test('Phone token excluded from request body', () async {
+      gateway.token = 'private-phone-token';
+
+      await register();
+
+      expect(jsonEncode(sentBody), isNot(contains('private-phone-token')));
+    });
+
+    test('Incorrect phone prevents token retrieval', () async {
+      await expectLater(
+        register(phone: '0780000000'),
+        throwsA(accountError('phone_mismatch')),
+      );
+
+      expect(gateway.tokenCalls, 0);
+      expect(gateway.linkCalls, 0);
+    });
+
+    test('Backend authentication rejection is preserved', () async {
+      status = 401;
+
+      await expectLater(register(), throwsA(isA<RegistrationApiException>()));
+
+      expect(requests, 1);
+      expect(service.completed, isFalse);
+      expect(gateway.signOutCalls, 1);
+    });
+
+    test('Backend phone verification rejection is preserved', () async {
+      status = 403;
+
+      await expectLater(register(), throwsA(isA<RegistrationApiException>()));
+
+      expect(requests, 1);
+      expect(service.completed, isFalse);
+      expect(gateway.signOutCalls, 1);
+    });
+  });
+  group('Single OTP authorization workflow', () {
+    test('Authorization issued exactly once', () async {
+      await register();
+
+      expect(authorizationRequests, 1);
+      expect(requests, 1);
+    });
+
+    test('Phone token authorizes registration', () async {
+      gateway.token = 'verified-phone-token';
+
+      await register();
+
+      expect(authorizationPhoneHeader, 'Bearer verified-phone-token');
+
+      expect(authorization, 'Bearer fresh-firebase-token');
+    });
+
+    test('Temporary authorization forwarded', () async {
+      await register();
+
+      expect(completionTicket, ticket);
+    });
+
+    test('Fresh Firebase token retrieved once', () async {
+      await register();
+
+      expect(gateway.tokenCalls, 1);
+      expect(gateway.freshTokenCalls, 1);
+      expect(gateway.linkCalls, 1);
+    });
+
+    test('Only one phone verification', () async {
+      await register();
+
+      expect(gateway.verifyCalls, 1);
+    });
+
+    for (final responseCode in [401, 403, 409, 503]) {
+      test('Authorization HTTP $responseCode blocks linking', () async {
+        authorizationStatus = responseCode;
+
+        await expectLater(register(), throwsA(isA<RegistrationApiException>()));
+
+        expect(gateway.linkCalls, 0);
+        expect(gateway.freshTokenCalls, 0);
+        expect(requests, 0);
+        expect(gateway.signOutCalls, 1);
+      });
+    }
+
+    test('Missing fresh token prevents completion', () async {
+      gateway.freshToken = '';
+
+      await expectLater(register(), throwsA(accountError('missing_token')));
+
+      expect(gateway.linkCalls, 1);
+      expect(requests, 0);
+    });
+
+    test('Authorization excluded from JSON body', () async {
+      await register();
+
+      expect(jsonEncode(sentBody), isNot(contains(ticket)));
+
+      expect(sentBody!.containsKey('registrationAuthorization'), isFalse);
+    });
+
+    test('Completion retry does not repeat authentication', () async {
+      status = 503;
+
+      await expectLater(register(), throwsA(isA<RegistrationApiException>()));
+
+      expect(gateway.verifyCalls, 1);
+      expect(gateway.linkCalls, 1);
+      expect(gateway.freshTokenCalls, 1);
+      expect(authorizationRequests, 1);
+      expect(requests, 2);
+    });
   });
 }

@@ -48,6 +48,8 @@ abstract class RegistrationAccountGateway {
 
   Future<String> getToken(String uid);
 
+  Future<String> getFreshToken(String uid);
+
   Future<void> signOut();
 }
 
@@ -214,7 +216,7 @@ class FirebaseRegistrationAccountGateway implements RegistrationAccountGateway {
   Future<String> getToken(String uid) async {
     final user = _requireUser(uid);
 
-    final token = await user.getIdToken(true);
+    final token = await user.getIdToken(false);
 
     _requireUser(uid);
 
@@ -227,6 +229,20 @@ class FirebaseRegistrationAccountGateway implements RegistrationAccountGateway {
 
   @override
   Future<void> signOut() => _auth.signOut();
+
+  @override
+  Future<String> getFreshToken(String uid) async {
+    final user = _requireUser(uid);
+    final token = await user.getIdToken(true);
+
+    _requireUser(uid);
+
+    if (token == null || token.trim().isEmpty) {
+      throw const RegistrationAccountException('missing_token');
+    }
+
+    return token;
+  }
 }
 
 class RegistrationAccountService {
@@ -398,15 +414,15 @@ class RegistrationAccountService {
         throw const RegistrationAccountException('phone_mismatch');
       }
 
-      final String token;
-
       final resumePhoneOnly = _canResumePhoneOnly(
         account: account,
         nationalId: identity.nationalId,
         phone: normalizedPhone,
       );
 
-      if (account.isNew || resumePhoneOnly) {
+      final needsLink = account.isNew || resumePhoneOnly;
+
+      if (needsLink) {
         if (account.hasPassword || account.email != null) {
           throw const RegistrationAccountException('existing_account');
         }
@@ -417,7 +433,28 @@ class RegistrationAccountService {
           _pendingPhone = normalizedPhone;
           _pendingSince = DateTime.now();
         }
+      } else {
+        if (!account.hasPassword || account.email != email) {
+          throw const RegistrationAccountException('existing_account');
+        }
+      }
 
+      final phoneToken = await gateway.getToken(account.uid);
+
+      if (phoneToken.trim().isEmpty) {
+        throw const RegistrationAccountException('missing_token');
+      }
+
+      final registrationAuthorization = await api.authorizeCitizen(
+        identity: identity,
+        phoneNumber: normalizedPhone,
+        token: phoneToken,
+        emulator: emulator,
+        android: android,
+        baseUrl: baseUrl,
+      );
+
+      if (needsLink) {
         final linked = await gateway.linkPassword(
           uid: account.uid,
           email: email,
@@ -433,28 +470,15 @@ class RegistrationAccountService {
             linked.phoneNumber != normalizedPhone) {
           throw const RegistrationAccountException('link_failed');
         }
-
-        token = await gateway.getToken(account.uid);
       } else {
-        // Existing credentials must never be replaced during recovery.
-        if (!account.hasPassword || account.email != email) {
-          throw const RegistrationAccountException('existing_account');
-        }
-
-        // Preserve the recent phone-authenticated token required by
-        // the backend before password reauthentication.
-        token = await gateway.getToken(account.uid);
-
-        if (token.trim().isEmpty) {
-          throw const RegistrationAccountException('missing_token');
-        }
-
         await gateway.verifyExistingPassword(
           uid: account.uid,
           email: email,
           password: password,
         );
       }
+
+      final token = await gateway.getFreshToken(account.uid);
 
       if (token.trim().isEmpty) {
         throw const RegistrationAccountException('missing_token');
@@ -464,6 +488,7 @@ class RegistrationAccountService {
 
       Future<void> submitProfile() {
         return api.completeCitizen(
+          registrationAuthorization: registrationAuthorization,
           identity: identity,
           phoneNumber: normalizedPhone,
           token: token,
