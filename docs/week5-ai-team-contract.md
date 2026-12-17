@@ -1,10 +1,11 @@
 # Weeks 5–6 — AI integration handoff (draft for team agreement)
 
 Member 3 / Qusai. Development only, branch qusai. Gemini replaces model training.
-Verified at 2009cc5: 49 AI unit tests and 263 Week 4 backend tests passed.
-Earlier live smoke check at 4232f6e: all five checks passed, synthetic pothole,
-0.95 subjective confidence, medium severity and priority, 2.27 s. The new
-prediction reference was unit-tested but not yet verified in a live request.
+Verified at 1fffff8 on Fedora: 59 AI unit tests and 263 Week 4 backend tests passed.
+Live preview: five checks passed, including a real Gemini prediction and
+prediction reference issuance with a 600-second lifetime. These are local
+checks only. The team now requires actual shared-environment acceptance;
+see [readiness review](member3-shared-environment-readiness.md).
 
 ## Contract implemented in preview
 
@@ -32,7 +33,7 @@ Example HTTP 200 (illustrative reference, not a usable ID):
 }
 ```
 
-Proposed four category values: pothole, garbage, damaged_sidewalk, stray_dogs.
+Team-approved new category values: pothole, garbage, damaged_sidewalk, stray_dogs.
 Unknown maps to null aiPredictedCategory; no priority is suggested for unknown
 category, confidence below 0.70, or unknown severity. Low confidence also
 requires manual selection. Confidence is not a calibrated probability.
@@ -41,7 +42,7 @@ actual priority are employee decisions.
 
 ## Member 1 — Flutter
 
-Use mock response above until branches are integrated. Call predict with the
+Use the response example only for isolated automated tests, not in the actual application. Call predict with the
 current user's ID token. Show loading and allow manual selection after errors.
 Keep exact original image bytes and opaque predictionId together. Discard
 reference on image replacement, logout or expiry. Do not print tokens or IDs.
