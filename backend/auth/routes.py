@@ -1,26 +1,40 @@
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Header, HTTPException
+from fastapi.exceptions import RequestValidationError
+from fastapi.routing import APIRoute
 from firebase_admin import auth, firestore
 from google.cloud.firestore_v1.base_query import FieldFilter
-from pydantic import BaseModel
 
-from backend.auth.schemas import CitizenRegistrationRequest
+from backend.auth.schemas import (
+    CitizenRegistrationRequest,
+    CompleteCitizenRegistrationRequest,
+    GovernmentVerificationResponse,
+)
 from backend.auth.government_service import verify_government_citizen
 
 
+class RegistrationRoute(APIRoute):
+    def get_route_handler(self):
+        handler = super().get_route_handler()
+
+        async def protected_handler(request):
+            try:
+                return await handler(request)
+            except RequestValidationError:
+                raise HTTPException(
+                    status_code=422,
+                    detail="Invalid registration request",
+                ) from None
+
+        return protected_handler
+
+
 router = APIRouter(
+    route_class=RegistrationRoute,
     prefix="/auth",
     tags=["Authentication"],
 )
-
-
-class CompleteCitizenRegistrationRequest(BaseModel):
-    firstName: str
-    lastName: str
-    dateOfBirth: str
-    nationalId: str
-    phoneNumber: str
 
 
 def national_id_already_registered(national_id: str) -> bool:
@@ -46,31 +60,30 @@ def national_id_already_registered(national_id: str) -> bool:
     return False
 
 
-@router.post("/verify-citizen")
+@router.post(
+    "/verify-citizen",
+    response_model=GovernmentVerificationResponse,
+)
 def verify_citizen(data: CitizenRegistrationRequest):
-
-    if data.password != data.confirmPassword:
-        raise HTTPException(
-            status_code=400,
-            detail="Passwords do not match",
+    try:
+        verified = verify_government_citizen(
+            national_id=data.nationalId,
+            first_name=data.firstName,
+            last_name=data.lastName,
+            date_of_birth=data.dateOfBirth,
         )
 
-    # Check existing citizen and employee accounts.
-    if national_id_already_registered(data.nationalId):
-        raise HTTPException(
-            status_code=409,
-            detail="An account already exists with this National ID",
+        registered = national_id_already_registered(
+            data.nationalId
         )
 
-    # Verify citizen information against the government database.
-    verified = verify_government_citizen(
-        national_id=data.nationalId,
-        first_name=data.firstName,
-        last_name=data.lastName,
-        date_of_birth=data.dateOfBirth.isoformat(),
-    )
+    except Exception:
+        raise HTTPException(
+            status_code=503,
+            detail="Registration verification unavailable",
+        ) from None
 
-    if not verified:
+    if not verified or registered:
         raise HTTPException(
             status_code=400,
             detail="Registration details could not be verified",
