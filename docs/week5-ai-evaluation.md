@@ -67,3 +67,41 @@ not a validation of official municipal priority or model calibration.
 The tests use fabricated response records and make no external requests.
 Production integration, durable quota and atomic receipt/report saving remain
 pending. No changes to canonical Week 4 categories or production configuration.
+
+## Synthetic baseline — 2026-12-17 (Fedora)
+
+Verified by Member 3 on commit 1fffff8: 59 AI tests and 263 report regression
+checks passed on Linux; authenticated live preview passed all five checks,
+including prediction reference issuance and 600-second lifetime (2.30 s).
+Separate five-case synthetic development run, using gemini-3.5-flash-lite:
+
+| Expected | Returned | Subjective confidence | Severity | Latency (s) |
+| --- | --- | ---: | --- | ---: |
+| pothole | pothole | 0.95 | medium | 1.063 |
+| garbage | garbage | 0.90 | medium | 1.422 |
+| damaged_sidewalk | unknown | 1.00 | unknown | 2.286 |
+| stray_dogs | stray_dogs | 0.95 | low | 2.186 |
+| unknown | unknown | 1.00 | unknown | 2.333 |
+
+All five HTTP requests succeeded. Intended known-category accuracy 3/4 (75%),
+all five intended labels 4/5 (80%), macro-F1 across known classes 0.75,
+known coverage 3/4, selective accuracy 3/3, unknown detection 1/1.
+Mean latency 1.858 s; median 2.186 s. Severity labels were absent, so severity
+accuracy was not measured. No report was created.
+
+These are schematic development drawings, not an independent photo dataset.
+The pothole drawing was reused from the smoke check. The sidewalk drawing
+lacks unambiguous pedestrian/roadway context, and the dog drawing cannot
+establish ownership or abandonment. The unknown sidewalk result activated
+manual selection and suppressed priority, as designed. A confidence of 1.00
+on unknown is not certainty about the actual class. Do not report these
+small-sample scores as real-world performance or change the prompt solely to
+force an answer on an ambiguous drawing.
+
+Keep this baseline separate from Member 4's independently labeled,
+privacy-cleared photo evaluation. Freeze the current prompt for that pilot;
+inspect errors before proposing revisions. If a revision is made, version the
+prompt, preserve the baseline, and evaluate on separate held-out images.
+The local registry remains temporary. Member 2 owns the proposed durable
+prediction store, atomic report submission, and hosting configuration;
+coordinate before changing shared startup files or production behavior.
