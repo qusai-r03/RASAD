@@ -12,6 +12,9 @@ from backend.auth.schemas import (
     GovernmentVerificationResponse,
 )
 from backend.auth.government_service import verify_government_citizen
+from backend.auth.registration_recovery import (
+    registration_already_completed,
+)
 from backend.auth.registration_store import (
     RegistrationConflict,
     register_citizen,
@@ -200,10 +203,23 @@ def complete_citizen_registration(
         )
 
     except RegistrationConflict:
-        raise HTTPException(
-            status_code=409,
-            detail="Registration could not be completed",
-        ) from None
+        try:
+            completed = registration_already_completed(
+                firestore.client(),
+                uid,
+                data,
+            )
+        except Exception:
+            raise HTTPException(
+                status_code=503,
+                detail="Registration service unavailable",
+            ) from None
+
+        if completed is not True:
+            raise HTTPException(
+                status_code=409,
+                detail="Registration could not be completed",
+            ) from None
 
     except Exception:
         raise HTTPException(
