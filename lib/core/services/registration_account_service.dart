@@ -40,6 +40,12 @@ abstract class RegistrationAccountGateway {
     required String password,
   });
 
+  Future<void> verifyExistingPassword({
+    required String uid,
+    required String email,
+    required String password,
+  });
+
   Future<String> getToken(String uid);
 
   Future<void> signOut();
@@ -172,6 +178,39 @@ class FirebaseRegistrationAccountGateway implements RegistrationAccountGateway {
   }
 
   @override
+  Future<void> verifyExistingPassword({
+    required String uid,
+    required String email,
+    required String password,
+  }) async {
+    final user = _requireUser(uid);
+
+    if (user.email != email ||
+        !user.providerData.any(
+          (provider) => provider.providerId == 'password',
+        )) {
+      throw const RegistrationAccountException('existing_account');
+    }
+
+    final credential = EmailAuthProvider.credential(
+      email: email,
+      password: password,
+    );
+
+    final result = await user.reauthenticateWithCredential(credential);
+
+    if (result.user?.uid != uid) {
+      throw const RegistrationAccountException('session_changed');
+    }
+
+    final current = _requireUser(uid);
+
+    if (current.email != email) {
+      throw const RegistrationAccountException('session_changed');
+    }
+  }
+
+  @override
   Future<String> getToken(String uid) async {
     final user = _requireUser(uid);
 
@@ -247,6 +286,11 @@ class RegistrationAccountService {
       case 'invalid-verification-id':
         return 'expired_code';
 
+      case 'wrong-password':
+      case 'invalid-credential':
+      case 'user-mismatch':
+        return 'existing_account';
+
       case 'weak-password':
         return 'invalid_password';
 
@@ -307,10 +351,6 @@ class RegistrationAccountService {
 
       final account = await gateway.verifyPhone(credential);
 
-      if (!account.isNew || account.hasPassword || account.email != null) {
-        throw const RegistrationAccountException('existing_account');
-      }
-
       if (account.uid.trim().isEmpty) {
         throw const RegistrationAccountException('missing_user');
       }
@@ -319,23 +359,50 @@ class RegistrationAccountService {
         throw const RegistrationAccountException('phone_mismatch');
       }
 
-      final linked = await gateway.linkPassword(
-        uid: account.uid,
-        email: email,
-        password: password,
-      );
+      final String token;
 
-      if (linked.uid != account.uid) {
-        throw const RegistrationAccountException('session_changed');
+      if (account.isNew) {
+        if (account.hasPassword || account.email != null) {
+          throw const RegistrationAccountException('existing_account');
+        }
+
+        final linked = await gateway.linkPassword(
+          uid: account.uid,
+          email: email,
+          password: password,
+        );
+
+        if (linked.uid != account.uid) {
+          throw const RegistrationAccountException('session_changed');
+        }
+
+        if (linked.email != email ||
+            !linked.hasPassword ||
+            linked.phoneNumber != normalizedPhone) {
+          throw const RegistrationAccountException('link_failed');
+        }
+
+        token = await gateway.getToken(account.uid);
+      } else {
+        // Existing credentials must never be replaced during recovery.
+        if (!account.hasPassword || account.email != email) {
+          throw const RegistrationAccountException('existing_account');
+        }
+
+        // Preserve the recent phone-authenticated token required by
+        // the backend before password reauthentication.
+        token = await gateway.getToken(account.uid);
+
+        if (token.trim().isEmpty) {
+          throw const RegistrationAccountException('missing_token');
+        }
+
+        await gateway.verifyExistingPassword(
+          uid: account.uid,
+          email: email,
+          password: password,
+        );
       }
-
-      if (linked.email != email ||
-          !linked.hasPassword ||
-          linked.phoneNumber != normalizedPhone) {
-        throw const RegistrationAccountException('link_failed');
-      }
-
-      final token = await gateway.getToken(account.uid);
 
       if (token.trim().isEmpty) {
         throw const RegistrationAccountException('missing_token');

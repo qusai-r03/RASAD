@@ -33,6 +33,12 @@ class FakeAccountGateway implements RegistrationAccountGateway {
   String? tokenUid;
   String? authError;
 
+  int recoveryCalls = 0;
+  String? recoveryUid;
+  String? recoveryEmail;
+  String? recoveryError;
+  final List<String> events = [];
+
   int verifyCalls = 0;
   int linkCalls = 0;
   int tokenCalls = 0;
@@ -70,7 +76,24 @@ class FakeAccountGateway implements RegistrationAccountGateway {
   }
 
   @override
+  Future<void> verifyExistingPassword({
+    required String uid,
+    required String email,
+    required String password,
+  }) async {
+    recoveryCalls++;
+    recoveryUid = uid;
+    recoveryEmail = email;
+    events.add('reauthenticate');
+
+    if (recoveryError != null) {
+      throw FirebaseAuthException(code: recoveryError!);
+    }
+  }
+
+  @override
   Future<String> getToken(String uid) async {
+    events.add('phone-token');
     tokenCalls++;
     tokenUid = uid;
     return token;
@@ -442,5 +465,191 @@ void main() {
         expect(gateway.signOutCalls, 1);
       });
     }
+  });
+  group('Interrupted registration recovery', () {
+    void existing({
+      String uid = 'citizen-1',
+      String? email = '0123456789@rasd.invalid',
+      String? phone = '+962790000000',
+      bool passwordLinked = true,
+    }) {
+      gateway.account = RegistrationAccount(
+        uid: uid,
+        phoneNumber: phone,
+        email: email,
+        isNew: false,
+        hasPassword: passwordLinked,
+      );
+    }
+
+    test('Matching linked account can resume', () async {
+      existing();
+
+      final uid = await register();
+
+      expect(uid, 'citizen-1');
+      expect(service.completed, isTrue);
+      expect(requests, 1);
+    });
+
+    test('Recovery never replaces password credentials', () async {
+      existing();
+
+      await register();
+
+      expect(gateway.linkCalls, 0);
+      expect(gateway.recoveryCalls, 1);
+    });
+
+    test('Recovery verifies the original UID', () async {
+      existing();
+
+      await register();
+
+      expect(gateway.recoveryUid, 'citizen-1');
+      expect(gateway.tokenUid, 'citizen-1');
+    });
+
+    test('Recovery verifies the national ID identifier', () async {
+      existing();
+
+      await register();
+
+      expect(gateway.recoveryEmail, '0123456789@rasd.invalid');
+    });
+
+    test('Phone token captured before password verification', () async {
+      existing();
+
+      await register();
+
+      expect(gateway.events, ['phone-token', 'reauthenticate']);
+    });
+
+    test('Wrong existing password blocks registration', () async {
+      existing();
+      gateway.recoveryError = 'wrong-password';
+
+      await expectLater(register(), throwsA(accountError('existing_account')));
+
+      expect(requests, 0);
+      expect(gateway.linkCalls, 0);
+      expect(gateway.signOutCalls, 1);
+    });
+
+    test('Invalid credentials cannot recover', () async {
+      existing();
+      gateway.recoveryError = 'invalid-credential';
+
+      await expectLater(register(), throwsA(accountError('existing_account')));
+
+      expect(requests, 0);
+      expect(gateway.linkCalls, 0);
+    });
+
+    test('UID mismatch during recovery rejected', () async {
+      existing();
+      gateway.recoveryError = 'user-mismatch';
+
+      await expectLater(register(), throwsA(accountError('existing_account')));
+
+      expect(requests, 0);
+    });
+
+    test('Another national ID cannot recover account', () async {
+      existing(email: '9999999999@rasd.invalid');
+
+      await expectLater(register(), throwsA(accountError('existing_account')));
+
+      expect(gateway.recoveryCalls, 0);
+      expect(gateway.linkCalls, 0);
+      expect(requests, 0);
+    });
+
+    test('Different phone cannot recover account', () async {
+      existing(phone: '+962780000000');
+
+      await expectLater(register(), throwsA(accountError('phone_mismatch')));
+
+      expect(gateway.recoveryCalls, 0);
+      expect(requests, 0);
+    });
+
+    test('Phone only account remains protected', () async {
+      existing(email: null, passwordLinked: false);
+
+      await expectLater(register(), throwsA(accountError('existing_account')));
+
+      expect(gateway.linkCalls, 0);
+      expect(gateway.recoveryCalls, 0);
+      expect(requests, 0);
+    });
+
+    test('Missing password provider rejected', () async {
+      existing(passwordLinked: false);
+
+      await expectLater(register(), throwsA(accountError('existing_account')));
+
+      expect(requests, 0);
+    });
+
+    test('Missing phone token blocks recovery', () async {
+      existing();
+      gateway.token = '';
+
+      await expectLater(register(), throwsA(accountError('missing_token')));
+
+      expect(gateway.recoveryCalls, 0);
+      expect(requests, 0);
+    });
+
+    test('Backend conflict does not overwrite credentials', () async {
+      existing();
+      status = 409;
+
+      await expectLater(register(), throwsA(isA<RegistrationApiException>()));
+
+      expect(service.completed, isFalse);
+      expect(gateway.linkCalls, 0);
+      expect(gateway.signOutCalls, 1);
+    });
+
+    test('Failed recovery releases busy state', () async {
+      existing();
+      gateway.recoveryError = 'network-request-failed';
+
+      await expectLater(register(), throwsA(accountError('network_error')));
+
+      expect(service.isBusy, isFalse);
+      expect(service.completed, isFalse);
+    });
+
+    test('Recovery password never sent to backend', () async {
+      existing();
+
+      await register();
+
+      expect(sentBody!.containsKey('password'), isFalse);
+      expect(sentBody!.containsKey('confirmPassword'), isFalse);
+      expect(sentBody!.containsKey('email'), isFalse);
+    });
+
+    test('Recovery response must identify citizen', () async {
+      existing();
+
+      body = '{"success":true,"uid":"citizen-1","role":"employee"}';
+
+      await expectLater(register(), throwsA(isA<RegistrationApiException>()));
+
+      expect(service.completed, isFalse);
+    });
+
+    test('New signup does not use recovery', () async {
+      await register();
+
+      expect(gateway.recoveryCalls, 0);
+      expect(gateway.linkCalls, 1);
+      expect(requests, 1);
+    });
   });
 }
