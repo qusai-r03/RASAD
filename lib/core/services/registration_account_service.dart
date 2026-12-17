@@ -240,6 +240,45 @@ class RegistrationAccountService {
   bool _busy = false;
   bool _completed = false;
 
+  String? _pendingRegistrationUid;
+  String? _pendingNationalId;
+  String? _pendingPhone;
+  DateTime? _pendingSince;
+
+  void _clearPendingRegistration() {
+    _pendingRegistrationUid = null;
+    _pendingNationalId = null;
+    _pendingPhone = null;
+    _pendingSince = null;
+  }
+
+  bool _canResumePhoneOnly({
+    required RegistrationAccount account,
+    required String nationalId,
+    required String phone,
+  }) {
+    final started = _pendingSince;
+
+    if (started == null) {
+      return false;
+    }
+
+    final elapsed = DateTime.now().difference(started);
+
+    if (elapsed.isNegative || elapsed >= const Duration(minutes: 10)) {
+      _clearPendingRegistration();
+      return false;
+    }
+
+    return !account.isNew &&
+        !account.hasPassword &&
+        account.email == null &&
+        account.uid == _pendingRegistrationUid &&
+        nationalId == _pendingNationalId &&
+        phone == _pendingPhone &&
+        account.phoneNumber == phone;
+  }
+
   RegistrationAccountService({
     required this.gateway,
     required this.api,
@@ -361,9 +400,22 @@ class RegistrationAccountService {
 
       final String token;
 
-      if (account.isNew) {
+      final resumePhoneOnly = _canResumePhoneOnly(
+        account: account,
+        nationalId: identity.nationalId,
+        phone: normalizedPhone,
+      );
+
+      if (account.isNew || resumePhoneOnly) {
         if (account.hasPassword || account.email != null) {
           throw const RegistrationAccountException('existing_account');
+        }
+
+        if (account.isNew) {
+          _pendingRegistrationUid = account.uid;
+          _pendingNationalId = identity.nationalId;
+          _pendingPhone = normalizedPhone;
+          _pendingSince = DateTime.now();
         }
 
         final linked = await gateway.linkPassword(
@@ -408,15 +460,35 @@ class RegistrationAccountService {
         throw const RegistrationAccountException('missing_token');
       }
 
-      await api.completeCitizen(
-        identity: identity,
-        phoneNumber: normalizedPhone,
-        token: token,
-        uid: account.uid,
-        emulator: emulator,
-        android: android,
-        baseUrl: baseUrl,
-      );
+      _clearPendingRegistration();
+
+      Future<void> submitProfile() {
+        return api.completeCitizen(
+          identity: identity,
+          phoneNumber: normalizedPhone,
+          token: token,
+          uid: account.uid,
+          emulator: emulator,
+          android: android,
+          baseUrl: baseUrl,
+        );
+      }
+
+      try {
+        await submitProfile();
+      } on RegistrationApiException catch (error) {
+        const retryable = {'network_error', 'timeout', 'service_unavailable'};
+
+        if (!retryable.contains(error.code)) {
+          rethrow;
+        }
+
+        // The backend validates the same authenticated UID and
+        // registration details before accepting a repeated request.
+        await Future<void>.delayed(const Duration(milliseconds: 400));
+
+        await submitProfile();
+      }
 
       _completed = true;
 

@@ -37,6 +37,7 @@ class FakeAccountGateway implements RegistrationAccountGateway {
   String? recoveryUid;
   String? recoveryEmail;
   String? recoveryError;
+  String? linkError;
   final List<String> events = [];
 
   int verifyCalls = 0;
@@ -70,6 +71,11 @@ class FakeAccountGateway implements RegistrationAccountGateway {
     required String password,
   }) async {
     linkCalls++;
+
+    if (linkError != null) {
+      throw FirebaseAuthException(code: linkError!);
+    }
+
     linkedEmail = email;
     linkedUid = uid;
     return linked;
@@ -651,5 +657,214 @@ void main() {
       expect(gateway.linkCalls, 1);
       expect(requests, 1);
     });
+  });
+  group('Registration interruption protection', () {
+    RegistrationAccount phoneOnly({
+      String uid = 'citizen-1',
+      String phone = '+962790000000',
+    }) {
+      return RegistrationAccount(
+        uid: uid,
+        phoneNumber: phone,
+        email: null,
+        isNew: false,
+        hasPassword: false,
+      );
+    }
+
+    Future<void> interruptLinking() async {
+      gateway.linkError = 'network-request-failed';
+
+      await expectLater(register(), throwsA(accountError('network_error')));
+
+      expect(gateway.linkCalls, 1);
+      expect(requests, 0);
+
+      gateway.linkError = null;
+      gateway.account = phoneOnly();
+    }
+
+    test('New phone account can resume interrupted linking', () async {
+      await interruptLinking();
+
+      final uid = await register();
+
+      expect(uid, 'citizen-1');
+      expect(gateway.linkCalls, 2);
+      expect(requests, 1);
+      expect(service.completed, isTrue);
+    });
+
+    test('Unknown phone-only account remains rejected', () async {
+      gateway.account = phoneOnly();
+
+      await expectLater(register(), throwsA(accountError('existing_account')));
+
+      expect(gateway.linkCalls, 0);
+      expect(requests, 0);
+    });
+
+    test('Different UID cannot reuse pending registration', () async {
+      await interruptLinking();
+
+      gateway.account = phoneOnly(uid: 'another-user');
+
+      await expectLater(register(), throwsA(accountError('existing_account')));
+
+      expect(gateway.linkCalls, 1);
+      expect(requests, 0);
+    });
+
+    test('Different phone cannot reuse pending registration', () async {
+      await interruptLinking();
+
+      gateway.account = phoneOnly(phone: '+962780000000');
+
+      await expectLater(
+        register(phone: '0780000000'),
+        throwsA(accountError('existing_account')),
+      );
+
+      expect(gateway.linkCalls, 1);
+      expect(requests, 0);
+    });
+
+    test('Different National ID cannot reuse pending account', () async {
+      await interruptLinking();
+
+      const different = CitizenIdentity(
+        firstName: 'Test',
+        lastName: 'Citizen',
+        nationalId: '9999999999',
+        dateOfBirth: '2000-05-15',
+      );
+
+      await expectLater(
+        service.completeRegistration(
+          identity: different,
+          phoneNumber: '0790000000',
+          password: 'Example123!',
+          confirmPassword: 'Example123!',
+          credential: credential,
+        ),
+        throwsA(accountError('existing_account')),
+      );
+
+      expect(gateway.linkCalls, 1);
+      expect(requests, 0);
+    });
+
+    test('New service cannot inherit pending account', () async {
+      await interruptLinking();
+
+      createService();
+
+      await expectLater(register(), throwsA(accountError('existing_account')));
+
+      expect(gateway.linkCalls, 1);
+      expect(requests, 0);
+    });
+
+    test('Existing credentials protected after interruption', () async {
+      await interruptLinking();
+
+      gateway.account = const RegistrationAccount(
+        uid: 'citizen-1',
+        phoneNumber: '+962790000000',
+        email: 'different@rasd.invalid',
+        isNew: false,
+        hasPassword: true,
+      );
+
+      await expectLater(register(), throwsA(accountError('existing_account')));
+
+      expect(gateway.linkCalls, 1);
+      expect(requests, 0);
+    });
+
+    test('Lost response retries same registration exactly once', () async {
+      final bodies = <String>[];
+      final tokens = <String?>[];
+
+      service = RegistrationAccountService(
+        gateway: gateway,
+        emulator: false,
+        android: false,
+        baseUrl: baseUrl,
+        api: RegistrationApiService(
+          clientFactory: () => MockClient((request) async {
+            bodies.add(request.body);
+            tokens.add(request.headers['Authorization']);
+
+            if (bodies.length == 1) {
+              throw http.ClientException('connection interrupted');
+            }
+
+            return http.Response(body, 200);
+          }),
+        ),
+      );
+
+      final uid = await register();
+
+      expect(uid, 'citizen-1');
+      expect(bodies.length, 2);
+      expect(bodies.first, bodies.last);
+      expect(tokens.first, tokens.last);
+      expect(gateway.linkCalls, 1);
+      expect(gateway.verifyCalls, 1);
+      expect(service.completed, isTrue);
+    });
+
+    test('Temporary backend outage can recover', () async {
+      int attempts = 0;
+
+      service = RegistrationAccountService(
+        gateway: gateway,
+        emulator: false,
+        android: false,
+        baseUrl: baseUrl,
+        api: RegistrationApiService(
+          clientFactory: () => MockClient((request) async {
+            attempts++;
+
+            if (attempts == 1) {
+              return http.Response('Unavailable', 503);
+            }
+
+            return http.Response(body, 200);
+          }),
+        ),
+      );
+
+      await register();
+
+      expect(attempts, 2);
+      expect(gateway.linkCalls, 1);
+      expect(service.completed, isTrue);
+    });
+
+    test('Persistent backend outage stops after two attempts', () async {
+      status = 503;
+
+      await expectLater(register(), throwsA(isA<RegistrationApiException>()));
+
+      expect(requests, 2);
+      expect(gateway.linkCalls, 1);
+      expect(service.completed, isFalse);
+      expect(service.isBusy, isFalse);
+    });
+
+    for (final responseCode in [400, 401, 403, 409, 422, 429]) {
+      test('HTTP $responseCode never retried', () async {
+        status = responseCode;
+
+        await expectLater(register(), throwsA(isA<RegistrationApiException>()));
+
+        expect(requests, 1);
+        expect(gateway.linkCalls, 1);
+        expect(service.completed, isFalse);
+      });
+    }
   });
 }
