@@ -146,6 +146,8 @@ void main() {
               report: report,
               isEmployee: isEmployee,
               service: service,
+              // Explicitly exercise the legacy camera submission rules.
+              useCorrectionApi: false,
               onReportChanged: (_) {},
             ),
           ),

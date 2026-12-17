@@ -48,7 +48,7 @@ class CorrectionImageResult {
 class CorrectionRequestApiService {
   static const int maxImageBytes = 5 * 1024 * 1024;
 
-  static const Duration _timeout = Duration(seconds: 60);
+  static const Duration _timeout = Duration(seconds: 90);
 
   static const Set<String> _allowedReasons = {
     'incorrect_category',

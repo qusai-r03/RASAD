@@ -116,10 +116,10 @@ class EmployeeOperationsApiService {
     try {
       final streamed = await client
           .send(request)
-          .timeout(const Duration(seconds: 60));
+          .timeout(const Duration(seconds: 90));
 
       final response = await http.Response.fromStream(streamed)
-          .timeout(const Duration(seconds: 60));
+          .timeout(const Duration(seconds: 90));
 
       if (auth.currentUser?.uid != user.uid) {
         throw const EmployeeOperationsApiException(

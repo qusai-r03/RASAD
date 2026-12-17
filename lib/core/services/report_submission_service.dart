@@ -107,8 +107,8 @@ class ReportSubmissionService {
     late final http.Response response;
     try {
       response = await http.Response.fromStream(
-        await client.send(request).timeout(const Duration(seconds: 60)),
-      ).timeout(const Duration(seconds: 60));
+        await client.send(request).timeout(const Duration(seconds: 90)),
+      ).timeout(const Duration(seconds: 90));
     } finally {
       client.close();
     }

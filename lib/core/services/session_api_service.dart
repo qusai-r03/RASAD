@@ -121,10 +121,10 @@ class SessionApiService {
     try {
       final streamed = await client
           .send(request)
-          .timeout(const Duration(seconds: 15));
+          .timeout(const Duration(seconds: 90));
 
       final response = await http.Response.fromStream(streamed)
-          .timeout(const Duration(seconds: 15));
+          .timeout(const Duration(seconds: 90));
 
       return parseResponse(response, uid);
     } on TimeoutException {

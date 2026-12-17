@@ -280,10 +280,10 @@ class RegistrationApiService {
 
       final streamed = await client
           .send(request)
-          .timeout(const Duration(seconds: 30));
+          .timeout(const Duration(seconds: 90));
 
       final response = await http.Response.fromStream(streamed)
-          .timeout(const Duration(seconds: 30));
+          .timeout(const Duration(seconds: 90));
 
       switch (response.statusCode) {
         case 200:
