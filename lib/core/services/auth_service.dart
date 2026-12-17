@@ -1,3 +1,8 @@
+import 'package:flutter/foundation.dart';
+
+import '../config/city_runtime.dart';
+import 'session_api_service.dart';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
@@ -26,6 +31,32 @@ class AuthService {
     return '$nationalId@rasd.invalid';
   }
 
+  Future<RasdLoginResult> _verifyBackendSession(User user) async {
+    if (!CityRuntime.allowsProject(_auth.app.options.projectId)) {
+      throw const SessionApiException('invalid_project');
+    }
+
+    final token = await user.getIdToken();
+
+    if (token == null || token.isEmpty) {
+      throw const SessionApiException('missing_credentials');
+    }
+
+    final session = await SessionApiService().verify(
+      token: token,
+      uid: user.uid,
+      emulator: CityRuntime.useEmulators,
+      android: !kIsWeb && defaultTargetPlatform == TargetPlatform.android,
+      baseUrl: CityRuntime.apiBaseUrl,
+    );
+
+    if (_auth.currentUser?.uid != user.uid) {
+      throw const SessionApiException('session_changed');
+    }
+
+    return RasdLoginResult(uid: session.uid, role: session.role);
+  }
+
   Future<RasdLoginResult> login({
     required String nationalId,
     required String password,
@@ -38,6 +69,10 @@ class AuthService {
     final uid = credential.user!.uid;
 
     try {
+      if (CityRuntime.sessionApiEnabled) {
+        return await _verifyBackendSession(credential.user!);
+      }
+
       // Check whether this user is an employee.
       final employee = await _db.collection('employees').doc(uid).get();
 
@@ -80,6 +115,23 @@ class AuthService {
 
     if (user == null) {
       return null;
+    }
+
+    if (CityRuntime.sessionApiEnabled) {
+      try {
+        return await _verifyBackendSession(user);
+      } on SessionApiException catch (error) {
+        if (error.code == 'unauthorized' ||
+            error.code == 'access_denied' ||
+            error.code == 'invalid_session' ||
+            error.code == 'invalid_role') {
+          if (_auth.currentUser?.uid == user.uid) {
+            await _auth.signOut();
+          }
+          return null;
+        }
+        rethrow;
+      }
     }
 
     final uid = user.uid;

@@ -2,6 +2,11 @@
 // API credentials must remain on the backend.
 
 class CityRuntime {
+  // Enable backend sessions with the coordinated backend configuration.
+  static const sessionApiEnabled =
+      hostedBackendConfigured ||
+      (cutover && (useEmulators || apiBaseUrl != ''));
+
   static const productionProjectId = 'rasd-5896e';
   static const emulatorProjectId = 'demo-rasd';
 
