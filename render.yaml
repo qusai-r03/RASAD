@@ -1,0 +1,25 @@
+services:
+  - type: web
+    name: rasd-backend
+    runtime: python
+    plan: free
+    branch: zahee
+    autoDeployTrigger: off
+    buildCommand: python -m pip install -r backend/requirements.txt
+    startCommand: python -m uvicorn backend.main:app --host 0.0.0.0 --port $PORT --no-access-log
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.10"
+      - key: PYTHONUNBUFFERED
+        value: "1"
+      - key: GOOGLE_APPLICATION_CREDENTIALS
+        value: /etc/secrets/rasd-backend.json
+      - key: CLOUDINARY_CLOUD_NAME
+        sync: false
+      - key: CLOUDINARY_API_KEY
+        sync: false
+      - key: CLOUDINARY_API_SECRET
+        sync: false
+      - key: LOCATIONIQ_API_KEY
+        sync: false
