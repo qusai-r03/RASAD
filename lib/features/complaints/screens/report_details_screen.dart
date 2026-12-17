@@ -309,15 +309,12 @@ class _ReportDetailsScreenState extends State<ReportDetailsScreen> {
         report.aiPredictedCategory != null ||
         report.citizenSelectedCategory != null ||
         report.officialCategory != null;
-    final awaitingReview =
-        report.reviewStatus == null ||
-        report.reviewStatus == 'pending' ||
-        report.reviewStatus == 'awaiting_review';
-    final status = report.reviewStatus == 'rejected'
-        ? 'rejected'
-        : _atomicReviewPreview && awaitingReview
-        ? 'awaiting_review'
-        : report.status;
+    final awaitingReview = report.isAwaitingReview;
+    final status = _atomicReviewPreview
+        ? report.effectiveDisplayStatus
+        : report.reviewStatus == 'rejected'
+            ? 'rejected'
+            : report.status;
     final location = [
       report.cityName,
       report.areaName,
@@ -422,6 +419,23 @@ class _ReportDetailsScreenState extends State<ReportDetailsScreen> {
                 ],
               ),
             ),
+            if (_isEmployee && report.hasLegacyOperationalStatus)
+              _reportSection(
+                'Historical complaint',
+                Icons.history,
+                [
+                  const Text(
+                    'This complaint predates the current review workflow. '
+                    'Its recorded status has been preserved. '
+                    'No approval decision has been inferred.',
+                  ),
+                  const SizedBox(height: 8),
+                  Text('Recorded category: ${report.displayCategory}'),
+                  if (report.status == 'resolved' &&
+                      report.resolvedAt == null)
+                    const Text('Resolution date unavailable.'),
+                ],
+              ),
             if (_isEmployee && awaitingReview)
               _reportSection(
                 'Review and classification',
@@ -594,7 +608,9 @@ class _ReportDetailsScreenState extends State<ReportDetailsScreen> {
                   ),
                 ),
               ),
-            if (_isEmployee && !awaitingReview)
+            if (_isEmployee &&
+                !awaitingReview &&
+                !report.hasLegacyOperationalStatus)
               _reportSection(
                 'Review and classification',
                 Icons.fact_check_outlined,

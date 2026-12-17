@@ -85,6 +85,37 @@ class ReportModel {
     return _validCoordinate(coordinate, limit) ? coordinate : null;
   }
 
+  /// Historical reports can predate the review workflow.
+  /// This affects display only and never grants authorization.
+  bool get hasLegacyOperationalStatus =>
+      reviewStatus == null && (status == 'resolved' || status == 'in_progress');
+
+  /// Only pending complaints can enter the review workflow.
+  bool get isAwaitingReview =>
+      status == 'pending' &&
+      (reviewStatus == null ||
+          reviewStatus == 'pending' ||
+          reviewStatus == 'awaiting_review') &&
+      reviewedAt == null &&
+      reviewedBy == null;
+
+  /// Preserve recorded operational states without fabricating approval.
+  String get effectiveDisplayStatus {
+    if (reviewStatus == 'rejected') return 'rejected';
+
+    if (hasLegacyOperationalStatus) return status;
+
+    if (isAwaitingReview) return 'awaiting_review';
+
+    if (reviewStatus == 'approved') return status;
+
+    return 'unknown';
+  }
+
+  /// Display fallback only. The original stored fields remain unchanged.
+  String get displayCategory =>
+      officialCategory ?? citizenSelectedCategory ?? category;
+
   /// Official category for approved-category statistics only.
   /// Pending, rejected, legacy and incomplete reviews are not classified.
   /// This does not filter operational counters or grant access to a report.
@@ -130,9 +161,13 @@ class ReportModel {
     'reviewedBy': reviewedBy,
     'reviewedAt': reviewedAt == null ? null : Timestamp.fromDate(reviewedAt!),
     'rejectionReason': rejectionReason,
-    'workStartedAt': workStartedAt == null ? null : Timestamp.fromDate(workStartedAt!),
+    'workStartedAt': workStartedAt == null
+        ? null
+        : Timestamp.fromDate(workStartedAt!),
     'resolvedAt': resolvedAt == null ? null : Timestamp.fromDate(resolvedAt!),
-    'citizenConfirmedAt': citizenConfirmedAt == null ? null : Timestamp.fromDate(citizenConfirmedAt!),
+    'citizenConfirmedAt': citizenConfirmedAt == null
+        ? null
+        : Timestamp.fromDate(citizenConfirmedAt!),
   };
 
   // Reject malformed identifiers rather than normalize them into valid IDs.
