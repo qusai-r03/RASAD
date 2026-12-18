@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 class ReportCategoryComparison extends StatelessWidget {
   final String? aiPrediction;
+  final double? aiConfidence;
   final String? citizenSelection;
   final String? officialCategory;
   final String? legacyCategory;
@@ -9,16 +10,35 @@ class ReportCategoryComparison extends StatelessWidget {
   const ReportCategoryComparison({
     super.key,
     this.aiPrediction,
+    this.aiConfidence,
     this.citizenSelection,
     this.officialCategory,
     this.legacyCategory,
   });
+
+  String? get _confidenceLabel {
+    final confidence = aiConfidence;
+    final prediction = aiPrediction?.trim();
+
+    if (prediction == null ||
+        prediction.isEmpty ||
+        prediction.toLowerCase() == 'unknown' ||
+        confidence == null ||
+        !confidence.isFinite ||
+        confidence < 0 ||
+        confidence > 1) {
+      return null;
+    }
+
+    return 'AI confidence: ${(confidence * 100).round()}%';
+  }
 
   Widget _buildCategoryRow({
     required String title,
     required String? value,
     required IconData icon,
     required Color color,
+    String? detail,
   }) {
     final hasValue = value != null && value.trim().isNotEmpty;
 
@@ -49,6 +69,16 @@ class ReportCategoryComparison extends StatelessWidget {
                     color: hasValue ? Colors.black87 : Colors.grey,
                   ),
                 ),
+                if (detail != null) ...[
+                  const SizedBox(height: 4),
+                  Tooltip(
+                    message: 'Model confidence, not measured accuracy.',
+                    child: Text(
+                      detail,
+                      style: TextStyle(fontSize: 13, color: color),
+                    ),
+                  ),
+                ],
               ],
             ),
           ),
@@ -73,7 +103,8 @@ class ReportCategoryComparison extends StatelessWidget {
             const SizedBox(height: 12),
             if (legacyCategory != null &&
                 legacyCategory!.trim().isNotEmpty &&
-                (citizenSelection == null || citizenSelection!.trim().isEmpty)) ...[
+                (citizenSelection == null ||
+                    citizenSelection!.trim().isEmpty)) ...[
               _buildCategoryRow(
                 title: 'Stored category (unverified source)',
                 value: legacyCategory,
@@ -86,6 +117,7 @@ class ReportCategoryComparison extends StatelessWidget {
             _buildCategoryRow(
               title: 'AI Prediction',
               value: aiPrediction,
+              detail: _confidenceLabel,
               icon: Icons.smart_toy_outlined,
               color: Colors.purple,
             ),

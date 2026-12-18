@@ -7,6 +7,7 @@ void main() {
   Future<void> renderComparison(
     WidgetTester tester, {
     String? aiPrediction,
+    double? aiConfidence,
     String? citizenSelection,
     String? officialCategory,
     String? legacyCategory,
@@ -16,6 +17,7 @@ void main() {
         home: Scaffold(
           body: ReportCategoryComparison(
             aiPrediction: aiPrediction,
+            aiConfidence: aiConfidence,
             citizenSelection: citizenSelection,
             officialCategory: officialCategory,
             legacyCategory: legacyCategory,
@@ -71,7 +73,9 @@ void main() {
     expect(find.text('Not available'), findsNWidgets(3));
   });
 
-  testWidgets('Legacy value is not attributed to AI or citizen', (tester) async {
+  testWidgets('Legacy value is not attributed to AI or citizen', (
+    tester,
+  ) async {
     await renderComparison(tester, legacyCategory: 'pothole');
     expect(find.text('Stored category (unverified source)'), findsOneWidget);
     expect(find.text('pothole'), findsOneWidget);
@@ -79,7 +83,11 @@ void main() {
   });
 
   testWidgets('Explicit citizen selection takes precedence', (tester) async {
-    await renderComparison(tester, legacyCategory: 'pothole', citizenSelection: 'garbage');
+    await renderComparison(
+      tester,
+      legacyCategory: 'pothole',
+      citizenSelection: 'garbage',
+    );
     expect(find.text('Stored category (unverified source)'), findsNothing);
     expect(find.text('pothole'), findsNothing);
     expect(find.text('garbage'), findsOneWidget);
@@ -95,5 +103,51 @@ void main() {
 
     expect(find.text('pothole'), findsNWidgets(3));
     expect(find.text('Not available'), findsNothing);
+  });
+
+  testWidgets('Displays valid AI confidence', (tester) async {
+    await renderComparison(tester, aiPrediction: 'pothole', aiConfidence: 0.95);
+
+    expect(find.text('AI confidence: 95%'), findsOneWidget);
+  });
+
+  testWidgets('Does not invent confidence for legacy reports', (tester) async {
+    await renderComparison(tester, legacyCategory: 'pothole');
+
+    expect(find.textContaining('AI confidence:'), findsNothing);
+  });
+
+  testWidgets('Hides confidence without a valid AI category', (tester) async {
+    for (final category in [null, '', 'unknown']) {
+      await renderComparison(
+        tester,
+        aiPrediction: category,
+        aiConfidence: 0.95,
+      );
+
+      expect(find.textContaining('AI confidence:'), findsNothing);
+    }
+  });
+
+  testWidgets('Rejects invalid confidence values', (tester) async {
+    for (final confidence in [null, -0.1, 1.1, double.nan, double.infinity]) {
+      await renderComparison(
+        tester,
+        aiPrediction: 'pothole',
+        aiConfidence: confidence,
+      );
+
+      expect(find.textContaining('AI confidence:'), findsNothing);
+    }
+  });
+
+  testWidgets('Handles zero and maximum confidence', (tester) async {
+    await renderComparison(tester, aiPrediction: 'pothole', aiConfidence: 0.0);
+
+    expect(find.text('AI confidence: 0%'), findsOneWidget);
+
+    await renderComparison(tester, aiPrediction: 'pothole', aiConfidence: 1.0);
+
+    expect(find.text('AI confidence: 100%'), findsOneWidget);
   });
 }
