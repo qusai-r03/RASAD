@@ -138,3 +138,33 @@ Before deployment, Member 2 and Member 3 must agree on:
 
 No production route, Firestore rules, hosted backend or shared database
 was modified by this implementation.
+
+## Durable AI quota — development candidate
+
+Implemented in backend/ai/firestore_quota.py.
+
+Proposed server-only document: aiQuota/global.
+
+Draft internal limits:
+- 3 reservations per rolling minute.
+- 20 reservations per rolling 24 hours.
+- 30-second cooldown per citizen.
+- One active reservation lease.
+- 120-second lease expiration.
+
+Firestore transactions coordinate the quota between service instances.
+Accepted reservations remain counted even when the provider fails.
+Rejected reservations do not consume quota.
+Stale lease releases cannot clear newer leases.
+Corrupted quota state and backward clock movement fail closed.
+
+Verification on 2026-12-18:
+83 AI unit tests, 5 receipt emulator integration tests, and
+6 quota emulator integration tests passed.
+
+Production integration remains disabled.
+
+Before deployment, confirm the provider timeout and retry policy,
+lease expiration safety, privacy and retention requirements,
+provider-side quota settings and backend-only document access.
+These local limits do not guarantee a provider billing cap.
