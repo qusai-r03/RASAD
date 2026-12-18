@@ -168,3 +168,31 @@ Before deployment, confirm the provider timeout and retry policy,
 lease expiration safety, privacy and retention requirements,
 provider-side quota settings and backend-only document access.
 These local limits do not guarantee a provider billing cap.
+
+## Integrated durable AI preview
+
+The existing emulator-only POST /ai/predict route now supports
+Firestore-backed quota reservations and durable prediction receipts.
+
+Explicit configuration:
+
+RASD_ENABLE_GEMINI_PREVIEW=true
+RASD_AI_DURABLE_PREVIEW=true
+GCLOUD_PROJECT=demo-rasd
+FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9099
+FIRESTORE_EMULATOR_HOST=127.0.0.1:8080
+
+Verification on 2026-12-18:
+83 unit tests, 5 durable receipt tests, 6 durable quota tests,
+and 8 integrated route tests passed (102 total).
+
+The integrated route tests use real local Auth and Firestore emulators,
+synthetic images and a mocked Gemini provider.
+
+Verified authenticated prediction, durable receipt persistence,
+quota enforcement, failure handling, transactional report staging,
+inactive account rejection and non-demo environment rejection.
+
+Production backend registration remains disabled.
+The actual report submission endpoint and shared-environment
+acceptance are still pending.

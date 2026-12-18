@@ -1,4 +1,5 @@
 import io
+import logging
 import os
 import threading
 import time
@@ -14,9 +15,18 @@ from backend.ai.gemini_service import (
     AIConfigurationError, AIProviderError, AIProviderQuotaError,
     AIProviderTimeoutError, AIProviderUnavailableError, MAX_IMAGE_BYTES, predict_image,
 )
+from backend.ai.firestore_quota import (
+    FirestoreQuota,
+    QuotaDenied,
+)
+from backend.ai.firestore_receipts import (
+    FirestorePredictionReceipts,
+)
 from backend.ai.priority_rules import public_prediction
 from backend.ai.receipts import receipts, TTL_SECONDS
 from backend.reports.correction_images import validate_image
+
+log = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/ai", tags=["AI"])
 security = HTTPBearer(auto_error=False)
@@ -113,12 +123,78 @@ async def predict(
         clean = await run_in_threadpool(sanitize_image, data, mime)
     finally:
         await image.close()
-    quota.reserve(uid)
+    durable = (
+        os.getenv("RASD_AI_DURABLE_PREVIEW") == "true"
+    )
+
+    quota_store = None
+    receipt_store = None
+    lease = None
+
+    if durable:
+        try:
+            db = await run_in_threadpool(
+                firestore.client
+            )
+
+            quota_store = FirestoreQuota(db)
+
+            receipt_store = FirestorePredictionReceipts(
+                db
+            )
+
+            lease = await run_in_threadpool(
+                quota_store.reserve, uid
+            )
+
+        except QuotaDenied as exc:
+            raise HTTPException(
+                429,
+                "AI temporarily busy or quota reached",
+                headers={
+                    "Retry-After": str(exc.retry_after)
+                },
+            ) from None
+
+        except Exception:
+            raise HTTPException(
+                503,
+                "AI quota service unavailable",
+            ) from None
+
+    else:
+        quota.reserve(uid)
+
     try:
-        result = await run_in_threadpool(predict_image, clean, "image/jpeg")
-        return {**public_prediction(result),
-                "predictionId": receipts.issue(uid, data, result),
-                "predictionExpiresIn": TTL_SECONDS}
+        result = await run_in_threadpool(
+            predict_image, clean, "image/jpeg"
+        )
+
+        if durable:
+            try:
+                prediction_id = await run_in_threadpool(
+                    receipt_store.issue,
+                    uid,
+                    data,
+                    result,
+                )
+
+            except Exception:
+                raise HTTPException(
+                    503,
+                    "Prediction storage unavailable",
+                ) from None
+
+        else:
+            prediction_id = receipts.issue(
+                uid, data, result
+            )
+
+        return {
+            **public_prediction(result),
+            "predictionId": prediction_id,
+            "predictionExpiresIn": TTL_SECONDS,
+        }
     except AIConfigurationError:
         raise HTTPException(503, "AI provider unavailable") from None
     except AIProviderQuotaError:
@@ -130,4 +206,23 @@ async def predict(
     except AIProviderError:
         raise HTTPException(502, "AI prediction unavailable") from None
     finally:
-        quota.release()
+        if durable:
+            try:
+                released = await run_in_threadpool(
+                    quota_store.release,
+                    lease,
+                )
+
+                if not released:
+                    log.warning(
+                        "AI reservation lease no longer owned"
+                    )
+
+            except Exception as exc:
+                log.warning(
+                    "AI lease release failed: type=%s",
+                    type(exc).__name__,
+                )
+
+        else:
+            quota.release()
