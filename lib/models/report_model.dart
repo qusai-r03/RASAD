@@ -15,6 +15,8 @@ class ReportModel {
 
   // Week 3 classification fields.
   final String? aiPredictedCategory;
+  // Server-provided confidence; absent on legacy or manual reports.
+  final double? aiConfidence;
   final String? citizenSelectedCategory;
   final String? officialCategory;
 
@@ -49,6 +51,7 @@ class ReportModel {
     this.areaName,
     required this.category,
     this.aiPredictedCategory,
+    this.aiConfidence,
     this.citizenSelectedCategory,
     this.officialCategory,
     this.reviewStatus,
@@ -124,6 +127,7 @@ class ReportModel {
     'officialAreaId': officialAreaId,
     'officialAreaName': officialAreaName,
     'aiPredictedCategory': aiPredictedCategory,
+    'aiConfidence': aiConfidence,
     'citizenSelectedCategory': citizenSelectedCategory,
     'officialCategory': officialCategory,
     'reviewStatus': reviewStatus,
@@ -145,6 +149,15 @@ class ReportModel {
 
   static DateTime? _readOptionalTimestamp(dynamic value) =>
       value is Timestamp ? value.toDate() : null;
+
+  // Confidence is a numeric model score in [0, 1], never a default value.
+  static double? _readAiConfidence(Object? value) {
+    if (value is! num) return null;
+    final confidence = value.toDouble();
+    return confidence.isFinite && confidence >= 0 && confidence <= 1
+        ? confidence
+        : null;
+  }
 
   // Safely read optional string values.
   static String? _readOptionalString(dynamic value) {
@@ -189,6 +202,7 @@ class ReportModel {
 
       // Independent classification fields.
       aiPredictedCategory: _readOptionalString(data['aiPredictedCategory']),
+      aiConfidence: _readAiConfidence(data['aiConfidence']),
 
       citizenSelectedCategory: _readOptionalString(
         data['citizenSelectedCategory'],

@@ -81,6 +81,45 @@ void main() {
 
 
   group('ReportModel classification tests', () {
+    test('reads trusted AI confidence and preserves snapshot round trip', () {
+      final data = createReportData()..addAll({
+        'aiPredictedCategory': 'garbage',
+        'aiConfidence': 0.95,
+        'citizenSelectedCategory': 'pothole',
+        'officialCategory': 'damaged_sidewalk',
+      });
+      final report = ReportModel.fromMap(data, 'report');
+      expect(report.aiConfidence, 0.95);
+      expect(report.aiPredictedCategory, 'garbage');
+      expect(report.citizenSelectedCategory, 'pothole');
+      expect(report.officialCategory, 'damaged_sidewalk');
+      expect(report.toSnapshotMap()['aiConfidence'], 0.95);
+      expect(
+        ReportModel.fromMap(report.toSnapshotMap(), 'report').aiConfidence,
+        0.95,
+      );
+      expect(report.toFirestore().containsKey('aiConfidence'), isFalse);
+    });
+
+    test('does not invent confidence for missing or malformed values', () {
+      expect(ReportModel.fromMap(createReportData(), 'legacy').aiConfidence,
+          isNull);
+      for (final value in [null, '0.95', true, -0.1, 1.1, double.nan,
+        double.infinity, double.negativeInfinity]) {
+        final data = createReportData()..['aiConfidence'] = value;
+        expect(ReportModel.fromMap(data, 'report').aiConfidence, isNull,
+            reason: '$value');
+      }
+    });
+
+    test('accepts integer and decimal confidence boundaries', () {
+      for (final value in [0, 1, 0.5]) {
+        final data = createReportData()..['aiConfidence'] = value;
+        expect(ReportModel.fromMap(data, 'report').aiConfidence,
+            value.toDouble());
+      }
+    });
+
     // Test 1: Backward compatibility with legacy reports.
     test('Reads legacy reports without new fields', () {
       final report = ReportModel.fromMap(createReportData(), 'RASD-TEST-001');

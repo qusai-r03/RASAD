@@ -442,6 +442,7 @@ class _ReportDetailsScreenState extends State<ReportDetailsScreen> {
                   // 1. AI category comparison.
                   ReportCategoryComparison(
                     aiPrediction: report.aiPredictedCategory,
+                    aiConfidence: report.aiConfidence,
                     citizenSelection: report.citizenSelectedCategory,
                     officialCategory: report.officialCategory,
                     legacyCategory: report.category,
@@ -614,6 +615,7 @@ class _ReportDetailsScreenState extends State<ReportDetailsScreen> {
                   // 1. AI category comparison.
                   ReportCategoryComparison(
                     aiPrediction: report.aiPredictedCategory,
+                    aiConfidence: report.aiConfidence,
                     citizenSelection: report.citizenSelectedCategory,
                     officialCategory: report.officialCategory,
                     legacyCategory: report.category,
