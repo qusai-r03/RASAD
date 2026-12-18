@@ -1,6 +1,8 @@
 import io
 import os
 import unittest
+from contextlib import contextmanager
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from fastapi import FastAPI
@@ -140,3 +142,97 @@ class RouteTests(unittest.TestCase):
         self.predict_image.side_effect = AIProviderUnavailableError("sensitive")
         self.assertEqual(self.send().status_code, 503)
         self.assertFalse(routes.quota.active)
+
+    @contextmanager
+    def hosted(self, *, overrides=None, app_project="rasd-5896e",
+               db_project="rasd-5896e"):
+        # Isolated safety checks: never use a real credential or database.
+        environment = {
+            "RASD_ENABLE_HOSTED_AI": "true",
+            "GEMINI_API_KEY": "unit-test-only",
+        }
+        environment.update(overrides or {})
+        app = SimpleNamespace(project_id=app_project)
+        self.client_db.return_value.project = db_project
+        with (
+            patch.dict(os.environ, environment, clear=True),
+            patch.object(routes.firebase_admin, "get_app", return_value=app),
+            patch.object(routes, "FirestoreQuota") as quota_class,
+            patch.object(routes, "FirestorePredictionReceipts") as receipt_class,
+            patch.object(routes.quota, "reserve", side_effect=AssertionError("preview quota")),
+            patch.object(routes.receipts, "issue", side_effect=AssertionError("preview receipt")),
+        ):
+            quota_store = quota_class.return_value
+            quota_store.reserve.return_value = "test-lease"
+            receipt_store = receipt_class.return_value
+            receipt_store.issue.return_value = "test-reference"
+            yield app, quota_class, receipt_class
+
+    def test_hosted_uses_primary_app_and_durable_stores(self):
+        with self.hosted() as (app, quota_class, receipt_class):
+            result = self.send()
+            self.assertEqual(result.status_code, 200, result.text)
+            self.assertEqual(result.json()["predictionId"], "test-reference")
+            self.verify_id_token.assert_called_once_with(
+                "test-token", check_revoked=True, app=app)
+            self.client_db.assert_called_once_with(app=app)
+            quota_class.assert_called_once_with(self.client_db.return_value)
+            receipt_class.assert_called_once_with(self.client_db.return_value)
+            quota_class.return_value.reserve.assert_called_once_with("citizen-a")
+            quota_class.return_value.release.assert_called_once_with("test-lease")
+            receipt_class.return_value.issue.assert_called_once_with(
+                "citizen-a", self.image, self.predict_image.return_value)
+
+    def test_hosted_rejects_mixed_configuration(self):
+        for overrides in [
+            {"RASD_ENABLE_GEMINI_PREVIEW": "true"},
+            {"RASD_AI_DURABLE_PREVIEW": "true"},
+            {"FIRESTORE_EMULATOR_HOST": "127.0.0.1:8080"},
+            {"FIREBASE_AUTH_EMULATOR_HOST": "127.0.0.1:9099"},
+            {"GCLOUD_PROJECT": "demo-rasd"},
+            {"GOOGLE_CLOUD_PROJECT": "rasd-government-simulation"},
+            {"GEMINI_API_KEY": ""},
+        ]:
+            with self.subTest(overrides=overrides), self.hosted(overrides=overrides):
+                self.assertEqual(self.send().status_code, 503)
+        self.predict_image.assert_not_called()
+        self.verify_id_token.assert_not_called()
+        self.client_db.assert_not_called()
+
+    def test_hosted_rejects_wrong_app_or_database_project(self):
+        with self.hosted(app_project="rasd-government-simulation"):
+            self.assertEqual(self.send().status_code, 503)
+            self.client_db.assert_not_called()
+        with self.hosted(db_project="demo-rasd"):
+            self.assertEqual(self.send().status_code, 503)
+        self.predict_image.assert_not_called()
+        self.verify_id_token.assert_not_called()
+
+    def test_hosted_rejects_inactive_citizen_before_quota(self):
+        self.snapshot.to_dict.return_value = {
+            "role": "citizen", "accountStatus": "suspended",
+        }
+        with self.hosted() as (_, quota_class, receipt_class):
+            self.assertEqual(self.send().status_code, 403)
+            quota_class.assert_not_called()
+            receipt_class.assert_not_called()
+        self.predict_image.assert_not_called()
+
+    def test_hosted_quota_failure_never_falls_back(self):
+        with self.hosted() as (_, quota_class, receipt_class):
+            quota_class.return_value.reserve.side_effect = RuntimeError("private")
+            result = self.send()
+            self.assertEqual(result.status_code, 503)
+            self.assertNotIn("private", result.text)
+            receipt_class.return_value.issue.assert_not_called()
+        self.predict_image.assert_not_called()
+
+    def test_hosted_receipt_failure_never_returns_untrusted_prediction(self):
+        with self.hosted() as (_, quota_class, receipt_class):
+            receipt_class.return_value.issue.side_effect = RuntimeError("private")
+            result = self.send()
+            self.assertEqual(result.status_code, 503)
+            self.assertNotIn("predictionId", result.json())
+            self.assertNotIn("private", result.text)
+            quota_class.return_value.release.assert_called_once_with("test-lease")
+        self.predict_image.assert_called_once()

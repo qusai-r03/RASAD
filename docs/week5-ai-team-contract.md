@@ -196,3 +196,33 @@ inactive account rejection and non-demo environment rejection.
 Production backend registration remains disabled.
 The actual report submission endpoint and shared-environment
 acceptance are still pending.
+
+## Hosted AI context — pending coordinated activation
+
+The route now has a hosted execution path, disabled by default. The
+shared backend owner must register the router only after agreeing on
+report receipt consumption, deployment configuration and access policy.
+
+Proposed server configuration:
+- RASD_ENABLE_HOSTED_AI=true
+- GEMINI_API_KEY set as a secret on the hosted backend only.
+- Default Firebase Admin app and its Firestore client both resolve to
+  rasd-5896e. Do not use the named government app for AI.
+- No emulator host variables and no enabled preview flags.
+- The existing durable quota and receipt stores are mandatory; failures
+  return an error and never silently fall back to in-memory state.
+
+No API payload changes. The existing predictionId is bound to the
+authenticated citizen and original image bytes. Do not activate hosted
+inference until Member 2's actual POST /reports/ can safely consume it.
+
+Six isolated hosted-mode guard tests have been added. These are safety
+checks only, not shared-environment acceptance. Actual hosted
+registration, Firebase access checks, AI provider calls and end-to-end
+submission remain pending.
+
+FR-15: Employee review now reads nullable aiConfidence from the report
+model and renders it when present. On 2026-12-18 Flutter analyze found no
+issues and 40 targeted model/widget tests passed for commit 34ef5f6.
+Actual persisted confidence and employee access remain to be verified
+through the shared backend.

@@ -7,6 +7,7 @@ from collections import deque
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+import firebase_admin
 from firebase_admin import auth, firestore
 from PIL import Image, ImageOps
 from starlette.concurrency import run_in_threadpool
@@ -31,6 +32,7 @@ log = logging.getLogger(__name__)
 router = APIRouter(prefix="/ai", tags=["AI"])
 security = HTTPBearer(auto_error=False)
 FORMATS = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp"}
+PRODUCTION_PROJECT = "rasd-5896e"
 
 
 class PreviewQuota:
@@ -69,17 +71,57 @@ class PreviewQuota:
 quota = PreviewQuota()
 
 
-def active_citizen(credentials):
+def resolve_ai_context():
+    """Resolve the explicitly enabled environment before any provider call.
+
+    Hosted mode is opt-in, uses the primary app only, and cannot fall back
+    to emulator or in-memory state. Registration/deployment is coordinated
+    separately with the report submission owner.
+    """
+    hosted = os.getenv("RASD_ENABLE_HOSTED_AI") == "true"
+    preview = os.getenv("RASD_ENABLE_GEMINI_PREVIEW") == "true"
+    if hosted:
+        if (preview or os.getenv("RASD_AI_DURABLE_PREVIEW") == "true"
+                or "FIREBASE_AUTH_EMULATOR_HOST" in os.environ
+                or "FIRESTORE_EMULATOR_HOST" in os.environ
+                or any(os.getenv(name) not in (None, PRODUCTION_PROJECT)
+                       for name in ("GCLOUD_PROJECT", "GOOGLE_CLOUD_PROJECT"))
+                or not os.getenv("GEMINI_API_KEY", "").strip()):
+            raise HTTPException(503, "AI service unavailable")
+        try:
+            app = firebase_admin.get_app()
+            if app.project_id != PRODUCTION_PROJECT:
+                raise ValueError("Unexpected Firebase app")
+            db = firestore.client(app=app)
+            if db.project != PRODUCTION_PROJECT:
+                raise ValueError("Unexpected Firestore project")
+        except Exception:
+            raise HTTPException(503, "AI service unavailable") from None
+        return True, app, db
+
+    if (not preview or os.getenv("GCLOUD_PROJECT") != "demo-rasd"
+            or os.getenv("FIREBASE_AUTH_EMULATOR_HOST") != "127.0.0.1:9099"
+            or os.getenv("FIRESTORE_EMULATOR_HOST") != "127.0.0.1:8080"):
+        raise HTTPException(503, "AI preview disabled")
+    return False, None, None
+
+
+def active_citizen(credentials, app=None, db=None):
     if credentials is None:
         raise HTTPException(401, "Firebase authentication required")
     try:
-        uid = auth.verify_id_token(credentials.credentials, check_revoked=True)["uid"]
+        options = {"check_revoked": True}
+        if app is not None:
+            options["app"] = app
+        uid = auth.verify_id_token(credentials.credentials, **options)["uid"]
         if not isinstance(uid, str) or not uid:
             raise ValueError("Invalid UID")
     except Exception:
         raise HTTPException(401, "Invalid or revoked Firebase token") from None
     try:
-        snapshot = firestore.client().collection("citizens").document(uid).get()
+        if db is None:
+            db = firestore.client()
+        snapshot = db.collection("citizens").document(uid).get()
         profile = snapshot.to_dict() if snapshot.exists else {}
     except Exception:
         raise HTTPException(503, "Account verification unavailable") from None
@@ -109,13 +151,8 @@ async def predict(
     credentials: HTTPAuthorizationCredentials | None = Depends(security),
 ):
     try:
-        # Only the explicitly enabled demo emulator may call an external provider.
-        if (os.getenv("RASD_ENABLE_GEMINI_PREVIEW") != "true"
-                or os.getenv("GCLOUD_PROJECT") != "demo-rasd"
-                or os.getenv("FIREBASE_AUTH_EMULATOR_HOST") != "127.0.0.1:9099"
-                or os.getenv("FIRESTORE_EMULATOR_HOST") != "127.0.0.1:8080"):
-            raise HTTPException(503, "AI preview disabled")
-        uid = await run_in_threadpool(active_citizen, credentials)
+        hosted, app, db = await run_in_threadpool(resolve_ai_context)
+        uid = await run_in_threadpool(active_citizen, credentials, app, db)
         mime = image.content_type
         if mime not in FORMATS:
             raise HTTPException(400, "Unsupported image MIME type")
@@ -123,9 +160,7 @@ async def predict(
         clean = await run_in_threadpool(sanitize_image, data, mime)
     finally:
         await image.close()
-    durable = (
-        os.getenv("RASD_AI_DURABLE_PREVIEW") == "true"
-    )
+    durable = hosted or os.getenv("RASD_AI_DURABLE_PREVIEW") == "true"
 
     quota_store = None
     receipt_store = None
@@ -133,9 +168,8 @@ async def predict(
 
     if durable:
         try:
-            db = await run_in_threadpool(
-                firestore.client
-            )
+            if db is None:
+                db = await run_in_threadpool(firestore.client)
 
             quota_store = FirestoreQuota(db)
 
