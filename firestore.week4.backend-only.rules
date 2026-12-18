@@ -122,115 +122,6 @@ service cloud.firestore {
       return activeEmployee() && validCityId(employeeCity())
         && report.get('cityId', null) == employeeCity();
     }
-    // Atomic initial review candidate. Both report and fixed audit event
-    // must be written together; all recorded values are checked against state.
-    function reviewTransition(before, after) {
-      let keys = after.diff(before).affectedKeys();
-      return before.get('reviewStatus', null) in [null, 'pending', 'awaiting_review']
-        && before.get('status', null) == 'pending'
-        && before.get('reviewedAt', null) == null
-        && before.get('reviewedBy', null) == null
-        && keys.hasOnly(['reviewStatus','reviewedBy','reviewedAt','rejectionReason','officialCategory','priority'])
-        && after.reviewedBy == request.auth.uid
-        && after.reviewedAt == request.time
-        && (
-          (after.reviewStatus == 'approved'
-            && after.officialCategory in ['pothole','garbage','street_light','water_leak']
-            && after.priority in ['low','medium','high']
-            && after.get('rejectionReason', null) == null)
-          || (after.reviewStatus == 'rejected'
-            && after.get('officialCategory', null) == before.get('officialCategory', null)
-            && after.get('priority', null) == before.get('priority', null)
-            && after.rejectionReason is string
-            && after.rejectionReason.size() <= 500
-            && after.rejectionReason.matches('(?s).*[^\\s].*'))
-        );
-    }
-    function validReviewAudit(reportId, before, after, event) {
-      return event.keys().hasOnly(['reportId','actorUid','action','cityId','oldValues','newValues','createdAt'])
-        && event.reportId == reportId
-        && event.actorUid == request.auth.uid
-        && event.cityId == before.cityId
-        && event.createdAt == request.time
-        && event.action == (after.reviewStatus == 'approved' ? 'complaint_approved' : 'complaint_rejected')
-        && event.oldValues == {
-          'reviewStatus': before.get('reviewStatus', null),
-          'officialCategory': before.get('officialCategory', null),
-          'priority': before.get('priority', null)
-        }
-        && event.newValues == {
-          'reviewStatus': after.reviewStatus,
-          'officialCategory': after.get('officialCategory', null),
-          'priority': after.get('priority', null),
-          'rejectionReason': after.get('rejectionReason', null)
-        };
-    }
-    function atomicReview(reportId) {
-      let auditPath = /databases/$(database)/documents/reports/$(reportId)/auditHistory/initial-review;
-      return reviewTransition(resource.data, request.resource.data)
-        && !exists(auditPath)
-        && existsAfter(auditPath)
-        && validReviewAudit(reportId, resource.data, request.resource.data, getAfter(auditPath).data);
-    }
-    function atomicAuditCreate(reportId) {
-      let reportPath = /databases/$(database)/documents/reports/$(reportId);
-      let before = get(reportPath).data;
-      let after = getAfter(reportPath).data;
-      return activeEmployee() && validCityId(employeeCity())
-        && before.cityId == employeeCity()
-        && reviewTransition(before, after)
-        && validReviewAudit(reportId, before, after, request.resource.data);
-    }
-    // Correction decision record is itself an immutable audit event.
-    function correctionDecisionValid(reportId, requestId, before, after, parent, next) {
-      let keys = after.diff(before).affectedKeys();
-      return activeEmployee() && validCityId(employeeCity())
-        && parent.get('cityId', null) == employeeCity()
-        && before.reportId == reportId && before.citizenId == parent.citizenId
-        && before.status == 'pending'
-        && before.reasonType in ['incorrect_category','incorrect_status','incorrect_location','other']
-        && keys.hasOnly(['status','decisionReason','decidedBy','decidedAt','reopened'])
-        && after.status in ['accepted','rejected']
-        && after.decidedBy == request.auth.uid && after.decidedAt == request.time
-        && after.reopened is bool
-        && (after.get('decisionReason', null) == null ||
-          (after.decisionReason is string && after.decisionReason.size() <= 500
-            && after.decisionReason.matches('(?s).*[^\\s].*')))
-        && (after.status != 'rejected' || after.get('decisionReason', null) != null)
-        && (
-          (!after.reopened && next == parent)
-          || (after.reopened && after.status == 'accepted'
-            && before.reasonType == 'incorrect_status'
-            && parent.reviewStatus == 'approved' && parent.status == 'resolved'
-            && parent.get('resolvedAt', null) is timestamp
-            && next.status == 'in_progress'
-            && next.get('resolvedAt', null) == null
-            && next.get('citizenConfirmedAt', null) == null
-            && next.lastCorrectionRequestId == requestId
-            && next.diff(parent).affectedKeys().hasOnly(['status','resolvedAt','citizenConfirmedAt','lastCorrectionRequestId']))
-        );
-    }
-    function correctionAuditValid(reportId, requestId, before, after, parent, next, event) {
-      return event.keys().hasOnly(['reportId','requestId','actorUid','cityId','action','oldValues','newValues','createdAt'])
-        && event.reportId == reportId && event.requestId == requestId
-        && event.actorUid == request.auth.uid && event.cityId == parent.cityId
-        && event.createdAt == request.time
-        && event.action == (after.status == 'accepted' ? 'correction_accepted' : 'correction_rejected')
-        && correctionDecisionValid(reportId, requestId, before, after, parent, next)
-        && event.oldValues == {'requestStatus': before.status, 'complaintStatus': parent.status,
-          'resolvedAt': parent.get('resolvedAt', null), 'citizenConfirmedAt': parent.get('citizenConfirmedAt', null)}
-        && event.newValues == {'requestStatus': after.status, 'complaintStatus': next.status,
-          'resolvedAt': next.get('resolvedAt', null), 'citizenConfirmedAt': next.get('citizenConfirmedAt', null),
-          'reopened': after.reopened, 'decisionReason': after.get('decisionReason', null)};
-    }
-    function atomicReopen(reportId) {
-      let id = request.resource.data.get('lastCorrectionRequestId', '');
-      let p = /databases/$(database)/documents/reports/$(reportId)/correctionRequests/$(id);
-      let a = /databases/$(database)/documents/reports/$(reportId)/correctionRequests/$(id)/audit/decision;
-      return validEditId(id) && exists(p) && !exists(a) && existsAfter(a)
-        && getAfter(p).data.reopened == true
-        && correctionAuditValid(reportId,id,get(p).data,getAfter(p).data,resource.data,request.resource.data,getAfter(a).data);
-    }
     match /gov_citizens/{document=**} {
       allow read, write: if false;
     }
@@ -267,9 +158,6 @@ service cloud.firestore {
       match /correctionRequests/{requestId} {
         function parentPath() {
           return /databases/$(database)/documents/reports/$(reportId);
-        }
-        function decisionPath() {
-          return /databases/$(database)/documents/reports/$(reportId)/correctionRequests/$(requestId)/audit/decision;
         }
         function ownsParent() {
           return activeCitizen() && get(parentPath()).data.citizenId == request.auth.uid;

@@ -1,4 +1,4 @@
-﻿{
+{
     "flutter":  {
                     "platforms":  {
                                       "android":  {
@@ -20,7 +20,7 @@
                                   }
                 },
     "firestore":  {
-                      "rules":  "firestore.rules"
+                      "rules":  "firestore.week4.backend-only.rules"
                   },
 
 "emulators": {
