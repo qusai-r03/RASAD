@@ -101,3 +101,40 @@ References:
 - https://firebase.google.com/docs/auth/admin/verify-id-tokens
 
 Evaluation tools and proposed pilot procedure: [week5-ai-evaluation.md](week5-ai-evaluation.md).
+
+## Durable prediction receipt adapter — development candidate
+
+Implemented on the qusai development branch in
+backend/ai/firestore_receipts.py.
+
+Proposed server-only collection: aiPredictionReceipts.
+
+- Opaque prediction references are hashed before storage as document IDs.
+- Receipts bind the authenticated citizen UID to the original image SHA-256.
+- Expiration is enforced after 600 seconds.
+- Provider explanations and original image bytes are not stored.
+- Trusted AI fields override untrusted submission fields.
+- Citizen selection, official category and actual priority remain independent.
+- Report creation and receipt consumption are staged within one Firestore
+  transaction.
+
+Verification: 73 AI unit tests and 5 Firestore Emulator integration tests
+passed on 2026-12-18.
+
+The emulator tests verified atomic report creation, concurrent single-use
+consumption, rollback after failed commit, persistence across service
+instances and replay rejection.
+
+Production integration is NOT enabled.
+
+Before deployment, Member 2 and Member 3 must agree on:
+
+1. Collection name and backend-only access.
+2. Request idempotency and safe recovery after a lost response.
+3. Cloudinary upload and rollback handling outside transaction retries.
+4. Durable provider quota limits.
+5. Receipt retention and TTL cleanup policy.
+6. Shared category validation and legacy compatibility.
+
+No production route, Firestore rules, hosted backend or shared database
+was modified by this implementation.
