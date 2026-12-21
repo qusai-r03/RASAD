@@ -22,6 +22,9 @@ from firebase_admin import auth, firestore
 from starlette.concurrency import run_in_threadpool
 
 from backend.reports.correction_images import validate_image
+from backend.reports.prediction_submission import (
+    InvalidPredictionReference, PredictionSubmission, response_for, submission_key,
+)
 
 from backend.geography.service import (
     AmbiguousLocationError,
@@ -91,6 +94,7 @@ async def create_report(
     longitude: float = Form(...),
     image: UploadFile = File(...),
     credentials: HTTPAuthorizationCredentials = Depends(security),
+    predictionId: str | None = Form(None, min_length=43, max_length=43),
 ):
     # 1. Verify Firebase authentication.
     token = credentials.credentials
@@ -188,6 +192,21 @@ async def create_report(
             status_code=400,
             detail="Detected image format does not match MIME type",
         )
+
+    prediction = None
+    if predictionId is not None:
+        try:
+            prediction = PredictionSubmission(
+                db, predictionId, citizen_id, image_data,
+                submission_key(citizen_id, image_data, category, description, latitude, longitude),
+            )
+            prior = await run_in_threadpool(prediction.prior_result)
+            if prior is not None:
+                return prior
+        except InvalidPredictionReference:
+            raise HTTPException(409, "Prediction unavailable. Confirm manual submission.") from None
+        except Exception:
+            raise HTTPException(503, "Prediction check unavailable") from None
 
     # 4. Identify the city and optional area.
     #
@@ -313,6 +332,31 @@ async def create_report(
     report_data.update(
         geographic_assignment.to_firestore_fields()
     )
+
+    if prediction is not None:
+        # Each attempt owns its own upload. Never remove an image on an
+        # ambiguous commit failure, as the transaction may have succeeded.
+        def discard_attempt():
+            try:
+                cloudinary.uploader.destroy(uploaded["public_id"], resource_type="image")
+            except Exception:
+                pass
+
+        try:
+            prior = await run_in_threadpool(prediction.save, report_ref, report_data)
+        except InvalidPredictionReference:
+            await run_in_threadpool(discard_attempt)
+            raise HTTPException(409, "Prediction unavailable. Confirm manual submission.") from None
+        except HTTPException:
+            await run_in_threadpool(discard_attempt)
+            raise
+        except Exception:
+            raise HTTPException(503, "Retry this submission with the same prediction ID") from None
+        if prior is not None:
+            if prior["reportId"] != report_ref.id:
+                await run_in_threadpool(discard_attempt)
+            return prior
+        return response_for(report_data)
 
     # 10. Save report to Firestore.
     try:

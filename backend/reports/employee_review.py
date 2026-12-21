@@ -12,6 +12,8 @@ VALID_CATEGORIES = frozenset({
     "garbage",
     "street_light",
     "water_leak",
+    "damaged_sidewalk",
+    "stray_dogs",
 })
 
 VALID_PRIORITIES = frozenset({

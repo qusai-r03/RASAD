@@ -33,6 +33,8 @@ class ReportService {
     'garbage',
     'street_light',
     'water_leak',
+    'damaged_sidewalk',
+    'stray_dogs',
   };
 
   // Allowed employee review decisions.

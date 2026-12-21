@@ -14,6 +14,8 @@ String canonicalSubmissionCategory(String value) => switch (value.trim()) {
   'حفرة في الطريق' || 'pothole' => 'pothole',
   'نفايات متراكمة' || 'garbage' => 'garbage',
   'إنارة شوارع' || 'street_light' => 'street_light',
+  'أرصفة متضررة' || 'damaged_sidewalk' => 'damaged_sidewalk',
+  'كلاب ضالة' || 'stray_dogs' => 'stray_dogs',
   'تسرب مياه' || 'water_leak' => 'water_leak',
   _ => throw const FormatException('تصنيف غير مدعوم'),
 };
@@ -40,6 +42,7 @@ class ReportSubmissionService {
     required String description,
     required double latitude,
     required double longitude,
+    String? predictionId,
   }) async {
     if (!realSubmissionEnabled ||
         !CityRuntime.allowsProject(Firebase.app().options.projectId)) {
@@ -91,6 +94,7 @@ class ReportSubmissionService {
       ..headers['Authorization'] = 'Bearer $token'
       ..fields.addAll({
         'category': normalizedCategory,
+        'predictionId': ?predictionId,
         'description': description,
         'latitude': latitude.toString(),
         'longitude': longitude.toString(),

@@ -1,3 +1,4 @@
+import os
 from contextlib import asynccontextmanager
 
 import firebase_admin
@@ -72,6 +73,11 @@ app = FastAPI(
 app.include_router(auth_router)
 app.include_router(session_router)
 app.include_router(reports_router)
+
+if os.getenv("RASD_ENABLE_HOSTED_AI") == "true":
+    from backend.ai.routes import router as prediction_router
+    app.include_router(prediction_router)
+
 app.include_router(correction_router)
 app.include_router(employee_router)
 app.include_router(employee_edit_router)

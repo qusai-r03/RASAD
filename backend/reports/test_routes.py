@@ -168,6 +168,41 @@ class ReportCreationTests(unittest.TestCase):
         self.report_document.set.assert_called_once()
         return self.report_document.set.call_args.args[0]
 
+    def test_manual_submission_ignores_forged_ai_fields(self):
+        response = self.submit(aiPredictedCategory="garbage", aiConfidence="1",
+                               suggestedPriority="high", officialCategory="garbage")
+        self.assertEqual(response.status_code, 200)
+        data = self.saved_report()
+        self.assertIsNone(data["aiPredictedCategory"])
+        self.assertIsNone(data["officialCategory"])
+        self.assertNotIn("aiConfidence", data)
+        self.assertNotIn("suggestedPriority", data)
+
+    def test_invalid_reference_stops_before_upload(self):
+        response = self.submit(predictionId="!" * 43)
+        self.assertEqual(response.status_code, 409)
+        self.upload_image.assert_not_called()
+        self.geographic_service_factory.assert_not_called()
+
+    @patch("backend.reports.routes.PredictionSubmission")
+    def test_prediction_uses_transaction_path(self, cls):
+        prediction = cls.return_value
+        prediction.prior_result.return_value = None
+        prediction.save.return_value = None
+        response = self.submit(predictionId="a" * 43)
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(cls.call_args.args[1:4], ("a" * 43, "test-citizen", valid_report_jpeg()))
+        prediction.save.assert_called_once()
+        self.report_document.set.assert_not_called()
+
+    @patch("backend.reports.routes.PredictionSubmission")
+    def test_lost_response_retry_skips_second_upload(self, cls):
+        cls.return_value.prior_result.return_value = {"reportId": "prior"}
+        response = self.submit(predictionId="a" * 43)
+        self.assertEqual(response.json()["reportId"], "prior")
+        self.upload_image.assert_not_called()
+        self.report_document.set.assert_not_called()
+
     def test_successful_report_creation(self):
         response = self.submit()
 
