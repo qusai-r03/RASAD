@@ -9,6 +9,7 @@ import '../../../models/report_model.dart';
 import '../../../models/user_role.dart';
 
 import '../logic/complaint_review_draft.dart';
+import '../logic/report_time.dart';
 import '../widgets/complaint_review_form.dart';
 import '../widgets/location_correction_form.dart';
 import '../widgets/location_proposals_panel.dart';
@@ -18,62 +19,40 @@ import '../widgets/city_correction_requests_panel.dart';
 import '../widgets/report_geographic_details.dart';
 import '../widgets/report_card.dart';
 import '../widgets/employee_report_editing_panel.dart';
-import '../widgets/employee_report_review_panel.dart';
 import '../widgets/official_category_editor.dart';
 import '../widgets/report_category_comparison.dart';
 
 class ReportDetailsScreen extends StatefulWidget {
   final String reportId;
 
-  const ReportDetailsScreen({super.key, required this.reportId});
+  final ReportService? service;
+  const ReportDetailsScreen({super.key, required this.reportId, this.service});
 
   @override
   State<ReportDetailsScreen> createState() => _ReportDetailsScreenState();
 }
 
 class _ReportDetailsScreenState extends State<ReportDetailsScreen> {
-  final ReportService _reportService = ReportService();
-
-  // Keep classification writes disabled by default.
-  static const bool _useFirebaseEmulators = bool.fromEnvironment(
-    'USE_FIREBASE_EMULATORS',
-    defaultValue: false,
-  );
-
-  static const bool _classificationWritesRequested = bool.fromEnvironment(
-    'ENABLE_CLASSIFICATION_WRITES',
-    defaultValue: false,
-  );
-
-  static const bool _enableClassificationWrites =
-      _useFirebaseEmulators && _classificationWritesRequested;
-  String? _previewReviewStatus;
-  String? _previewOfficialCategory;
-  ComplaintReviewDraft? _week4ReviewDraft;
-  ComplaintLocationCorrectionDraft? _locationDraft;
-
-  // Opt-in local preview; keep the Week 3 flow available until integration.
-  static const bool _week4ReviewPreview = bool.fromEnvironment(
-    'ENABLE_WEEK4_REVIEW_PREVIEW',
-    defaultValue: false,
-  );
-
-  static const bool _atomicReviewPreview = CityRuntime.review;
-
-  static const bool _locationProposalsPreview = CityRuntime.location;
-
-  static const bool _atomicEditsPreview = CityRuntime.edits;
-  static const bool _correctionPreview = CityRuntime.corrections;
+  late final ReportService _reportService = widget.service ?? ReportService();
 
   bool _isUpdatingReport = false;
 
   late Future<ReportModel?> _reportFuture;
+  late final String? _sessionId;
+  late final UserRole? _sessionRole;
+
+  bool get _sameSession =>
+      _sessionId != null &&
+      roleService.getCurrentUser()?.id == _sessionId &&
+      roleService.getCurrentUserRole() == _sessionRole;
 
   bool get _isEmployee => roleService.getCurrentUserRole() == UserRole.employee;
 
   @override
   void initState() {
     super.initState();
+    _sessionId = roleService.getCurrentUser()?.id;
+    _sessionRole = roleService.getCurrentUserRole();
 
     _reportFuture = _reportService.getReportById(widget.reportId);
   }
@@ -83,11 +62,6 @@ class _ReportDetailsScreenState extends State<ReportDetailsScreen> {
     super.didUpdateWidget(oldWidget);
 
     if (oldWidget.reportId != widget.reportId) {
-      _previewReviewStatus = null;
-      _previewOfficialCategory = null;
-      _week4ReviewDraft = null;
-      _locationDraft = null;
-
       _reportFuture = _reportService.getReportById(widget.reportId);
     }
   }
@@ -103,7 +77,7 @@ class _ReportDetailsScreenState extends State<ReportDetailsScreen> {
 
   // Execute one report update at a time.
   Future<void> _performReportUpdate(Future<void> Function() operation) async {
-    if (!_isEmployee) {
+    if (!_sameSession || !_isEmployee) {
       throw StateError('Only employees can update reports.');
     }
 
@@ -111,12 +85,12 @@ class _ReportDetailsScreenState extends State<ReportDetailsScreen> {
       throw StateError('Another report update is in progress.');
     }
 
-    _isUpdatingReport = true;
+    setState(() => _isUpdatingReport = true);
 
     try {
       await operation();
     } finally {
-      _isUpdatingReport = false;
+      if (mounted) setState(() => _isUpdatingReport = false);
     }
   }
 
@@ -139,19 +113,8 @@ class _ReportDetailsScreenState extends State<ReportDetailsScreen> {
 
   // Save official category.
   Future<void> _saveOfficialCategory(String category) async {
-    if (!_isEmployee) {
+    if (!_sameSession || !_isEmployee) {
       throw StateError('Only employees can update official categories.');
-    }
-
-    // Preserve preview behavior until integration is enabled.
-    if (!_enableClassificationWrites && !_atomicEditsPreview) {
-      if (!mounted) return;
-
-      setState(() {
-        _previewOfficialCategory = category;
-      });
-
-      return;
     }
 
     final reportId = widget.reportId;
@@ -166,61 +129,10 @@ class _ReportDetailsScreenState extends State<ReportDetailsScreen> {
     });
   }
 
-  // Save employee review decision.
-  Future<void> _saveReviewStatus(String reviewStatus) async {
-    if (!_isEmployee) {
-      throw StateError('Only employees can review reports.');
-    }
-
-    // Preserve preview behavior until integration is enabled.
-    if (!_enableClassificationWrites) {
-      if (!mounted) return;
-
-      setState(() {
-        _previewReviewStatus = reviewStatus;
-      });
-
-      return;
-    }
-
-    final reportId = widget.reportId;
-
-    await _performReportUpdate(() async {
-      await _reportService.updateReviewStatus(
-        reportId: reportId,
-        reviewStatus: reviewStatus,
-      );
-
-      _refreshReport(reportId);
-    });
-  }
-
-  // Local-only Week 4 decision. Never invokes a database write.
-  Future<void> _previewWeek4Decision(
+  Future<void> _submitDecision(
     String reportId,
     ComplaintReviewDraft draft,
   ) async {
-    if (!_isEmployee ||
-        !_week4ReviewPreview ||
-        !mounted ||
-        widget.reportId != reportId ||
-        _isUpdatingReport ||
-        _week4ReviewDraft != null) {
-      throw StateError('Review preview unavailable.');
-    }
-    final errors = draft.validate();
-    if (errors.isNotEmpty) throw ArgumentError(errors.join('\n'));
-    setState(() => _week4ReviewDraft = draft);
-  }
-
-  Future<void> _submitWeek4Decision(
-    String reportId,
-    ComplaintReviewDraft draft,
-  ) async {
-    if (!_atomicReviewPreview) {
-      await _previewWeek4Decision(reportId, draft);
-      return;
-    }
     if (!mounted || widget.reportId != reportId || !_isEmployee) {
       throw StateError('Review unavailable.');
     }
@@ -247,10 +159,6 @@ class _ReportDetailsScreenState extends State<ReportDetailsScreen> {
     ReportModel report,
     ComplaintLocationCorrectionDraft draft,
   ) async {
-    if (!_locationProposalsPreview) {
-      await _previewLocationCorrection(report, draft);
-      return;
-    }
     if (!mounted ||
         widget.reportId != reportId ||
         !_isEmployee ||
@@ -264,31 +172,9 @@ class _ReportDetailsScreenState extends State<ReportDetailsScreen> {
         longitude: draft.longitude,
         reason: draft.reason,
       );
+
+      _refreshReport(reportId);
     });
-  }
-
-  Future<void> _previewLocationCorrection(
-    ReportModel report,
-    ComplaintLocationCorrectionDraft draft,
-  ) async {
-    if (!mounted ||
-        !_isEmployee ||
-        !_week4ReviewPreview ||
-        widget.reportId != report.reportId ||
-        _isUpdatingReport) {
-      throw StateError('Location correction unavailable.');
-    }
-    final errors = draft.validate();
-    if (draft.latitude == report.latitude &&
-        draft.longitude == report.longitude) {
-      errors.add('Change at least one coordinate.');
-    }
-    if (errors.isNotEmpty) throw ArgumentError(errors.join('\n'));
-    setState(() => _locationDraft = draft);
-  }
-
-  String _formatDate(DateTime date) {
-    return '${date.day}/${date.month}/${date.year}';
   }
 
   Widget _detailRow(String title, String value) {
@@ -312,23 +198,13 @@ class _ReportDetailsScreenState extends State<ReportDetailsScreen> {
 
   Widget _buildReportDetails(ReportModel report) {
     final imageUrl = report.imageUrl;
-    final officialCategory = _enableClassificationWrites
-        ? report.officialCategory
-        : _previewOfficialCategory ?? report.officialCategory;
-    final reviewStatus = _enableClassificationWrites
-        ? report.reviewStatus ?? 'pending'
-        : _previewReviewStatus ?? report.reviewStatus ?? 'pending';
-    final hasClassificationData =
-        report.aiPredictedCategory != null ||
-        report.citizenSelectedCategory != null ||
-        report.officialCategory != null;
     final awaitingReview =
         report.reviewStatus == null ||
         report.reviewStatus == 'pending' ||
         report.reviewStatus == 'awaiting_review';
     final status = report.reviewStatus == 'rejected'
         ? 'rejected'
-        : _atomicReviewPreview && awaitingReview
+        : CityRuntime.review && awaitingReview
         ? 'awaiting_review'
         : report.status;
     final location = [
@@ -350,15 +226,14 @@ class _ReportDetailsScreenState extends State<ReportDetailsScreen> {
                 children: [
                   if (imageUrl != null && imageUrl.trim().isNotEmpty)
                     Image.network(
-                      imageUrl,
+                      imageUrl.trim(),
                       height: 200,
                       fit: BoxFit.cover,
                       errorBuilder: (context, error, stackTrace) =>
-                          const SizedBox(
-                            height: 80,
-                            child: Center(child: Text('Unable to load image')),
-                          ),
-                    ),
+                          const _ImageFallback(failed: true),
+                    )
+                  else
+                    const _ImageFallback(),
                   Padding(
                     padding: const EdgeInsets.all(16),
                     child: Column(
@@ -372,7 +247,7 @@ class _ReportDetailsScreenState extends State<ReportDetailsScreen> {
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          'Report #${report.reportId}',
+                          'بلاغ رقم ${report.reportId}',
                           style: theme.textTheme.bodySmall,
                         ),
                         const SizedBox(height: 10),
@@ -395,27 +270,28 @@ class _ReportDetailsScreenState extends State<ReportDetailsScreen> {
                           ),
                         const SizedBox(height: 6),
                         Text(
-                          'Submitted: ${_formatDate(report.createdAt)}',
+                          'تاريخ التقديم: ${arabicReportTime(report.createdAt)}',
                           style: theme.textTheme.bodySmall,
                         ),
                         if (report.reviewedAt != null)
                           Text(
-                            'Reviewed: ${_formatDate(report.reviewedAt!)}',
+                            'تاريخ المراجعة: ${arabicReportTime(report.reviewedAt!)}',
                             style: theme.textTheme.bodySmall,
                           ),
-                        if (report.reviewStatus == 'rejected' &&
-                            report.rejectionReason != null)
+                        if (report.reviewStatus == 'rejected')
                           _detailRow(
-                            'Rejection reason',
-                            report.rejectionReason!,
+                            'سبب الرفض',
+                            report.rejectionReason?.trim().isNotEmpty == true
+                                ? report.rejectionReason!
+                                : 'لم يُسجّل سبب الرفض',
                           ),
                         const SizedBox(height: 12),
                         Text(
                           report.description.isEmpty
-                              ? 'No description provided.'
+                              ? 'لا يوجد وصف للبلاغ.'
                               : report.description,
                         ),
-                        if (_atomicEditsPreview) ...[
+                        if (CityRuntime.edits) ...[
                           const SizedBox(height: 12),
                           CityReportOperationsPanel(
                             key: ValueKey('action-${report.reportId}'),
@@ -433,164 +309,58 @@ class _ReportDetailsScreenState extends State<ReportDetailsScreen> {
                 ],
               ),
             ),
-            if (_isEmployee && awaitingReview)
-              _reportSection(
-                'Review and classification',
-                Icons.fact_check_outlined,
-                [
-                  // 1. AI category comparison.
-                  ReportCategoryComparison(
-                    aiPrediction: report.aiPredictedCategory,
-                    aiConfidence: report.aiConfidence,
-                    citizenSelection: report.citizenSelectedCategory,
-                    officialCategory: report.officialCategory,
-                    legacyCategory: report.category,
-                  ),
 
-                  if (!hasClassificationData)
-                    const Padding(
-                      padding: EdgeInsets.symmetric(horizontal: 12),
-                      child: Text(
-                        'The report currently contains a legacy category. '
-                        'AI prediction, citizen selection, and official '
-                        'category will appear when their separate '
-                        'values are available.',
-                        style: TextStyle(fontSize: 12, color: Colors.grey),
-                      ),
-                    ),
-
-                  const SizedBox(height: 16),
-
-                  if (_week4ReviewPreview || _atomicReviewPreview) ...[
-                    if (_atomicReviewPreview)
-                      const Text(
-                        'Review decisions are recorded in the audit history.',
-                      ),
-                    ComplaintReviewForm(
-                      key: ValueKey('week4-review-${report.reportId}'),
-                      reviewStatus:
-                          _week4ReviewDraft?.decision ??
-                          report.reviewStatus ??
-                          'awaiting_review',
-                      complaintStatus: report.status,
-                      initialCategory: report.officialCategory,
-                      initialPriority: report.priority,
-                      isPreview: !_atomicReviewPreview,
-                      onSubmit: (draft) =>
-                          _submitWeek4Decision(widget.reportId, draft),
-                    ),
-                    if (_week4ReviewDraft case final draft?)
-                      Card(
-                        child: Padding(
-                          padding: const EdgeInsets.all(16),
-                          child: Column(
-                            children: [
-                              const Text('Local review preview — not saved'),
-                              _detailRow('Decision', draft.decision),
-                              if (draft.officialCategory != null)
-                                _detailRow(
-                                  'Proposed category',
-                                  ReportCategories.label(draft.officialCategory),
-                                ),
-                              if (draft.priority != null)
-                                _detailRow(
-                                  'Proposed priority',
-                                  draft.priority!,
-                                ),
-                              if (draft.rejectionReason != null)
-                                _detailRow(
-                                  'Rejection reason',
-                                  draft.rejectionReason!,
-                                ),
-                            ],
-                          ),
-                        ),
-                      ),
-                  ] else ...[
-                    // 2. Actual Firebase priority editing.
-                    EmployeeReportEditingPanel(
-                      key: ValueKey('${report.reportId}-${report.priority}'),
-                      initialCategory:
-                          report.officialCategory ?? report.category,
-                      initialPriority: report.priority,
-                      allowCategoryEditing: false,
-                      onSave: _savePriority,
-                    ),
-
-                    const SizedBox(height: 16),
-
-                    // 3. Official category correction.
-                    OfficialCategoryEditor(
-                      key: ValueKey('category-${report.reportId}'),
-                      initialCategory: officialCategory,
-                      categories: ReportService.allowedCategories.toList(),
-                      isPreview: !_enableClassificationWrites,
-                      onCategoryChanged: _saveOfficialCategory,
-                    ),
-
-                    if (!_enableClassificationWrites &&
-                        _previewOfficialCategory != null)
-                      Padding(
-                        padding: const EdgeInsets.all(12),
-                        child: Text(
-                          'Confirmed locally: ${ReportCategories.label(_previewOfficialCategory)}',
-                          style: const TextStyle(
-                            color: Colors.orange,
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                      ),
-
-                    const SizedBox(height: 16),
-
-                    // 4. Preview warning.
-                    if (!_enableClassificationWrites)
-                      const Padding(
-                        padding: EdgeInsets.symmetric(horizontal: 12),
-                        child: Text(
-                          'Preview only - Review decisions are not '
-                          'saved to Firebase.',
-                          style: TextStyle(color: Colors.orange),
-                        ),
-                      ),
-
-                    const SizedBox(height: 8),
-
-                    // 5. Employee review.
-                    EmployeeReportReviewPanel(
-                      key: ValueKey('review-${report.reportId}'),
-                      initialReviewStatus: reviewStatus,
-                      isPreview: !_enableClassificationWrites,
-                      onReview: _saveReviewStatus,
-                    ),
-                  ],
-                  if (_atomicEditsPreview &&
-                      (_atomicReviewPreview || _week4ReviewPreview) &&
-                      report.reviewStatus == 'approved') ...[
-                    const Text('Update classification or priority'),
-                    EmployeeReportEditingPanel(
-                      key: ValueKey(
-                        'atomic-${report.reportId}-${report.priority}-${report.officialCategory}',
-                      ),
-                      initialCategory:
-                          report.officialCategory ?? report.category,
-                      initialPriority: report.priority,
-                      allowCategoryEditing: false,
-                      onSave: _savePriority,
-                    ),
-                    OfficialCategoryEditor(
-                      key: ValueKey('atomic-category-${report.reportId}'),
-                      initialCategory: report.officialCategory,
-                      categories: ReportService.allowedCategories.toList(),
-                      isPreview: false,
-                      onCategoryChanged: _saveOfficialCategory,
-                    ),
-                  ],
-                  const SizedBox(height: 24),
-                ],
-                initiallyExpanded: true,
+            _reportSection('المراجعة والتصنيف', Icons.fact_check_outlined, [
+              ReportCategoryComparison(
+                aiPrediction: report.aiPredictedCategory,
+                aiConfidence: report.aiConfidence,
+                citizenSelection: report.citizenSelectedCategory,
+                officialCategory: report.officialCategory,
+                legacyCategory: report.category,
               ),
-            if (_atomicEditsPreview)
+
+              if (_isEmployee && awaitingReview && CityRuntime.review)
+                ComplaintReviewForm(
+                  key: ValueKey('review-${report.reportId}'),
+                  reviewStatus: report.reviewStatus ?? 'awaiting_review',
+                  complaintStatus: report.status,
+                  initialCategory: report.officialCategory,
+                  initialPriority: report.priority,
+                  isPreview: false,
+                  onSubmit: (draft) => _submitDecision(report.reportId, draft),
+                ),
+              if (_isEmployee && awaitingReview && !CityRuntime.review)
+                const Text('حفظ قرارات المراجعة غير مفعّل في هذه النسخة.'),
+              if (_isEmployee &&
+                  ((!CityRuntime.city && report.reviewStatus != 'rejected') ||
+                      (report.reviewStatus == 'approved' &&
+                          CityRuntime.edits))) ...[
+                Text(
+                  CityRuntime.edits
+                      ? 'تعديل التصنيف أو الأولوية'
+                      : 'تعديل الأولوية',
+                ),
+                EmployeeReportEditingPanel(
+                  key: ValueKey(
+                    'atomic-${report.reportId}-${report.priority}-${report.officialCategory}',
+                  ),
+                  initialCategory: report.officialCategory ?? '',
+                  initialPriority: report.priority,
+                  allowCategoryEditing: false,
+                  onSave: _savePriority,
+                ),
+                if (CityRuntime.edits)
+                  OfficialCategoryEditor(
+                    key: ValueKey('atomic-category-${report.reportId}'),
+                    initialCategory: report.officialCategory,
+                    categories: ReportService.allowedCategories.toList(),
+                    isPreview: false,
+                    onCategoryChanged: _saveOfficialCategory,
+                  ),
+              ],
+              const SizedBox(height: 24),
+            ], initiallyExpanded: _isEmployee && awaitingReview),
+            if (CityRuntime.edits)
               Card(
                 margin: const EdgeInsets.only(bottom: 12),
                 child: Padding(
@@ -606,166 +376,8 @@ class _ReportDetailsScreenState extends State<ReportDetailsScreen> {
                   ),
                 ),
               ),
-            if (_isEmployee && !awaitingReview)
-              _reportSection(
-                'Review and classification',
-                Icons.fact_check_outlined,
-                [
-                  // 1. AI category comparison.
-                  ReportCategoryComparison(
-                    aiPrediction: report.aiPredictedCategory,
-                    aiConfidence: report.aiConfidence,
-                    citizenSelection: report.citizenSelectedCategory,
-                    officialCategory: report.officialCategory,
-                    legacyCategory: report.category,
-                  ),
-
-                  if (!hasClassificationData)
-                    const Padding(
-                      padding: EdgeInsets.symmetric(horizontal: 12),
-                      child: Text(
-                        'The report currently contains a legacy category. '
-                        'AI prediction, citizen selection, and official '
-                        'category will appear when their separate '
-                        'values are available.',
-                        style: TextStyle(fontSize: 12, color: Colors.grey),
-                      ),
-                    ),
-
-                  const SizedBox(height: 16),
-
-                  if (_week4ReviewPreview || _atomicReviewPreview) ...[
-                    if (_atomicReviewPreview)
-                      const Text(
-                        'Review decisions are recorded in the audit history.',
-                      ),
-                    ComplaintReviewForm(
-                      key: ValueKey('week4-review-${report.reportId}'),
-                      reviewStatus:
-                          _week4ReviewDraft?.decision ??
-                          report.reviewStatus ??
-                          'awaiting_review',
-                      complaintStatus: report.status,
-                      initialCategory: report.officialCategory,
-                      initialPriority: report.priority,
-                      isPreview: !_atomicReviewPreview,
-                      onSubmit: (draft) =>
-                          _submitWeek4Decision(widget.reportId, draft),
-                    ),
-                    if (_week4ReviewDraft case final draft?)
-                      Card(
-                        child: Padding(
-                          padding: const EdgeInsets.all(16),
-                          child: Column(
-                            children: [
-                              const Text('Local review preview — not saved'),
-                              _detailRow('Decision', draft.decision),
-                              if (draft.officialCategory != null)
-                                _detailRow(
-                                  'Proposed category',
-                                  ReportCategories.label(draft.officialCategory),
-                                ),
-                              if (draft.priority != null)
-                                _detailRow(
-                                  'Proposed priority',
-                                  draft.priority!,
-                                ),
-                              if (draft.rejectionReason != null)
-                                _detailRow(
-                                  'Rejection reason',
-                                  draft.rejectionReason!,
-                                ),
-                            ],
-                          ),
-                        ),
-                      ),
-                  ] else ...[
-                    // 2. Actual Firebase priority editing.
-                    EmployeeReportEditingPanel(
-                      key: ValueKey('${report.reportId}-${report.priority}'),
-                      initialCategory:
-                          report.officialCategory ?? report.category,
-                      initialPriority: report.priority,
-                      allowCategoryEditing: false,
-                      onSave: _savePriority,
-                    ),
-
-                    const SizedBox(height: 16),
-
-                    // 3. Official category correction.
-                    OfficialCategoryEditor(
-                      key: ValueKey('category-${report.reportId}'),
-                      initialCategory: officialCategory,
-                      categories: ReportService.allowedCategories.toList(),
-                      isPreview: !_enableClassificationWrites,
-                      onCategoryChanged: _saveOfficialCategory,
-                    ),
-
-                    if (!_enableClassificationWrites &&
-                        _previewOfficialCategory != null)
-                      Padding(
-                        padding: const EdgeInsets.all(12),
-                        child: Text(
-                          'Confirmed locally: ${ReportCategories.label(_previewOfficialCategory)}',
-                          style: const TextStyle(
-                            color: Colors.orange,
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                      ),
-
-                    const SizedBox(height: 16),
-
-                    // 4. Preview warning.
-                    if (!_enableClassificationWrites)
-                      const Padding(
-                        padding: EdgeInsets.symmetric(horizontal: 12),
-                        child: Text(
-                          'Preview only - Review decisions are not '
-                          'saved to Firebase.',
-                          style: TextStyle(color: Colors.orange),
-                        ),
-                      ),
-
-                    const SizedBox(height: 8),
-
-                    // 5. Employee review.
-                    EmployeeReportReviewPanel(
-                      key: ValueKey('review-${report.reportId}'),
-                      initialReviewStatus: reviewStatus,
-                      isPreview: !_enableClassificationWrites,
-                      onReview: _saveReviewStatus,
-                    ),
-                  ],
-                  if (_atomicEditsPreview &&
-                      (_atomicReviewPreview || _week4ReviewPreview) &&
-                      report.reviewStatus == 'approved') ...[
-                    const Text('Update classification or priority'),
-                    EmployeeReportEditingPanel(
-                      key: ValueKey(
-                        'atomic-${report.reportId}-${report.priority}-${report.officialCategory}',
-                      ),
-                      initialCategory:
-                          report.officialCategory ?? report.category,
-                      initialPriority: report.priority,
-                      allowCategoryEditing: false,
-                      onSave: _savePriority,
-                    ),
-                    OfficialCategoryEditor(
-                      key: ValueKey('atomic-category-${report.reportId}'),
-                      initialCategory: report.officialCategory,
-                      categories: ReportService.allowedCategories.toList(),
-                      isPreview: false,
-                      onCategoryChanged: _saveOfficialCategory,
-                    ),
-                  ],
-                  const SizedBox(height: 24),
-                ],
-                subtitle: 'Category and priority',
-              ),
-
             // Week 4 - Member 1: Arabic correction requests.
-            if (_correctionPreview)
+            if (CityRuntime.corrections)
               Directionality(
                 textDirection: TextDirection.rtl,
                 child: _reportSection(
@@ -788,8 +400,8 @@ class _ReportDetailsScreenState extends State<ReportDetailsScreen> {
                 ),
               ),
 
-            if (_atomicEditsPreview && _isEmployee)
-              _reportSection('Employee notes', Icons.sticky_note_2_outlined, [
+            if (CityRuntime.edits && _isEmployee)
+              _reportSection('ملاحظات الموظفين', Icons.sticky_note_2_outlined, [
                 CityReportOperationsPanel(
                   key: ValueKey('notes-${report.reportId}'),
                   reportId: report.reportId,
@@ -799,112 +411,90 @@ class _ReportDetailsScreenState extends State<ReportDetailsScreen> {
                   onChanged: _refreshReport,
                   part: ReportOperationsPart.notes,
                 ),
-              ], subtitle: 'Internal notes'),
-            _reportSection('Location details', Icons.location_on_outlined, [
+              ], subtitle: 'ملاحظات داخلية'),
+            _reportSection('تفاصيل الموقع', Icons.location_on_outlined, [
               ReportGeographicDetails(report: report),
               if (_isEmployee) ...[
-                if (_week4ReviewPreview || _locationProposalsPreview) ...[
-                  if ((!_locationProposalsPreview ||
-                          report.reviewStatus == 'approved') &&
+                if (CityRuntime.location) ...[
+                  if (report.reviewStatus == 'approved' &&
                       !report.hasOfficialLocation)
                     LocationCorrectionForm(
                       key: ValueKey('location-${report.reportId}'),
                       originalLatitude: report.latitude,
                       originalLongitude: report.longitude,
-                      isPreview: !_locationProposalsPreview,
+                      isPreview: false,
                       onSubmit: (draft) => _submitLocationCorrection(
                         widget.reportId,
                         report,
                         draft,
                       ),
                     ),
-                  if (_locationProposalsPreview &&
-                      report.reviewStatus != 'approved')
-                    const Text(
-                      'Location proposals require an approved complaint.',
-                    ),
+                  if (report.reviewStatus != 'approved')
+                    const Text('يتطلب اقتراح موقع جديد بلاغًا مقبولًا.'),
                   if (report.hasOfficialLocation)
                     const Padding(
                       padding: EdgeInsets.all(12),
                       child: Text(
-                        'An official location correction has already been applied. '
-                        'The original GPS remains unchanged.',
+                        'تم تصحيح الموقع مع الاحتفاظ بالإحداثيات الأصلية.',
                       ),
                     ),
-                  if (_locationProposalsPreview)
-                    LocationProposalsPanel(
-                      key: ValueKey('location-proposals-${report.reportId}'),
-                      watch: () => _reportService.watchLocationProposals(
-                        report.reportId,
-                      ),
-                      onValidate:
-                          _reportService.trustedLocationEnabled &&
-                              !report.hasOfficialLocation &&
-                              report.reviewStatus == 'approved'
-                          ? (proposalId) async {
-                              if (!_isEmployee ||
-                                  widget.reportId != report.reportId) {
-                                throw StateError(
-                                  'Location operation unavailable.',
-                                );
-                              }
+
+                  LocationProposalsPanel(
+                    key: ValueKey('location-proposals-${report.reportId}'),
+                    watch: () =>
+                        _reportService.watchLocationProposals(report.reportId),
+                    onValidate:
+                        _reportService.trustedLocationEnabled &&
+                            !report.hasOfficialLocation &&
+                            report.reviewStatus == 'approved'
+                        ? (proposalId) async {
+                            if (!_isEmployee ||
+                                widget.reportId != report.reportId) {
+                              throw StateError(
+                                'Location operation unavailable.',
+                              );
+                            }
+                            await _performReportUpdate(() async {
                               await _reportService.validateLocationCorrection(
                                 reportId: report.reportId,
                                 proposalId: proposalId,
                               );
+                            });
+                          }
+                        : null,
+                    onApply:
+                        _reportService.trustedLocationEnabled &&
+                            !report.hasOfficialLocation &&
+                            report.reviewStatus == 'approved'
+                        ? (proposalId) async {
+                            if (!_isEmployee ||
+                                widget.reportId != report.reportId) {
+                              throw StateError(
+                                'Location operation unavailable.',
+                              );
                             }
-                          : null,
-                      onApply:
-                          _reportService.trustedLocationEnabled &&
-                              !report.hasOfficialLocation &&
-                              report.reviewStatus == 'approved'
-                          ? (proposalId) async {
-                              if (!_isEmployee ||
-                                  widget.reportId != report.reportId) {
-                                throw StateError(
-                                  'Location operation unavailable.',
-                                );
-                              }
+                            await _performReportUpdate(() async {
                               await _reportService.applyLocationCorrection(
                                 reportId: report.reportId,
                                 proposalId: proposalId,
                               );
                               _refreshReport(report.reportId);
-                            }
-                          : null,
-                    ),
-                  if (_locationDraft case final correction?)
-                    Card(
-                      child: Padding(
-                        padding: const EdgeInsets.all(16),
-                        child: Column(
-                          children: [
-                            const Text('Proposed location — not saved'),
-                            _detailRow(
-                              'Latitude',
-                              correction.latitude.toString(),
-                            ),
-                            _detailRow(
-                              'Longitude',
-                              correction.longitude.toString(),
-                            ),
-                            _detailRow('Reason', correction.reason),
-                          ],
-                        ),
-                      ),
-                    ),
+                            });
+                          }
+                        : null,
+                  ),
                   const SizedBox(height: 16),
                 ],
               ],
             ], subtitle: location.isEmpty ? 'GPS coordinates' : location),
-            if (_atomicEditsPreview && _isEmployee)
-              _reportSection('Audit history', Icons.history, [
+            if (CityRuntime.edits && _isEmployee)
+              _reportSection('سجل التعديلات', Icons.history, [
                 CityAuditHistoryPanel(
                   key: ValueKey('audit-${report.reportId}'),
                   load: () =>
                       _reportService.loadReportAuditHistory(report.reportId),
                 ),
-              ], subtitle: 'Recorded changes and decisions'),
+              ], subtitle: 'التغييرات والقرارات المسجّلة'),
           ],
         ),
       ),
@@ -950,14 +540,16 @@ class _ReportDetailsScreenState extends State<ReportDetailsScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Report Details'),
+        title: const Text('تفاصيل البلاغ'),
         centerTitle: true,
         actions: [
           IconButton(
-            tooltip: 'Refresh report',
-            onPressed: () {
-              _refreshReport(widget.reportId);
-            },
+            tooltip: 'تحديث البلاغ',
+            onPressed: _isUpdatingReport
+                ? null
+                : () {
+                    _refreshReport(widget.reportId);
+                  },
             icon: const Icon(Icons.refresh),
           ),
         ],
@@ -976,14 +568,16 @@ class _ReportDetailsScreenState extends State<ReportDetailsScreen> {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Text('Unable to load report details.'),
+                  const Text(
+                    'تعذر تحميل تفاصيل البلاغ. تحقق من الاتصال وصلاحية الحساب.',
+                  ),
                   const SizedBox(height: 12),
                   ElevatedButton.icon(
                     onPressed: () {
                       _refreshReport(widget.reportId);
                     },
                     icon: const Icon(Icons.refresh),
-                    label: const Text('Retry'),
+                    label: const Text('إعادة المحاولة'),
                   ),
                 ],
               ),
@@ -994,12 +588,52 @@ class _ReportDetailsScreenState extends State<ReportDetailsScreen> {
 
           // Empty state.
           if (report == null) {
-            return const Center(child: Text('Report not found.'));
+            return const Center(child: Text('البلاغ غير موجود.'));
           }
 
-          return _buildReportDetails(report);
+          return ListenableBuilder(
+            listenable: roleService,
+            builder: (context, child) {
+              final viewer = roleService.getCurrentUser();
+              if (!_sameSession ||
+                  viewer == null ||
+                  (!_isEmployee && viewer.id != report.citizenId)) {
+                return const Center(
+                  child: Text('ليس لديك صلاحية لعرض البلاغ.'),
+                );
+              }
+              return AbsorbPointer(
+                absorbing: _isUpdatingReport,
+                child: _buildReportDetails(report),
+              );
+            },
+          );
         },
       ),
     );
   }
+}
+
+class _ImageFallback extends StatelessWidget {
+  final bool failed;
+  const _ImageFallback({this.failed = false});
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.all(16),
+    child: Column(
+      children: [
+        Icon(
+          failed
+              ? Icons.broken_image_outlined
+              : Icons.image_not_supported_outlined,
+        ),
+        Text(
+          failed
+              ? 'تعذّر تحميل الصورة. حدّث البلاغ لإعادة المحاولة.'
+              : 'لا توجد صورة مرفقة',
+        ),
+      ],
+    ),
+  );
 }

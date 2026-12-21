@@ -1,4 +1,5 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
+import '../logic/report_time.dart';
+
 import 'package:flutter/material.dart';
 
 /// Read-only internal history. Refresh retrieves both atomic audit stores.
@@ -19,15 +20,10 @@ class _CityAuditHistoryPanelState extends State<CityAuditHistoryPanel> {
     _history = widget.load();
   }
 
-  DateTime? _date(Object? value) {
-    if (value is Timestamp) return value.toDate();
-    if (value is DateTime) return value;
-    return null;
-  }
-
   String _format(Object? value) {
     if (value == null) return '—';
-    return _date(value)?.toLocal().toString() ?? value.toString();
+    final date = reportTime(value);
+    return date == null ? value.toString() : arabicReportTime(date);
   }
 
   String _label(Map<String, dynamic> event) {
@@ -103,15 +99,15 @@ class _CityAuditHistoryPanelState extends State<CityAuditHistoryPanel> {
                 return const LinearProgressIndicator();
               }
               if (snapshot.hasError) {
-                return const Text('Unable to load audit history.');
+                return const Text('تعذّر تحميل سجل التعديلات. حاول التحديث.');
               }
               final events = List<Map<String, dynamic>>.of(snapshot.data ?? [])
-                ..sort(
-                  (a, b) => (_date(b['createdAt'])?.millisecondsSinceEpoch ?? 0)
-                      .compareTo(
-                        _date(a['createdAt'])?.millisecondsSinceEpoch ?? 0,
-                      ),
-                );
+                ..sort((a, b) {
+                  final left = reportTime(a['createdAt']);
+                  final right = reportTime(b['createdAt']);
+                  if (left == null) return right == null ? 0 : 1;
+                  return right == null ? -1 : left.compareTo(right);
+                });
               if (events.isEmpty) return const Text('No audit events yet.');
               return Column(children: events.map(_event).toList());
             },

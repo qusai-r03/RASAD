@@ -53,46 +53,43 @@ class _EmployeeReportEditingPanelState
   }
 
   Future<void> _saveChanges() async {
+    if (_isSaving) return;
     final category = _categoryController.text.trim();
 
-    if (category.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Category cannot be empty.')),
-      );
+    if (widget.allowCategoryEditing && category.isEmpty) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('اختر تصنيفًا أولًا.')));
       return;
     }
 
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) {
-        return AlertDialog(
-          title: const Text('Confirm Changes'),
-          content: const Text('Are you sure you want to save these changes?'),
-          actions: [
-            TextButton(
-              onPressed: () {
-                Navigator.pop(dialogContext, false);
-              },
-              child: const Text('Cancel'),
-            ),
-            ElevatedButton(
-              onPressed: () {
-                Navigator.pop(dialogContext, true);
-              },
-              child: const Text('Confirm'),
-            ),
-          ],
-        );
-      },
-    );
-
-    if (confirmed != true || !mounted) return;
-
-    setState(() {
-      _isSaving = true;
-    });
-
+    setState(() => _isSaving = true);
     try {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) {
+          return AlertDialog(
+            title: const Text('Confirm Changes'),
+            content: const Text('Are you sure you want to save these changes?'),
+            actions: [
+              TextButton(
+                onPressed: () {
+                  Navigator.pop(dialogContext, false);
+                },
+                child: const Text('Cancel'),
+              ),
+              ElevatedButton(
+                onPressed: () {
+                  Navigator.pop(dialogContext, true);
+                },
+                child: const Text('Confirm'),
+              ),
+            ],
+          );
+        },
+      );
+
+      if (confirmed != true || !mounted) return;
+
       await widget.onSave(category: category, priority: _selectedPriority);
 
       if (!mounted) return;
@@ -103,9 +100,11 @@ class _EmployeeReportEditingPanelState
     } catch (error) {
       if (!mounted) return;
 
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('Unable to save changes.')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('تعذّر حفظ التعديلات. تحقق من الاتصال والصلاحيات.'),
+        ),
+      );
     } finally {
       if (mounted) {
         setState(() {
@@ -145,10 +144,14 @@ class _EmployeeReportEditingPanelState
                 decoration: const InputDecoration(
                   labelText: 'Official Category',
                   border: OutlineInputBorder(),
-                  helperText: 'Use the Official Category Correction section.',
+
                   suffixIcon: Icon(Icons.lock_outline),
                 ),
-                child: Text(ReportCategories.label(widget.initialCategory)),
+                child: Text(
+                  widget.initialCategory.isEmpty
+                      ? 'لم يُعتمد تصنيف بعد'
+                      : ReportCategories.label(widget.initialCategory),
+                ),
               ),
 
             const SizedBox(height: 16),

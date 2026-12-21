@@ -51,6 +51,21 @@ class GeminiServiceTests(unittest.TestCase):
         self.generate = self.client.return_value.__enter__.return_value.models.generate_content
         self.generate.return_value.text = json.dumps(VALID)
 
+    def test_single_attempt_and_prompt_version(self):
+        from backend.ai.prompts import CLASSIFICATION_PROMPT, EVIDENCE_PROMPT
+        predict_image(b"mock image", "image/png")
+        options = self.client.call_args.kwargs["http_options"]
+        self.assertEqual(options.timeout, 20000)
+        self.assertEqual(options.retry_options.attempts, 1)
+        self.assertEqual(self.generate.call_args.kwargs["contents"][0], CLASSIFICATION_PROMPT)
+        with patch.dict(os.environ, {"RASD_AI_PROMPT_VERSION": "v2"}):
+            predict_image(b"mock image", "image/png")
+        self.assertEqual(self.generate.call_args.kwargs["contents"][0], EVIDENCE_PROMPT)
+        with patch.dict(os.environ, {"RASD_AI_PROMPT_VERSION": "invalid"}):
+            with self.assertRaises(AIConfigurationError):
+                predict_image(b"mock image", "image/png")
+        self.assertEqual(self.generate.call_count, 2)
+
     def test_provider_response(self):
         result = predict_image(b"mock image", "image/png")
         self.assertEqual(result.confidence, 0.95)
@@ -125,3 +140,4 @@ class GeminiServiceTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+

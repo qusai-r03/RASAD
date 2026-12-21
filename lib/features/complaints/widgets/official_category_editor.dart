@@ -111,7 +111,7 @@ class _OfficialCategoryEditorState extends State<OfficialCategoryEditor> {
 
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Unable to update the official category.'),
+          content: Text('تعذّر تحديث التصنيف الرسمي. تحقق من الصلاحيات والاتصال.'),
         ),
       );
     } finally {

@@ -34,7 +34,7 @@ Optional --expected-severity low|medium|high records an independently reviewed
 severity label. Omit when the rubric/label is not yet agreed.
 The recorder uses the authenticated local API and original image bytes, never a
 direct Gemini call. Each invocation initiates at most one prediction request,
-no automatic retries. The backend may retry internally via the SDK. Respect
+no automatic retries. The SDK is configured for one attempt. Respect
 30 s account cooldown, 3/min, 20/rolling 24 h per process and actual provider
 limits. Do not restart the backend to bypass quotas. No billing guarantee.
 HTTP errors are recorded as failures. A transport exception without HTTP
@@ -105,3 +105,27 @@ prompt, preserve the baseline, and evaluate on separate held-out images.
 The local registry remains temporary. Member 2 owns the proposed durable
 prediction store, atomic report submission, and hosting configuration;
 coordinate before changing shared startup files or production behavior.
+
+
+## Held-out photo plan for the v2 candidate
+
+Keep the original v1 pilot unchanged. Have two reviewers agree on category and
+visible severity before running the recorder. Retain unresolved ambiguity as
+unknown. Reserve a separate set for v2. Do not tune on either evaluation set.
+Record prompt version, model, date and set ID alongside separate private results
+files. Avoid mixing v1 and v2 in the default results file.
+
+For a 20-case v2 pilot use four distinct approved photos per known class and
+four unknowns (unrelated, ambiguous surface, obscured scene, tied issues).
+Include a clear roadway cavity, broken pedestrian slabs, one dominant issue
+among several, a dim but legible scene and dogs without visible obstruction.
+Use low for minor damage with ample passage, medium for partial obstruction,
+high for near-total obstruction or a clear major hazard. Leave severity
+ungraded when evidence is insufficient and check suppression manually.
+
+Check the budget before each call and stop on quota or persistent failures.
+Use the recorder and metrics above. Report sample counts, misses, abstentions,
+per-class measures, false positives on unknowns and failures separately.
+Review each high-priority disagreement and any priority assigned without evidence.
+Report uncertainty from small samples. Do not infer improvement from different
+pilot sets. No live v2 accuracy or cost is claimed here.

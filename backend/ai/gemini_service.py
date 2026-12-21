@@ -5,7 +5,7 @@ from google import genai
 from google.genai import types
 from pydantic import ValidationError
 
-from backend.ai.prompts import CLASSIFICATION_PROMPT
+from backend.ai.prompts import classification_prompt
 from backend.ai.schemas import GeminiResponseSchema, ModelPrediction
 
 
@@ -57,14 +57,22 @@ def predict_image(image_bytes: bytes, mime_type: str) -> ModelPrediction:
         raise AIConfigurationError("Gemini model is not configured")
 
     try:
+        prompt = classification_prompt(os.getenv("RASD_AI_PROMPT_VERSION", "v1"))
+    except KeyError:
+        raise AIConfigurationError("Invalid prompt version") from None
+
+    try:
         with genai.Client(
             api_key=key,
-            http_options=types.HttpOptions(timeout=20000),
+            http_options=types.HttpOptions(
+                timeout=20000,
+                retry_options=types.HttpRetryOptions(attempts=1),
+            ),
         ) as client:
             response = client.models.generate_content(
                 model=model,
                 contents=[
-                    CLASSIFICATION_PROMPT,
+                    prompt,
                     types.Part.from_bytes(data=image_bytes, mime_type=mime_type),
                 ],
                 config=types.GenerateContentConfig(
@@ -96,3 +104,4 @@ def predict_image(image_bytes: bytes, mime_type: str) -> ModelPrediction:
     except ValidationError as exc:
         log.warning("Gemini response schema rejected: error_count=%d", exc.error_count())
         raise AIProviderError("AI provider returned an invalid prediction") from None
+

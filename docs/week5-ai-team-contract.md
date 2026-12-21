@@ -226,3 +226,25 @@ model and renders it when present. On 2026-12-18 Flutter analyze found no
 issues and 40 targeted model/widget tests passed for commit 34ef5f6.
 Actual persisted confidence and employee access remain to be verified
 through the shared backend.
+
+## Batch 3 • prediction decisions
+
+The server defaults to the frozen v1 pilot prompt. RASD_AI_PROMPT_VERSION=v2
+selects the evidence rubric in backend/ai/prompts.py for separate evaluation.
+Unsupported versions fail closed before the provider call. Use the same version
+across workers. Record it in evaluation notes. No change to the response schema.
+
+| Evidence | Citizen selection | Suggested priority |
+| --- | --- | --- |
+| Unknown category or confidence below 0.70 | Manual | None |
+| Known category at or above 0.70, unknown severity | Confirm or change | None |
+| Known category at or above 0.70, known severity | Confirm or change | Low, medium or high matching visible severity |
+
+A dog alone cannot establish danger. Unknown categories never carry severity.
+The employee still makes the official decision. Never convert confidence into urgency.
+One SDK attempt per reservation, with a 20-second HTTP timeout. Never auto-retry
+429, 502, 503 or 504. Offer manual selection. For a deliberate retry respect
+Retry-After. The existing per-account cooldown and global lease block repeated
+and overlapping calls. These are rate limits, not permanent image deduplication.
+Keep a single pending call per selected image. Reuse its unexpired result until
+the user changes the image or account. Do not replay consumed prediction IDs.

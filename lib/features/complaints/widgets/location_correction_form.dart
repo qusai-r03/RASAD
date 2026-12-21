@@ -106,7 +106,7 @@ class _LocationCorrectionFormState extends State<LocationCorrectionForm> {
       );
     } catch (_) {
       if (mounted) {
-        setState(() => _error = 'Unable to record location correction.');
+        setState(() => _error = 'تعذّر حفظ اقتراح الموقع. تحقق من الإحداثيات والاتصال.');
       }
     } finally {
       if (mounted) {
@@ -176,3 +176,4 @@ class _LocationCorrectionFormState extends State<LocationCorrectionForm> {
     ),
   );
 }
+

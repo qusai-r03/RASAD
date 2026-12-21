@@ -1,3 +1,4 @@
+import '../logic/report_time.dart';
 import 'package:flutter/material.dart';
 import '../../../core/services/report_service.dart';
 import '../../../models/report_model.dart';
@@ -41,7 +42,7 @@ class _CityReportOperationsPanelState extends State<CityReportOperationsPanel> {
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Unable to save operation.')));
+          const SnackBar(content: Text('تعذّر الحفظ. تحقق من الاتصال والصلاحيات ثم أعد المحاولة.')));
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -58,12 +59,6 @@ class _CityReportOperationsPanelState extends State<CityReportOperationsPanel> {
     if (!mounted || text == null || widget.reportId != reportId || !widget.isEmployee) return;
     await _save(() => widget.service.addEmployeeNote(reportId: reportId, text: text),
       refresh: false);
-  }
-
-  String _date(BuildContext context, DateTime date) {
-    final local = date.toLocal();
-    final formats = MaterialLocalizations.of(context);
-    return '${formats.formatMediumDate(local)} · ${formats.formatTimeOfDay(TimeOfDay.fromDateTime(local))}';
   }
 
   @override
@@ -102,12 +97,12 @@ class _CityReportOperationsPanelState extends State<CityReportOperationsPanel> {
         ),
         const SizedBox(height: 12),
         StreamBuilder<List<EmployeeNote>>(stream: _notes, builder: (context, snapshot) {
-          if (snapshot.hasError) return const Text('Unable to load notes.');
+          if (snapshot.hasError) return const Text('تعذّر تحميل ملاحظات الموظفين.');
           if (!snapshot.hasData) return const LinearProgressIndicator();
           if (snapshot.data!.isEmpty) return const Text('No employee notes yet.');
           return Column(children: [for (final note in snapshot.data!)
             ListTile(contentPadding: EdgeInsets.zero, leading: const Icon(Icons.notes),
-              title: Text(note.text), subtitle: Text(note.createdAt == null ? 'Saving…' : _date(context, note.createdAt!)))]);
+              title: Text(note.text), subtitle: Text(note.createdAt == null ? 'Saving…' : arabicReportTime(note.createdAt!)))]);
         }),
       ]);
     }
@@ -133,7 +128,7 @@ class _CityReportOperationsPanelState extends State<CityReportOperationsPanel> {
           Expanded(child: Padding(padding: const EdgeInsets.only(bottom: 16),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(events[index].$1, style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600)),
-              Text(_date(context, events[index].$2), style: theme.textTheme.bodySmall),
+              Text(arabicReportTime(events[index].$2), style: theme.textTheme.bodySmall),
             ]))),
         ])),
       if (report.status == 'in_progress' && report.resolvedAt == null)

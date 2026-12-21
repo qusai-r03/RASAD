@@ -1,3 +1,4 @@
+import '../logic/report_time.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 
@@ -31,7 +32,7 @@ class _LocationProposalsPanelState extends State<LocationProposalsPanel> {
     } catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(error.toString())));
+          .showSnackBar(const SnackBar(content: Text('تعذّر تنفيذ إجراء الموقع. تحقق من الصلاحيات وحدّث البلاغ.')));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -80,7 +81,7 @@ class _LocationProposalsPanelState extends State<LocationProposalsPanel> {
   }
 
   String _value(Object? value) {
-    if (value is Timestamp) return value.toDate().toLocal().toString();
+    if (value is Timestamp) return arabicReportTime(value.toDate());
     return value?.toString() ?? 'Not available';
   }
 
@@ -100,7 +101,7 @@ class _LocationProposalsPanelState extends State<LocationProposalsPanel> {
                 if (snapshot.hasError) {
                   return Column(
                     children: [
-                      const Text('Unable to load location proposals.'),
+                      const Text('تعذّر تحميل اقتراحات الموقع.'),
                       TextButton(
                         onPressed: () => setState(_subscribe),
                         child: const Text('Retry proposals'),
@@ -179,3 +180,4 @@ class _LocationProposalsPanelState extends State<LocationProposalsPanel> {
     );
   }
 }
+

@@ -16,6 +16,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Correction accepted — complaint reopened'), findsOneWidget);
     expect(find.text('Status changed'), findsOneWidget);
+    expect(tester.getTopLeft(find.text('Status changed')).dy,
+      lessThan(tester.getTopLeft(find.text('Correction accepted — complaint reopened')).dy));
     expect(find.text('complaintStatus: resolved → in_progress'), findsOneWidget);
   });
 
@@ -36,6 +38,6 @@ void main() {
       load: () async => throw StateError('denied'),
     ))));
     await tester.pumpAndSettle();
-    expect(find.text('Unable to load audit history.'), findsOneWidget);
+    expect(find.text('تعذّر تحميل سجل التعديلات. حاول التحديث.'), findsOneWidget);
   });
 }

@@ -29,3 +29,18 @@ class PriorityTests(unittest.TestCase):
 
     def test_unknown_severity(self):
         self.assertIsNone(self.prediction(severity="unknown")["suggestedPriority"])
+
+
+    def test_priority_matrix(self):
+        for category in ("pothole", "damaged_sidewalk", "garbage", "stray_dogs", "unknown"):
+            for confidence in (0, 0.69999, 0.7, 1):
+                for severity in ("low", "medium", "high", "unknown"):
+                    with self.subTest(category=category, confidence=confidence, severity=severity):
+                        result = self.prediction(category, confidence, severity)
+                        manual = category == "unknown" or confidence < 0.7
+                        self.assertEqual(result["requiresManualSelection"], manual)
+                        self.assertEqual(result["suggestedPriority"],
+                                         None if manual or severity == "unknown" else severity)
+                        if category == "unknown":
+                            self.assertEqual(result["severity"], "unknown")
+                        self.assertNotIn("priority", result)

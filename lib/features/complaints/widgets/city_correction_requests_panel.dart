@@ -1,3 +1,6 @@
+import '../logic/report_time.dart';
+import 'correction_remote_evidence.dart';
+
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -350,6 +353,7 @@ class _CityCorrectionRequestsPanelState
       if (!mounted) return;
 
       _reason.clear();
+      widget.onReportChanged(reportId);
 
       setState(() {
         _evidenceBytes = null;
@@ -542,6 +546,8 @@ class _CityCorrectionRequestsPanelState
 
     final status = data['status']?.toString() ?? 'unknown';
 
+    final created = reportTime(data['createdAt']);
+    final decided = reportTime(data['decidedAt']);
     final decisionReason = data['decisionReason']?.toString().trim();
 
     final statusColor = _statusColor(status);
@@ -580,6 +586,19 @@ class _CityCorrectionRequestsPanelState
 
             Text(data['reason']?.toString() ?? ''),
 
+            if (created != null)
+              Text('تاريخ الطلب ${arabicReportTime(created)}'),
+            if (data['hasImage'] == true)
+              CorrectionRemoteEvidence(
+                key: ValueKey('evidence-${widget.reportId}-${request.id}'),
+                reportId: widget.reportId,
+                requestId: request.id,
+                hasImage: true,
+                api: _correctionApi,
+                enabled: widget.useCorrectionApi,
+              ),
+            if (status != 'pending' && decided != null)
+              Text('تاريخ القرار ${arabicReportTime(decided)}'),
             if (decisionReason != null && decisionReason.isNotEmpty) ...[
               const SizedBox(height: 12),
 

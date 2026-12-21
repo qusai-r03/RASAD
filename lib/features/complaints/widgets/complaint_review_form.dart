@@ -83,7 +83,7 @@ class _ComplaintReviewFormState extends State<ComplaintReviewForm> {
       ));
     } catch (_) {
       if (mounted) {
-        setState(() => _error = 'Review failed. Check permissions or connection and retry.');
+        setState(() => _error = 'تعذّر حفظ القرار. تحقق من الصلاحيات والاتصال ثم أعد المحاولة.');
       }
     } finally {
       if (mounted) {
