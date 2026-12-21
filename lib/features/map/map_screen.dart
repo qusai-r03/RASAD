@@ -9,6 +9,8 @@ import 'package:http/http.dart' as http;
 
 import '../../models/report_categories.dart';
 import 'shared_map.dart';
+import 'route_check.dart';
+import 'route_check_screen.dart';
 
 class MapScreen extends StatefulWidget {
   final String viewerId;
@@ -480,6 +482,22 @@ class _MapScreenState extends State<MapScreen> {
           ),
           title: const Text('خريطة البلاغات'),
           actions: [
+            if (routeCheckEnabled)
+              IconButton(
+                tooltip: 'افحص طريقك قبل الخروج',
+                icon: const Icon(Icons.route_outlined),
+                onPressed: () {
+                  final screen = RouteCheckScreen(
+                    center: _mapController.camera.center,
+                    location: _myLocation,
+                    viewerId: widget.viewerId,
+                    loader: widget.loader,
+                    showTiles: widget.showTiles,
+                  );
+                  Navigator.of(context)
+                      .push(MaterialPageRoute<void>(builder: (_) => screen));
+                },
+              ),
             IconButton(
               tooltip: 'تحديث',
               onPressed: _loading ? null : _reload,
