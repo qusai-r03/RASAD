@@ -53,15 +53,8 @@ class _CityEmployeeHomeScreenState extends State<CityEmployeeHomeScreen> {
     }
   }
 
-  String _normalizeStatus(String? status) {
-    return (status ?? '').trim().toLowerCase().replaceAll(
-      RegExp(r'[\s_-]+'),
-      '',
-    );
-  }
-
   String _reportStatusLabel(ReportModel report) {
-    final reviewStatus = _normalizeStatus(report.reviewStatus);
+    final reviewStatus = ReportModel.statusKey(report.reviewStatus);
 
     if (reviewStatus.isEmpty ||
         reviewStatus == 'pending' ||
@@ -74,7 +67,7 @@ class _CityEmployeeHomeScreenState extends State<CityEmployeeHomeScreen> {
     }
 
     if (reviewStatus == 'approved') {
-      switch (_normalizeStatus(report.status)) {
+      switch (ReportModel.statusKey(report.status)) {
         case 'pending':
           return 'قيد الانتظار';
         case 'inprogress':

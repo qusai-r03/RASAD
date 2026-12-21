@@ -1,5 +1,7 @@
 # Member 3 — shared environment readiness review (2026-12-17)
 
+> Historical snapshot at 4dfa426. For the current branch checklist, map and AI integration gaps, see the [Member 3 acceptance guide](member3/README.md). The findings below describe the earlier revision.
+
 The team now requires functional acceptance against rasd-5896e and
 rasd-government-simulation using the actual deployed application/backend.
 Isolated unit and emulator tests remain regression/safety checks, not evidence
@@ -75,3 +77,4 @@ Implementation exists for much of Member 3's earlier scope, but shared
 environment acceptance is unverified. Do not mark the seven previous
 implementation-complete AI tasks as production-complete. No production writes,
 deployment, rule changes, or provider calls made in this review.
+

@@ -15,7 +15,7 @@ class ReportModel {
   // Existing report category.
   final String category;
 
-  // Week 3 classification fields.
+  // Preserve the three independent sources of classification.
   final String? aiPredictedCategory;
   // Server-provided confidence; absent on legacy or manual reports.
   final double? aiConfidence;
@@ -91,7 +91,7 @@ class ReportModel {
   }
 
   /// Official category for approved-category statistics only.
-  /// Pending, rejected, legacy and incomplete reviews are not classified.
+  /// Only approved reports with a recognized official key count, including historical keys.
   /// This does not filter operational counters or grant access to a report.
   String? get approvedStatisticsCategory {
     if (reviewStatus != 'approved') return null;
@@ -111,6 +111,11 @@ class ReportModel {
   String? get effectiveAreaName => effectiveAreaId == null
       ? null
       : _readOptionalString(hasOfficialLocation ? officialAreaName : areaName);
+
+  // Display and aggregate legacy spellings only. Authorization and public
+  // visibility still require an exact approved review status.
+  static String statusKey(String? value) =>
+      (value ?? '').trim().toLowerCase().replaceAll(RegExp(r'[\s_-]+'), '');
 
   String get normalizedStatus => status.trim().toLowerCase().replaceAll(
     RegExp(r'[\s_-]+'), '_',

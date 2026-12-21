@@ -65,18 +65,10 @@ class EmployeeHomeService {
   EmployeeHomeService({ReportService? reportService})
     : _reportService = reportService ?? ReportService();
 
-  // Normalize supported status formats.
-  static String _normalizeStatus(String? status) {
-    return (status ?? '').trim().toLowerCase().replaceAll(
-      RegExp(r'[\s_-]+'),
-      '',
-    );
-  }
-
   // Legacy reports without a review status
   // are treated as awaiting review.
   static bool _isAwaitingReview(ReportModel report) {
-    final reviewStatus = _normalizeStatus(report.reviewStatus);
+    final reviewStatus = ReportModel.statusKey(report.reviewStatus);
 
     return reviewStatus.isEmpty ||
         reviewStatus == 'pending' ||
@@ -88,7 +80,7 @@ class EmployeeHomeService {
   }
 
   static bool _isRejected(ReportModel report) {
-    return _normalizeStatus(report.reviewStatus) == 'rejected';
+    return ReportModel.statusKey(report.reviewStatus) == 'rejected';
   }
 
   static int _countAwaitingReview(Iterable<ReportModel> reports) {
@@ -104,10 +96,10 @@ class EmployeeHomeService {
     Iterable<ReportModel> reports,
     String status,
   ) {
-    final target = _normalizeStatus(status);
+    final target = ReportModel.statusKey(status);
 
     return reports.where((report) {
-      return _isApproved(report) && _normalizeStatus(report.status) == target;
+      return _isApproved(report) && ReportModel.statusKey(report.status) == target;
     }).length;
   }
 

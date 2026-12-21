@@ -376,7 +376,6 @@ class _ReportDetailsScreenState extends State<ReportDetailsScreen> {
                   ),
                 ),
               ),
-            // Week 4 - Member 1: Arabic correction requests.
             if (CityRuntime.corrections)
               Directionality(
                 textDirection: TextDirection.rtl,
