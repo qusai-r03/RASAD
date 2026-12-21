@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../../core/services/password_recovery_service.dart';
 import 'otp_verification_screen.dart';
 import 'reset_password_screen.dart';
 
@@ -21,34 +22,57 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
 
   @override
   void dispose() {
+    _recovery?.dispose();
+    _recovery = null;
     phoneController.dispose();
     super.dispose();
   }
 
-  void continueToOtp() {
+  PasswordRecoveryService? _recovery;
+  bool _sending = false;
+
+  Future<void> continueToOtp() async {
     FocusScope.of(context).unfocus();
-
-    if (!_formKey.currentState!.validate()) {
-      return;
-    }
-
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (context) => OtpVerificationScreen(
-          phoneNumber: phoneController.text.trim(),
-          demoMode: true,
-          onDemoVerified: () {
-            Navigator.push(
-              context,
-              MaterialPageRoute(
-                builder: (context) => const ResetPasswordScreen(),
-              ),
-            );
-          },
+    if (_sending || !_formKey.currentState!.validate()) return;
+    setState(() => _sending = true);
+    final phone = phoneController.text.trim();
+    try {
+      final recovery = PasswordRecoveryService.hosted();
+      _recovery = recovery;
+      if (!await recovery.send(phone)) throw StateError('SMS unavailable');
+      if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
+      final verified = await Navigator.push<bool>(
+        context,
+        MaterialPageRoute(
+          builder: (otpContext) => OtpVerificationScreen(
+            phoneNumber: phone,
+            codeWasSent: true,
+            onResend: () => recovery.send(phone),
+            onVerify: (code) async {
+              await recovery.verify(code);
+              if (otpContext.mounted && ModalRoute.of(otpContext)?.isCurrent == true) {
+                Navigator.pop(otpContext, true);
+              }
+            },
+          ),
         ),
-      ),
-    );
+      );
+      if (verified != true || !mounted) return;
+      await Navigator.push<void>(
+        context,
+        MaterialPageRoute(builder: (_) => ResetPasswordScreen(onReset: recovery.reset)),
+      );
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('تعذر إرسال الرمز. تحقق من الرقم وحاول مرة أخرى.')),
+        );
+      }
+    } finally {
+      _recovery?.dispose();
+      _recovery = null;
+      if (mounted) setState(() => _sending = false);
+    }
   }
 
   @override
@@ -185,7 +209,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                                 if (value == null || value.isEmpty) {
                                   return 'الرجاء إدخال رقم الهاتف';
                                 }
-                                if (!RegExp(r'^07[0-9]{8}$')
+                                if (!RegExp(r'^07[789][0-9]{7}$')
                                     .hasMatch(value)) {
                                   return 'أدخل رقم هاتف أردني صحيحًا';
                                 }
@@ -194,7 +218,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                             ),
                             const SizedBox(height: 20),
                             const Text(
-                              'الوضع التجريبي: لن يتم إرسال رسالة SMS.',
+                              'استخدم رقم الهاتف الموثّق المرتبط بحسابك.',
                               textAlign: TextAlign.center,
                               style: TextStyle(
                                 color: Colors.deepOrange,
@@ -205,7 +229,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                             SizedBox(
                               height: 55,
                               child: ElevatedButton(
-                                onPressed: continueToOtp,
+                                onPressed: _sending ? null : continueToOtp,
                                 style: ElevatedButton.styleFrom(
                                   backgroundColor: blue,
                                   foregroundColor: Colors.white,

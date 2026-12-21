@@ -1,6 +1,7 @@
 """Trusted RASD session verification for existing Firebase accounts."""
 
 import re
+import time
 
 from fastapi import APIRouter, Header, HTTPException, Response
 from firebase_admin import auth, firestore
@@ -27,7 +28,7 @@ def forbidden():
     )
 
 
-def verify_session_token(authorization):
+def _verified_identity(authorization):
     if not isinstance(authorization, str):
         raise unauthorized()
 
@@ -79,7 +80,12 @@ def verify_session_token(authorization):
     if match is None:
         raise unauthorized()
 
-    return uid, match.group(1)
+    return uid, match.group(1), decoded
+
+
+def verify_session_token(authorization):
+    uid, national_id, _ = _verified_identity(authorization)
+    return uid, national_id
 
 
 def resolve_account_role(
@@ -121,7 +127,7 @@ def resolve_account_role(
     return expected_role
 
 
-def load_account_profiles(uid):
+def load_account_profiles(uid, *, recovery=False):
     db = firestore.client()
 
     citizen_ref = db.collection("citizens").document(uid)
@@ -136,6 +142,9 @@ def load_account_profiles(uid):
             "role",
             "accountStatus",
         ]
+
+        if recovery:
+            requested_fields.extend(["phoneNumber", "phoneVerified", "uid"])
 
         citizen = citizen_ref.get(
             transaction=transaction,
@@ -183,3 +192,50 @@ def get_session(
         "uid": uid,
         "role": role,
     }
+
+
+def _canonical_phone(value):
+    if not isinstance(value, str):
+        return None
+    number = re.sub(r"[ -]", "", value)
+    match = re.fullmatch(r"(?:0|(?:\+|00)?962)(7[789][0-9]{7})", number)
+    return "+962" + match.group(1) if match else None
+
+
+@router.post("/recovery-session")
+def recovery_session(authorization: str | None = Header(default=None)):
+    """Check the phone session against its own account. Never accept a password or target UID."""
+    uid, national_id, claims = _verified_identity(authorization)
+    provider = claims.get("firebase")
+    timestamp = claims.get("auth_time")
+    phone = _canonical_phone(claims.get("phone_number"))
+    if (
+        not isinstance(provider, dict)
+        or provider.get("sign_in_provider") != "phone"
+        or type(timestamp) is not int
+        or not 0 <= int(time.time()) - timestamp < 300
+        or not phone
+    ):
+        raise forbidden()
+    try:
+        account = auth.get_user(uid)
+        citizen, employee = load_account_profiles(uid, recovery=True)
+    except (auth.UserNotFoundError, auth.UserDisabledError):
+        raise unauthorized() from None
+    except Exception:
+        raise HTTPException(503, "Account service unavailable.") from None
+
+    role = resolve_account_role(national_id, citizen, employee)
+    profile = citizen if role == "citizen" else employee
+    providers = {item.provider_id for item in account.provider_data}
+    if (
+        account.disabled or account.uid != uid
+        or account.email != claims["email"]
+        or account.phone_number != phone
+        or not {"password", "phone"}.issubset(providers)
+        or profile.get("uid", uid) != uid
+        or profile.get("phoneVerified") is not True
+        or _canonical_phone(profile.get("phoneNumber")) != phone
+    ):
+        raise forbidden()
+    return Response(status_code=204, headers={"Cache-Control": "no-store"})
