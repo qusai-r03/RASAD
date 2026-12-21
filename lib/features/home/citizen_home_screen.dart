@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../models/report_categories.dart';
 import '../../app/router.dart';
 import '../../core/services/report_submission_service.dart';
 import '../../core/services/local_report_submission_service.dart';
@@ -287,10 +288,10 @@ class _CitizenHomeScreenState extends State<CitizenHomeScreen> {
               children: [
                 Row(
                   children: [
-                    const CircleAvatar(
+                    CircleAvatar(
                       backgroundColor: AppColors.primarySoft,
                       child: Icon(
-                        Icons.edit_road_rounded,
+                        ReportCategories.icon(report.displayCategory),
                         color: AppColors.primary,
                       ),
                     ),
@@ -300,7 +301,7 @@ class _CitizenHomeScreenState extends State<CitizenHomeScreen> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            report.category,
+                            ReportCategories.label(report.displayCategory),
                             style: const TextStyle(
                               fontSize: 15,
                               fontWeight: FontWeight.w700,

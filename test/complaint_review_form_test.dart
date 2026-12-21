@@ -33,11 +33,11 @@ void main() {
   testWidgets('approval submits category and priority together', (tester) async {
     ComplaintReviewDraft? result;
     await mount(tester, (draft) async { result = draft; },
-      category: 'water_leak', priority: 'high');
+      category: 'stray_dogs', priority: 'high');
     await tap(tester, 'review-approve');
     await tap(tester, 'confirm-review');
     expect(result?.decision, 'approved');
-    expect(result?.officialCategory, 'water_leak');
+    expect(result?.officialCategory, 'stray_dogs');
     expect(result?.priority, 'high');
     expect(result?.rejectionReason, isNull);
   });

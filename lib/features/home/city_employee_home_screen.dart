@@ -2,6 +2,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../models/report_categories.dart';
 import '../../app/router.dart';
 import '../../core/config/city_runtime.dart';
 import '../../core/services/city_employee_home_service.dart';
@@ -373,12 +374,12 @@ class _CityEmployeeHomeScreenState extends State<CityEmployeeHomeScreen> {
     return Card(
       margin: const EdgeInsets.only(bottom: 10),
       child: ListTile(
-        leading: const Icon(
-          Icons.description_outlined,
+        leading: Icon(
+          ReportCategories.icon(report.displayCategory),
           color: AppColors.primary,
         ),
         title: Text(
-          report.approvedStatisticsCategory ?? report.category,
+          ReportCategories.label(report.displayCategory),
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
         ),

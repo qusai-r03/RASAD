@@ -43,9 +43,9 @@ void main() {
       officialCategory: 'water_leak',
     );
 
-    expect(find.text('garbage'), findsOneWidget);
-    expect(find.text('pothole'), findsOneWidget);
-    expect(find.text('water_leak'), findsOneWidget);
+    expect(find.text('النفايات'), findsOneWidget);
+    expect(find.text('حفر الطرق'), findsOneWidget);
+    expect(find.text('تسرب المياه'), findsOneWidget);
     expect(find.text('Not available'), findsNothing);
   });
 
@@ -58,7 +58,7 @@ void main() {
   testWidgets('Handles partially available categories', (tester) async {
     await renderComparison(tester, citizenSelection: 'pothole');
 
-    expect(find.text('pothole'), findsOneWidget);
+    expect(find.text('حفر الطرق'), findsOneWidget);
     expect(find.text('Not available'), findsNWidgets(2));
   });
 
@@ -78,7 +78,7 @@ void main() {
   ) async {
     await renderComparison(tester, legacyCategory: 'pothole');
     expect(find.text('Stored category (unverified source)'), findsOneWidget);
-    expect(find.text('pothole'), findsOneWidget);
+    expect(find.text('حفر الطرق'), findsOneWidget);
     expect(find.text('Not available'), findsNWidgets(3));
   });
 
@@ -89,8 +89,8 @@ void main() {
       citizenSelection: 'garbage',
     );
     expect(find.text('Stored category (unverified source)'), findsNothing);
-    expect(find.text('pothole'), findsNothing);
-    expect(find.text('garbage'), findsOneWidget);
+    expect(find.text('حفر الطرق'), findsNothing);
+    expect(find.text('النفايات'), findsOneWidget);
   });
 
   testWidgets('Handles identical category values', (tester) async {
@@ -101,7 +101,7 @@ void main() {
       officialCategory: 'pothole',
     );
 
-    expect(find.text('pothole'), findsNWidgets(3));
+    expect(find.text('حفر الطرق'), findsNWidgets(3));
     expect(find.text('Not available'), findsNothing);
   });
 

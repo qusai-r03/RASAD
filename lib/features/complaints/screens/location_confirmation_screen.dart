@@ -1,3 +1,4 @@
+import '../../../models/report_categories.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:go_router/go_router.dart';
@@ -501,7 +502,7 @@ class _LocationConfirmationScreenState
                           const SizedBox(height: 5),
 
                           Text(
-                            widget.category,
+                            ReportCategories.label(widget.category),
                             style: const TextStyle(
                               fontSize: 16,
                               fontWeight: FontWeight.bold,
@@ -511,7 +512,7 @@ class _LocationConfirmationScreenState
                           const SizedBox(height: 14),
 
                           const Text(
-                            'مستوى الخطورة (تجريبي)',
+                            'مستوى الخطورة',
                             style: TextStyle(color: Colors.grey),
                           ),
 

@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
+import '../../models/report_categories.dart';
 import '../../models/report_model.dart';
 import '../config/city_runtime.dart';
 import 'employee_operations_api_service.dart';
@@ -27,13 +28,7 @@ class ReportService {
   ReportService({FirebaseFirestore? firestore})
     : _firestore = firestore ?? FirebaseFirestore.instance;
 
-  // Proposed official categories.
-  static const Set<String> allowedCategories = {
-    'pothole',
-    'garbage',
-    'street_light',
-    'water_leak',
-  };
+  static const allowedCategories = ReportCategories.current;
 
   // Allowed employee review decisions.
   static const Set<String> allowedReviewDecisions = {'approved', 'rejected'};

@@ -1,3 +1,4 @@
+import '../../models/report_categories.dart';
 import 'dart:convert';
 import 'dart:typed_data';
 import 'package:http/http.dart' as http;
@@ -25,7 +26,7 @@ class LocalReportSubmissionService {
         latitude.abs() > 90 || longitude.abs() > 180 ||
         image.isEmpty || image.length > 5 * 1024 * 1024 ||
         description.length > 2000 ||
-        !const {'pothole', 'garbage', 'street_light', 'water_leak'}.contains(category)) {
+        !ReportCategories.current.contains(category)) {
       throw const FormatException('Invalid report submission data.');
     }
     final request = http.MultipartRequest('POST', Uri.parse(localReportEndpoint))

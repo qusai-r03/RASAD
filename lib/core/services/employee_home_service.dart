@@ -39,7 +39,8 @@ class EmployeeHomeService {
 
     int countStatus(String status) {
       return reports
-          .where((report) => report.status.trim().toLowerCase() == status)
+          .where((report) => report.normalizedStatus == status &&
+              (report.reviewStatus == null || report.reviewStatus == 'approved'))
           .length;
     }
 
@@ -47,7 +48,7 @@ class EmployeeHomeService {
       municipalityId: municipalityId,
       reports: reports,
       pendingCount: countStatus('pending'),
-      inProgressCount: countStatus('in progress'),
+      inProgressCount: countStatus('in_progress'),
       resolvedCount: countStatus('resolved'),
     );
   }

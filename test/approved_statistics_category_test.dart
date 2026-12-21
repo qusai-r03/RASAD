@@ -21,7 +21,7 @@ ReportModel report({String? review, String? official, String status = 'pending'}
 
 void main() {
   test('all approved official categories are eligible', () {
-    for (final category in ['pothole', 'garbage', 'street_light', 'water_leak']) {
+    for (final category in ['pothole', 'garbage', 'street_light', 'water_leak', 'stray_dogs', 'damaged_sidewalk']) {
       expect(report(review: 'approved', official: category).approvedStatisticsCategory, category);
     }
   });

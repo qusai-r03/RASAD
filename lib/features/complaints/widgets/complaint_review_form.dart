@@ -1,3 +1,4 @@
+import '../../../models/report_categories.dart';
 import 'package:flutter/material.dart';
 import '../logic/complaint_review_draft.dart';
 
@@ -111,9 +112,17 @@ class _ComplaintReviewFormState extends State<ComplaintReviewForm> {
             DropdownButtonFormField<String>(
               key: const Key('review-category'),
               initialValue: _category,
+              isExpanded: true,
               decoration: const InputDecoration(labelText: 'Official category'),
               items: ComplaintReviewDraft.categories.map((value) =>
-                DropdownMenuItem(value: value, child: Text(value))).toList(),
+                DropdownMenuItem(
+                  value: value,
+                  child: Row(children: [
+                    Icon(ReportCategories.icon(value), size: 20),
+                    const SizedBox(width: 8),
+                    Expanded(child: Text(ReportCategories.label(value))),
+                  ]),
+                )).toList(),
               onChanged: enabled ? (value) => setState(() => _category = value) : null,
             ),
             const SizedBox(height: 12),
@@ -172,7 +181,7 @@ class _ReviewConfirmationDialogState extends State<_ReviewConfirmationDialog> {
     return AlertDialog(
       title: Text(approval != null ? 'Confirm approval' : 'Confirm rejection'),
       content: approval != null
-          ? Text('Official category: ${approval.officialCategory}\nPriority: ${approval.priority}\nComplaint status is unchanged.')
+          ? Text('Official category: ${ReportCategories.label(approval.officialCategory)}\nPriority: ${approval.priority}\nComplaint status is unchanged.')
           : Form(
               key: _form,
               child: TextFormField(

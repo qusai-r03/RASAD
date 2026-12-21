@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../../models/report_categories.dart';
+
 class ReportCategoryComparison extends StatelessWidget {
   final String? aiPrediction;
   final double? aiConfidence;
@@ -22,7 +24,7 @@ class ReportCategoryComparison extends StatelessWidget {
 
     if (prediction == null ||
         prediction.isEmpty ||
-        prediction.toLowerCase() == 'unknown' ||
+        !ReportCategories.current.contains(prediction) ||
         confidence == null ||
         !confidence.isFinite ||
         confidence < 0 ||
@@ -62,7 +64,7 @@ class ReportCategoryComparison extends StatelessWidget {
                 const SizedBox(height: 4),
 
                 Text(
-                  hasValue ? value : 'Not available',
+                  hasValue ? ReportCategories.label(value) : 'Not available',
                   style: TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.w600,

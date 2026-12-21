@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../../models/report_categories.dart';
+
 class EmployeeReportEditingPanel extends StatefulWidget {
   final String initialCategory;
   final String initialPriority;
@@ -146,7 +148,7 @@ class _EmployeeReportEditingPanelState
                   helperText: 'Use the Official Category Correction section.',
                   suffixIcon: Icon(Icons.lock_outline),
                 ),
-                child: Text(widget.initialCategory),
+                child: Text(ReportCategories.label(widget.initialCategory)),
               ),
 
             const SizedBox(height: 16),

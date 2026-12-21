@@ -31,15 +31,15 @@ class CitizenHomeService {
     return CitizenHomeData(
       reports: reports,
       pendingCount: reports
-          .where((report) => report.status.trim().toLowerCase() == 'pending')
+          .where((report) => report.normalizedStatus == 'pending')
           .length,
       inProgressCount: reports
           .where(
-            (report) => report.status.trim().toLowerCase() == 'in progress',
+            (report) => report.normalizedStatus == 'in_progress',
           )
           .length,
       resolvedCount: reports
-          .where((report) => report.status.trim().toLowerCase() == 'resolved')
+          .where((report) => report.normalizedStatus == 'resolved')
           .length,
     );
   }

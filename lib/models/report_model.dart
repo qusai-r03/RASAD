@@ -1,5 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
+import 'report_categories.dart';
+
 class ReportModel {
   final String reportId;
   final String citizenId;
@@ -93,9 +95,26 @@ class ReportModel {
   /// This does not filter operational counters or grant access to a report.
   String? get approvedStatisticsCategory {
     if (reviewStatus != 'approved') return null;
-    const categories = {'pothole', 'garbage', 'street_light', 'water_leak'};
-    return categories.contains(officialCategory) ? officialCategory : null;
+    return ReportCategories.readable.contains(officialCategory)
+        ? officialCategory
+        : null;
   }
+
+  String get displayCategory =>
+      approvedStatisticsCategory ?? citizenSelectedCategory ?? category;
+
+  /// A verified correction replaces the entire location, even if its
+  /// new area is unassigned. Never borrow the old area's ID or name.
+  String? get effectiveAreaId =>
+      _readIdentifier(hasOfficialLocation ? officialAreaId : areaId);
+
+  String? get effectiveAreaName => effectiveAreaId == null
+      ? null
+      : _readOptionalString(hasOfficialLocation ? officialAreaName : areaName);
+
+  String get normalizedStatus => status.trim().toLowerCase().replaceAll(
+    RegExp(r'[\s_-]+'), '_',
+  );
 
   // Legacy serialization retained for compatibility. Not an update payload.
   // Use explicit authorized operations for geographic, review and history writes.
@@ -198,7 +217,7 @@ class ReportModel {
       areaName: _readOptionalString(data['areaName']),
 
       // Existing report category.
-      category: data['category'] as String,
+      category: data['category'] is String ? data['category'] as String : '',
 
       // Independent classification fields.
       aiPredictedCategory: _readOptionalString(data['aiPredictedCategory']),

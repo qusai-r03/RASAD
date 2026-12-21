@@ -6,6 +6,7 @@ class AreaReportStats {
   final String areaName;
 
   final int totalCount;
+  final int approvedCount;
   final int awaitingReviewCount;
   final int pendingCount;
   final int inProgressCount;
@@ -16,6 +17,7 @@ class AreaReportStats {
     required this.areaId,
     required this.areaName,
     required this.totalCount,
+    required this.approvedCount,
     required this.awaitingReviewCount,
     required this.pendingCount,
     required this.inProgressCount,
@@ -82,7 +84,7 @@ class EmployeeHomeService {
   }
 
   static bool _isApproved(ReportModel report) {
-    return _normalizeStatus(report.reviewStatus) == 'approved';
+    return report.reviewStatus == 'approved';
   }
 
   static bool _isRejected(ReportModel report) {
@@ -114,7 +116,7 @@ class EmployeeHomeService {
     final groupedReports = <String, List<ReportModel>>{};
 
     for (final report in reports) {
-      final areaId = report.areaId?.trim();
+      final areaId = report.effectiveAreaId;
 
       if (areaId == null || areaId.isEmpty) {
         continue;
@@ -129,7 +131,7 @@ class EmployeeHomeService {
       final areaReports = entry.value;
 
       final name = areaReports
-          .map((report) => report.areaName?.trim())
+          .map((report) => report.effectiveAreaName)
           .whereType<String>()
           .where((name) => name.isNotEmpty)
           .firstOrNull;
@@ -141,6 +143,7 @@ class EmployeeHomeService {
 
           // Include all reports assigned to this area.
           totalCount: areaReports.length,
+          approvedCount: areaReports.where(_isApproved).length,
 
           awaitingReviewCount: _countAwaitingReview(areaReports),
 
@@ -184,14 +187,17 @@ class EmployeeHomeService {
     );
 
     // Newest reports first.
-    reports.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    reports.sort((a, b) {
+      final byDate = b.createdAt.compareTo(a.createdAt);
+      return byDate != 0 ? byDate : a.reportId.compareTo(b.reportId);
+    });
 
     // Aggregate all city reports by area.
     final areaStatistics = aggregateByArea(reports);
 
     // Reports without an assigned area remain in city totals.
     final unassignedAreaCount = reports.where((report) {
-      final areaId = report.areaId?.trim();
+      final areaId = report.effectiveAreaId;
 
       return areaId == null || areaId.isEmpty;
     }).length;

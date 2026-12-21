@@ -1,23 +1,13 @@
+import '../../../models/report_categories.dart';
 import '../../../models/report_model.dart';
 
-const _categoryLabels = <String, String>{
-  'pothole': 'حفر الطرق',
-  'garbage': 'النفايات',
-  'street_light': 'إنارة الشوارع',
-  'water_leak': 'تسرب المياه',
-};
-
-String correctionCategoryLabel(String? category) {
-  final value = category?.trim().toLowerCase();
-
-  return _categoryLabels[value] ?? 'تصنيف غير معروف';
-}
+String correctionCategoryLabel(String? category) => ReportCategories.label(category);
 
 String correctionReportCategory(ReportModel report) {
   final official = report.officialCategory;
 
   if (report.reviewStatus == 'approved' &&
-      _categoryLabels.containsKey(official)) {
+      ReportCategories.readable.contains(official)) {
     return correctionCategoryLabel(official);
   }
 

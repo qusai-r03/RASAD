@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../../models/report_categories.dart';
+
 class OfficialCategoryEditor extends StatefulWidget {
   final String? initialCategory;
   final List<String> categories;
@@ -68,7 +70,7 @@ class _OfficialCategoryEditorState extends State<OfficialCategoryEditor> {
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('Confirm Official Category'),
-        content: Text('Set the official category to "$category"?'),
+        content: Text('Set the official category to "${ReportCategories.label(category)}"?'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, false),
@@ -147,13 +149,14 @@ class _OfficialCategoryEditorState extends State<OfficialCategoryEditor> {
 
             DropdownButtonFormField<String>(
               key: ValueKey(widget.initialCategory),
+              isExpanded: true,
               initialValue: _selectedCategory,
               decoration: const InputDecoration(
                 labelText: 'Select Official Category',
                 border: OutlineInputBorder(),
               ),
               items: widget.categories.map((category) {
-                return DropdownMenuItem(value: category, child: Text(category));
+                return DropdownMenuItem(value: category, child: Text(ReportCategories.label(category)));
               }).toList(),
               onChanged: _isSaving
                   ? null

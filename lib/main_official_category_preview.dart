@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import 'features/complaints/widgets/official_category_editor.dart';
 
+import 'models/report_categories.dart';
+
 void main() {
   runApp(const OfficialCategoryPreviewApp());
 }
@@ -34,13 +36,7 @@ class _OfficialCategoryPreviewScreenState
     extends State<OfficialCategoryPreviewScreen> {
   String? _confirmedCategory;
 
-  // Temporary values for UI testing only.
-  static const categories = [
-    'pothole',
-    'garbage',
-    'street_light',
-    'water_leak',
-  ];
+  final categories = ReportCategories.current.toList();
 
   @override
   Widget build(BuildContext context) {

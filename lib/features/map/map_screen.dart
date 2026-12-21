@@ -1,3 +1,4 @@
+import '../../models/report_categories.dart';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -187,7 +188,7 @@ class _MapScreenState extends State<MapScreen> {
       future: _reports,
       builder: (context, snapshot) {
         final shown = (snapshot.data ?? const <ReportModel>[])
-            .where((report) => _visible.contains(report.status))
+            .where((report) => _visible.contains(report.normalizedStatus))
             .toList();
         final selected = shown.where((report) => report.reportId == _selectedId);
         final sel = selected.firstOrNull ?? shown.firstOrNull;
@@ -252,7 +253,7 @@ class _MapScreenState extends State<MapScreen> {
               child: Icon(
                 Icons.location_on,
                 size: c.reportId == sel?.reportId ? 50 : 42,
-                color: switch (c.status) {
+                color: switch (c.normalizedStatus) {
                   'resolved' => Colors.green,
                   'in_progress' => Colors.orange,
                   _ => AppColors.primary,
@@ -363,10 +364,10 @@ class _MapScreenState extends State<MapScreen> {
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                         Text('#${sel.reportId}',
                             style: const TextStyle(fontSize: 12, color: AppColors.muted)),
-                        Text(sel.category,
+                        Text(ReportCategories.label(sel.displayCategory),
                             style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
                         const SizedBox(height: 6),
-                        Text(_statuses[sel.status] ?? sel.status),
+                        Text(_statuses[sel.normalizedStatus] ?? sel.status),
                       ]),
                     ),
                     const SizedBox(width: 10),

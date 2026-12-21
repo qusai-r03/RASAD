@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../models/report_categories.dart';
 import '../../../core/services/city_employee_home_service.dart';
 
 class AreaStatistic {
@@ -7,6 +8,7 @@ class AreaStatistic {
   final String areaName;
 
   final int reportCount;
+  final int approvedCount;
   final int awaitingReviewCount;
   final int pendingCount;
   final int inProgressCount;
@@ -20,6 +22,7 @@ class AreaStatistic {
     required this.areaId,
     required this.areaName,
     required this.reportCount,
+    required this.approvedCount,
     required this.awaitingReviewCount,
     required this.pendingCount,
     required this.inProgressCount,
@@ -43,21 +46,6 @@ class AreaStatisticsSection extends StatelessWidget {
     this.overallTopCategoryCount = 0,
     this.unassignedAreaCount = 0,
   });
-
-  static String _categoryLabel(String category) {
-    switch (category) {
-      case 'pothole':
-        return 'حفر الطرق';
-      case 'garbage':
-        return 'النفايات';
-      case 'street_light':
-        return 'إنارة الشوارع';
-      case 'water_leak':
-        return 'تسرب المياه';
-      default:
-        return category;
-    }
-  }
 
   // Only approved official categories are provided
   // to this method by the ReportModel getter.
@@ -84,24 +72,23 @@ class AreaStatisticsSection extends StatelessWidget {
     // Preserve tied categories.
     final labels = entries
         .where((entry) => entry.value == highestCount)
-        .map((entry) => _categoryLabel(entry.key))
+        .map((entry) => ReportCategories.label(entry.key))
         .join('، ');
 
     return MapEntry(labels, highestCount);
   }
 
   factory AreaStatisticsSection.fromHomeData(EmployeeHomeData data) {
+    final byArea = <String, List<String>>{};
+    for (final report in data.reports) {
+      final id = report.effectiveAreaId;
+      final category = report.approvedStatisticsCategory;
+      if (id != null && category != null) {
+        (byArea[id] ??= <String>[]).add(category);
+      }
+    }
     final statistics = data.areaStatistics.map((area) {
-      final areaReports = data.reports.where(
-        (report) => report.areaId?.trim() == area.areaId,
-      );
-
-      // Approved official categories only.
-      final top = _topCategory(
-        areaReports
-            .map((report) => report.approvedStatisticsCategory)
-            .whereType<String>(),
-      );
+      final top = _topCategory(byArea[area.areaId] ?? const <String>[]);
 
       return AreaStatistic(
         areaId: area.areaId,
@@ -109,6 +96,7 @@ class AreaStatisticsSection extends StatelessWidget {
 
         // All reports are included in area totals.
         reportCount: area.totalCount,
+        approvedCount: area.approvedCount,
 
         awaitingReviewCount: area.awaitingReviewCount,
         pendingCount: area.pendingCount,
@@ -141,15 +129,15 @@ class AreaStatisticsSection extends StatelessWidget {
   Widget build(BuildContext context) {
     final sorted = [...statistics]
       ..sort((a, b) {
-        final comparison = b.reportCount.compareTo(a.reportCount);
+        final comparison = b.approvedCount.compareTo(a.approvedCount);
 
         return comparison != 0 ? comparison : a.areaId.compareTo(b.areaId);
       });
 
-    final maxReports = sorted.isEmpty ? 0 : sorted.first.reportCount;
+    final maxReports = sorted.isEmpty ? 0 : sorted.first.approvedCount;
 
     final topAreas = sorted
-        .where((area) => area.reportCount == maxReports)
+        .where((area) => area.approvedCount == maxReports)
         .map((area) => area.areaName)
         .join('، ');
 
@@ -244,8 +232,8 @@ class AreaStatisticsSection extends StatelessWidget {
             Card(
               child: ListTile(
                 leading: const Icon(Icons.location_on, color: Colors.redAccent),
-                title: const Text('المنطقة الأكثر بلاغات'),
-                subtitle: Text(topAreas),
+                title: const Text('المنطقة الأكثر بلاغات مقبولة'),
+                subtitle: Text(maxReports == 0 ? 'لا توجد بلاغات مقبولة بمناطق محددة' : topAreas),
                 trailing: Text(
                   '$maxReports',
                   style: const TextStyle(
@@ -262,7 +250,7 @@ class AreaStatisticsSection extends StatelessWidget {
             ...sorted.map((area) {
               final progress = maxReports == 0
                   ? 0.0
-                  : area.reportCount / maxReports;
+                  : area.approvedCount / maxReports;
 
               return Card(
                 margin: const EdgeInsets.only(bottom: 10),
@@ -282,7 +270,7 @@ class AreaStatisticsSection extends StatelessWidget {
                               ),
                             ),
                           ),
-                          Text('${area.reportCount} بلاغ'),
+                          Text('المقبولة: ${area.approvedCount} من ${area.reportCount}'),
                         ],
                       ),
 

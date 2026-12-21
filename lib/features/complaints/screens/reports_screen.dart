@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../models/report_categories.dart';
 import '../../../app/router.dart';
 import '../../../core/services/report_service.dart';
 import '../../../core/config/city_runtime.dart';
@@ -76,14 +77,14 @@ class _ReportsScreenState extends State<ReportsScreen> {
   }
 
   String _status(ReportModel report) {
-    if (!_cityMode) return report.status;
+    if (!_cityMode) return report.normalizedStatus;
     final review = report.reviewStatus;
     if (review == 'rejected') return 'rejected';
     if (review == null || review == 'pending' || review == 'awaiting_review') {
       return 'awaiting_review';
     }
     if (review != 'approved') return 'unknown';
-    return report.status;
+    return report.normalizedStatus;
   }
 
   @override
@@ -141,7 +142,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
                   final filter = selectedFirestoreStatus;
                   final reports = all.where((report) {
                     final matchesStatus = filter == null || _status(report).trim().toLowerCase() == filter;
-                    final haystack = '${report.reportId} ${report.category} ${report.officialCategory ?? ""} ${report.description}'.toLowerCase();
+                    final haystack = '${report.reportId} ${ReportCategories.label(report.displayCategory)} ${report.category} ${report.officialCategory ?? ""} ${report.description}'.toLowerCase();
                     return matchesStatus && haystack.contains(_search);
                   }).toList()..sort((a,b) => b.createdAt.compareTo(a.createdAt));
                   return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -163,7 +164,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
                           final report = reports[index];
                           return ReportCard(
                             reportId: report.reportId,
-                            category: report.approvedStatisticsCategory ?? report.category,
+                            category: report.displayCategory,
                             status: _status(report),
                             date: '${report.createdAt.day}/${report.createdAt.month}/${report.createdAt.year}',
                             imageUrl: report.imageUrl,

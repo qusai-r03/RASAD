@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../../models/report_categories.dart';
+
 String reportLabel(String value) {
   final words = value.trim().replaceAll('_', ' ').split(RegExp(r'\s+'));
   return words.where((word) => word.isNotEmpty)
@@ -82,7 +84,7 @@ class ReportCard extends StatelessWidget {
                   : _placeholder(context))),
             const SizedBox(width: 12),
             Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(reportLabel(category), style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold)),
+              Text(ReportCategories.label(category), style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold)),
               Text('Report #$reportId', style: theme.textTheme.bodySmall, maxLines: 1, overflow: TextOverflow.ellipsis),
               if (description != null && description!.trim().isNotEmpty) ...[
                 const SizedBox(height: 4),
@@ -105,6 +107,6 @@ class ReportCard extends StatelessWidget {
 
   Widget _placeholder(BuildContext context) => Container(
     color: Theme.of(context).colorScheme.surfaceContainerHighest,
-    child: const Icon(Icons.description_outlined, size: 30),
+    child: Icon(ReportCategories.icon(category), size: 30),
   );
 }

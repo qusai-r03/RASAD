@@ -1,3 +1,4 @@
+import '../../../models/report_categories.dart';
 import 'dart:convert';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
@@ -95,11 +96,12 @@ class _LocalReportSubmissionScreenState extends State<LocalReportSubmissionScree
                     DropdownButtonFormField<String>(
                       initialValue: _category,
                       decoration: const InputDecoration(labelText: 'Category'),
-                      items: const [
-                        DropdownMenuItem(value: 'pothole', child: Text('Pothole')),
-                        DropdownMenuItem(value: 'garbage', child: Text('Garbage')),
-                        DropdownMenuItem(value: 'street_light', child: Text('Street light')),
-                        DropdownMenuItem(value: 'water_leak', child: Text('Water leak')),
+                      items: [
+                        for (final key in ReportCategories.current)
+                          DropdownMenuItem(
+                            value: key,
+                            child: Text(ReportCategories.label(key)),
+                          ),
                       ],
                       onChanged: _busy ? null : (value) => setState(() => _category = value!),
                     ),

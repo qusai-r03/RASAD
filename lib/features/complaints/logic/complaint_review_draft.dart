@@ -1,7 +1,8 @@
+import '../../../models/report_categories.dart';
 /// Week 4 client-side validation only; trusted backend must repeat all checks.
 /// Does not write to Firestore or grant employee permissions.
 class ComplaintReviewDraft {
-  static const categories = {'pothole', 'garbage', 'street_light', 'water_leak'};
+  static const categories = ReportCategories.current;
   static const priorities = {'low', 'medium', 'high'};
 
   final String decision;

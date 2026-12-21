@@ -10,10 +10,10 @@ void main() {
       date: '6/12/2026', priority: 'high', description: 'Broken light',
       onTap: () { opened = true; },
     ))));
-    expect(find.text('Street Light'), findsOneWidget);
+    expect(find.text('إنارة الشوارع'), findsOneWidget);
     expect(find.text('Awaiting Review'), findsOneWidget);
     expect(find.text('High priority'), findsOneWidget);
-    await tester.tap(find.text('Street Light'));
+    await tester.tap(find.text('إنارة الشوارع'));
     expect(opened, isTrue);
   });
 }

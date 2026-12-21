@@ -5,8 +5,10 @@ void main() {
   test('Arabic labels map to canonical categories', () {
     expect(canonicalSubmissionCategory('حفرة في الطريق'), 'pothole');
     expect(canonicalSubmissionCategory('نفايات متراكمة'), 'garbage');
-    expect(canonicalSubmissionCategory('إنارة شوارع'), 'street_light');
-    expect(canonicalSubmissionCategory('تسرب مياه'), 'water_leak');
+    expect(canonicalSubmissionCategory('الأرصفة المتضررة'), 'damaged_sidewalk');
+    expect(canonicalSubmissionCategory('الكلاب الضالة'), 'stray_dogs');
+    expect(() => canonicalSubmissionCategory('street_light'), throwsFormatException);
+    expect(() => canonicalSubmissionCategory('تسرب مياه'), throwsFormatException);
     expect(() => canonicalSubmissionCategory('other'), throwsFormatException);
   });
   test('Emulator cannot send to a remote backend', () {

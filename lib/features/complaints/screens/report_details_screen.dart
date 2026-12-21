@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../models/report_categories.dart';
 import '../../../core/config/city_runtime.dart';
 
 import '../../../app/router.dart';
@@ -332,7 +333,7 @@ class _ReportDetailsScreenState extends State<ReportDetailsScreen> {
         : report.status;
     final location = [
       report.cityName,
-      report.areaName,
+      report.effectiveAreaName,
     ].whereType<String>().where((name) => name.trim().isNotEmpty).join(', ');
     final theme = Theme.of(context);
     return Center(
@@ -364,9 +365,7 @@ class _ReportDetailsScreenState extends State<ReportDetailsScreen> {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         Text(
-                          reportLabel(
-                            report.officialCategory ?? report.category,
-                          ),
+                          ReportCategories.label(report.displayCategory),
                           style: theme.textTheme.headlineSmall?.copyWith(
                             fontWeight: FontWeight.bold,
                           ),
@@ -491,7 +490,7 @@ class _ReportDetailsScreenState extends State<ReportDetailsScreen> {
                               if (draft.officialCategory != null)
                                 _detailRow(
                                   'Proposed category',
-                                  draft.officialCategory!,
+                                  ReportCategories.label(draft.officialCategory),
                                 ),
                               if (draft.priority != null)
                                 _detailRow(
@@ -534,7 +533,7 @@ class _ReportDetailsScreenState extends State<ReportDetailsScreen> {
                       Padding(
                         padding: const EdgeInsets.all(12),
                         child: Text(
-                          'Confirmed locally: $_previewOfficialCategory',
+                          'Confirmed locally: ${ReportCategories.label(_previewOfficialCategory)}',
                           style: const TextStyle(
                             color: Colors.orange,
                             fontWeight: FontWeight.w500,
@@ -664,7 +663,7 @@ class _ReportDetailsScreenState extends State<ReportDetailsScreen> {
                               if (draft.officialCategory != null)
                                 _detailRow(
                                   'Proposed category',
-                                  draft.officialCategory!,
+                                  ReportCategories.label(draft.officialCategory),
                                 ),
                               if (draft.priority != null)
                                 _detailRow(
@@ -707,7 +706,7 @@ class _ReportDetailsScreenState extends State<ReportDetailsScreen> {
                       Padding(
                         padding: const EdgeInsets.all(12),
                         child: Text(
-                          'Confirmed locally: $_previewOfficialCategory',
+                          'Confirmed locally: ${ReportCategories.label(_previewOfficialCategory)}',
                           style: const TextStyle(
                             color: Colors.orange,
                             fontWeight: FontWeight.w500,

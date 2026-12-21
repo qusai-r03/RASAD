@@ -6,18 +6,14 @@ import 'package:http/http.dart' as http;
 import 'package:http_parser/http_parser.dart';
 import 'package:image_picker/image_picker.dart';
 
+import '../../models/report_categories.dart';
 import '../config/city_runtime.dart';
 
 const realSubmissionEnabled = CityRuntime.city &&
     bool.fromEnvironment('ENABLE_REAL_SUBMISSION');
 
-String canonicalSubmissionCategory(String value) => switch (value.trim()) {
-  'حفرة في الطريق' || 'pothole' => 'pothole',
-  'نفايات متراكمة' || 'garbage' => 'garbage',
-  'إنارة شوارع' || 'street_light' => 'street_light',
-  'تسرب مياه' || 'water_leak' => 'water_leak',
-  _ => throw const FormatException('تصنيف غير مدعوم'),
-};
+String canonicalSubmissionCategory(String value) =>
+    ReportCategories.submissionKey(value);
 
 Uri submissionEndpoint({required bool emulator, required String baseUrl}) {
   if (emulator) return Uri.parse('http://127.0.0.1:8000/reports/');
