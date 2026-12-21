@@ -4,6 +4,7 @@ import json
 import os
 from collections import Counter
 
+from backend.reports.categories import READABLE_CATEGORIES
 from backend.geography.service import LocationIQGeographicAssignmentService
 
 PROJECT = "rasd-5896e"
@@ -55,7 +56,8 @@ def audit(employees, reports):
                 report_counts["legacy_operational_status_needs_review"] += 1
         elif review == "approved":
             report_counts["approved"] += 1
-            if row.get("officialCategory") not in ("pothole", "garbage", "street_light", "water_leak"):
+            if (not isinstance(row.get("officialCategory"), str)
+                    or row["officialCategory"] not in READABLE_CATEGORIES):
                 report_counts["approved_category_invalid"] += 1
         elif review == "rejected":
             report_counts["rejected"] += 1

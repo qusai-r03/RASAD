@@ -141,7 +141,7 @@ class ReportCreationTests(unittest.TestCase):
 
     def submit(self, **overrides):
         data = {
-            "category": "Roads",
+            "category": "pothole",
             "description": "Damaged road",
             "latitude": "0.5",
             "longitude": "0.5",
@@ -167,6 +167,13 @@ class ReportCreationTests(unittest.TestCase):
     def saved_report(self):
         self.report_document.set.assert_called_once()
         return self.report_document.set.call_args.args[0]
+
+    def test_unknown_and_retired_values_rejected_before_upload(self):
+        for key in ("Roads", "unknown", "water_leak", "street_light"):
+            with self.subTest(key=key):
+                self.assertEqual(self.submit(category=key).status_code, 400)
+        self.upload_image.assert_not_called()
+        self.report_document.set.assert_not_called()
 
     def test_successful_report_creation(self):
         response = self.submit()
@@ -196,7 +203,7 @@ class ReportCreationTests(unittest.TestCase):
             saved["citizenId"], "test-citizen"
         )
         self.assertEqual(saved["status"], "pending")
-        self.assertEqual(saved["category"], "Roads")
+        self.assertEqual(saved["category"], "pothole")
 
         self.assertNotIn("municipalityId", saved)
         self.assertNotIn("municipalityId", body)

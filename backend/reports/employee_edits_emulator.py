@@ -411,7 +411,7 @@ def main():
             "employee1",
             rejected,
             "category",
-            {"officialCategory": "water_leak"},
+            {"officialCategory": "stray_dogs"},
             409,
             "Rejected complaint denied",
         )
@@ -509,13 +509,13 @@ def main():
             "employee2",
             ref,
             "category",
-            {"officialCategory": "water_leak"},
+            {"officialCategory": "stray_dogs"},
             "category_corrected",
         )
 
         check(
             "Official category persisted",
-            after["officialCategory"] == "water_leak",
+            after["officialCategory"] == "stray_dogs",
         )
 
         check(
@@ -698,7 +698,7 @@ def main():
                 concurrent_edit,
                 "employee2",
                 "category",
-                {"officialCategory": "street_light"},
+                {"officialCategory": "damaged_sidewalk"},
             )
 
             results = [
@@ -718,7 +718,7 @@ def main():
         check(
             "Concurrent edits preserved both changes",
             current["priority"] == "high"
-            and current["officialCategory"] == "street_light",
+            and current["officialCategory"] == "damaged_sidewalk",
         )
 
         check(

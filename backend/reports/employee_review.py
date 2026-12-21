@@ -7,12 +7,7 @@ from backend.reports.employee_authorization import (
 )
 
 
-VALID_CATEGORIES = frozenset({
-    "pothole",
-    "garbage",
-    "street_light",
-    "water_leak",
-})
+from backend.reports.categories import VALID_CATEGORIES
 
 VALID_PRIORITIES = frozenset({
     "low",

@@ -52,8 +52,8 @@ class EmployeeEditTests(unittest.TestCase):
         for category in (
             "pothole",
             "garbage",
-            "street_light",
-            "water_leak",
+            "damaged_sidewalk",
+            "stray_dogs",
         ):
             validate_edit("officialCategory", category)
 
@@ -108,12 +108,12 @@ class EmployeeEditTests(unittest.TestCase):
         result = build_changes(
             self.report,
             "officialCategory",
-            "water_leak",
+            "stray_dogs",
         )
 
         self.assertEqual(
             result,
-            {"officialCategory": "water_leak"},
+            {"officialCategory": "stray_dogs"},
         )
 
         self.assertEqual(self.report["category"], "garbage")
@@ -221,7 +221,7 @@ class EmployeeEditTests(unittest.TestCase):
         event = build_audit(
             "r1", "e1", self.report,
             "officialCategory",
-            {"officialCategory": "water_leak"},
+            {"officialCategory": "stray_dogs"},
         )
 
         self.assertEqual(event["action"], "category_corrected")

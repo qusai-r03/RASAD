@@ -21,6 +21,7 @@ from fastapi.security import (
 from firebase_admin import auth, firestore
 from starlette.concurrency import run_in_threadpool
 
+from backend.reports.categories import VALID_CATEGORIES
 from backend.reports.correction_images import validate_image
 
 from backend.geography.service import (
@@ -134,7 +135,7 @@ async def create_report(
     # 3. Validate report information.
     category = category.strip()
 
-    if not category or len(category) > 100:
+    if category not in VALID_CATEGORIES:
         raise HTTPException(
             status_code=400,
             detail="Invalid category",

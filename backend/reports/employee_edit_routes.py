@@ -10,6 +10,7 @@ from firebase_admin import firestore
 
 from pydantic import BaseModel, ConfigDict
 
+from backend.reports.categories import ReportCategory
 from backend.reports.employee_authorization import (
     verify_employee_token,
 )
@@ -36,12 +37,7 @@ class PriorityEdit(BaseModel):
 class CategoryEdit(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    officialCategory: Literal[
-        "pothole",
-        "garbage",
-        "street_light",
-        "water_leak",
-    ]
+    officialCategory: ReportCategory
 
 
 class StatusEdit(BaseModel):
