@@ -156,7 +156,7 @@ void main() {
     expect(find.text('Validate location'), findsNothing);
   });
 
-  testWidgets('Backend failure is displayed to employee', (tester) async {
+  testWidgets('Employee sees a safe message when validation fails', (tester) async {
     await showPanel(
       tester,
       proposal(),
@@ -169,7 +169,11 @@ void main() {
     await tester.tap(find.text('Validate location'));
     await tester.pumpAndSettle();
 
-    expect(find.textContaining('Backend unavailable'), findsOneWidget);
+    expect(
+      find.text('تعذّر تنفيذ إجراء الموقع. تحقق من الصلاحيات وحدّث البلاغ.'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('Backend unavailable'), findsNothing);
 
     expect(find.text('Apply official location'), findsNothing);
   });

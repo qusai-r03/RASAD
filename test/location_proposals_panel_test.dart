@@ -46,7 +46,8 @@ void main() {
       }
       return Stream.value([]);
     });
-    expect(find.text('Unable to load location proposals.'), findsOneWidget);
+    expect(find.text('تعذّر تحميل اقتراحات الموقع.'), findsOneWidget);
+    expect(find.textContaining('denied'), findsNothing);
     await tester.tap(find.text('Retry proposals'));
     await tester.pumpAndSettle();
     expect(attempts, 2);

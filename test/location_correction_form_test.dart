@@ -93,7 +93,11 @@ void main() {
     await enter(tester, 'location-reason', 'Incorrect pin');
     await tap(tester, 'submit-location');
     await tap(tester, 'confirm-location');
-    expect(find.text('Unable to record location correction.'), findsOneWidget);
+    expect(
+      find.text('تعذّر حفظ اقتراح الموقع. تحقق من الإحداثيات والاتصال.'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('Denied'), findsNothing);
     expect(find.text('Proposal saved — pending geographic validation.'), findsNothing);
   });
 }
