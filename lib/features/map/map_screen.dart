@@ -1,4 +1,3 @@
-import '../../models/report_categories.dart';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -7,71 +6,196 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:http/http.dart' as http;
-import '../../core/l10n/app_strings.dart';
-import '../../core/services/report_service.dart';
-import '../../models/report_model.dart';
-import '../../core/theme/app_theme.dart';
 
+import '../../models/report_categories.dart';
+import 'shared_map.dart';
 
-/// شاشة خريطة الشكاوى باستخدام OpenStreetMap وبيانات الإحداثيات الحقيقية.
 class MapScreen extends StatefulWidget {
-  final String citizenId;
-  const MapScreen({super.key, required this.citizenId});
-
+  final String viewerId;
+  final Future<List<MapPin>> Function()? loader;
+  final bool showTiles;
+  const MapScreen({
+    super.key,
+    required this.viewerId,
+    this.loader,
+    this.showTiles = true,
+  });
   @override
   State<MapScreen> createState() => _MapScreenState();
 }
 
 class _MapScreenState extends State<MapScreen> {
+  final _client = http.Client();
+  final _mapController = MapController();
+  final _searchController = TextEditingController();
+  final _visible = statusLabels.keys.toSet();
+  final _categories = <String>{};
+  List<MapPin> _pins = [];
   String? _selectedId;
-  bool _satellite = false;
-  static const _statuses = {
-    'pending': 'قيد الانتظار',
-    'in_progress': 'قيد المعالجة',
-    'resolved': 'تم الإنجاز',
-  };
-  final _visible = _statuses.keys.toSet();
-  late final _reports = ReportService().getCitizenReports(widget.citizenId);
+  LatLng? _myLocation, _searchedLocation;
+  bool _loading = false,
+      _failed = false,
+      _isSearching = false,
+      _isLocating = false,
+      _hot = false;
+  bool get _filtered =>
+      _categories.isNotEmpty ||
+      _visible.length != statusLabels.length ||
+      _searchController.text.trim().isNotEmpty;
+  List<MapPin> get _shown => _pins
+      .where(
+        (p) => p.matches(
+          _visible,
+          _categories,
+          _searchedLocation == null ? _searchController.text : '',
+        ),
+      )
+      .toList();
 
-  final TextEditingController _searchController = TextEditingController();
-  final MapController _mapController = MapController();
-  LatLng? _myLocation;
-  LatLng? _searchedLocation;
-  bool _isSearching = false;
-  bool _isLocating = false;
+  @override
+  void initState() {
+    super.initState();
+    _reload();
+  }
 
-  static const _irbidCenter = LatLng(32.5525, 35.8493);
+  Future<void> _reload() async {
+    if (_loading) return;
+    setState(() {
+      _loading = true;
+      _failed = false;
+      _selectedId = null;
+      _pins = [];
+    });
+    try {
+      final pins =
+          await (widget.loader?.call() ?? loadMap(widget.viewerId, _client));
+      if (!mounted) return;
+      setState(() {
+        _pins = pins;
+        _loading = false;
+      });
+      _fit();
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _failed = true;
+          _loading = false;
+        });
+      }
+    }
+  }
 
-  void _openFilter(BuildContext context) {
-    showModalBottomSheet<void>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setSheet) => SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.all(20),
-            child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(ctx.tr('filterTitle'),
-                      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
-                  const SizedBox(height: 12),
-                  Wrap(spacing: 8, children: [
-                    for (final s in _statuses.keys)
-                      FilterChip(
-                        label: Text(_statuses[s]!),
-                        selected: _visible.contains(s),
-                        onSelected: (v) {
-                          setState(() => v ? _visible.add(s) : _visible.remove(s));
-                          setSheet(() {});
-                        },
-                      ),
-                  ]),
-                ]),
+  void _fit() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final points = _shown.map((p) => p.point).toSet();
+      if (points.length == 1) {
+        _mapController.move(points.first, 15);
+      } else if (points.isNotEmpty) {
+        _mapController.fitCamera(
+          CameraFit.coordinates(
+            coordinates: points.toList(),
+            padding: const EdgeInsets.all(48),
+            maxZoom: 16,
           ),
+        );
+      }
+    });
+    WidgetsBinding.instance.scheduleFrame();
+  }
+
+  void _reset() {
+    setState(() {
+      _visible.addAll(statusLabels.keys);
+      _categories.clear();
+      _selectedId = null;
+      _searchController.clear();
+      _searchedLocation = null;
+    });
+    _fit();
+  }
+
+  Future<void> _filters() async {
+    final statuses = {..._visible}, categories = {..._categories};
+    final accepted = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (ctx) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: StatefulBuilder(
+          builder: (ctx, update) {
+            Widget chips(Map<String, String> labels, Set<String> selected) =>
+                Wrap(
+                  spacing: 8,
+                  children: [
+                    for (final e in labels.entries)
+                      FilterChip(
+                        label: Text(e.value),
+                        selected: selected.contains(e.key),
+                        onSelected: (on) => update(() {
+                          if (on) {
+                            selected.add(e.key);
+                          } else {
+                            selected.remove(e.key);
+                          }
+                        }),
+                      ),
+                  ],
+                );
+            return SafeArea(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(18),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      'حالة البلاغ',
+                      style: Theme.of(ctx).textTheme.titleMedium,
+                    ),
+                    chips(statusLabels, statuses),
+                    const SizedBox(height: 12),
+                    Text(
+                      'التصنيف الرسمي • اتركه فارغًا لعرض الكل',
+                      style: Theme.of(ctx).textTheme.titleSmall,
+                    ),
+                    chips({
+                      for (final key in {
+                        ...ReportCategories.current,
+                        ..._pins.map((p) => p.category),
+                      })
+                        key: ReportCategories.label(key),
+                    }, categories),
+                    FilledButton(
+                      onPressed: () => Navigator.pop(ctx, true),
+                      child: const Text('تطبيق'),
+                    ),
+                    TextButton(
+                      onPressed: () => update(() {
+                        statuses.addAll(statusLabels.keys);
+                        categories.clear();
+                      }),
+                      child: const Text('جميع الحالات والتصنيفات'),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
         ),
       ),
     );
+    if (!mounted || accepted != true) return;
+    setState(() {
+      _visible
+        ..clear()
+        ..addAll(statuses);
+      _categories
+        ..clear()
+        ..addAll(categories);
+      _selectedId = null;
+    });
+    _fit();
   }
 
   Future<void> _goToMyLocation() async {
@@ -81,13 +205,15 @@ class _MapScreenState extends State<MapScreen> {
       final enabled = await Geolocator.isLocationServiceEnabled();
       if (!enabled) {
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-            content: const Text('يرجى تفعيل خدمة الموقع'),
-            action: SnackBarAction(
-              label: 'الإعدادات',
-              onPressed: () => Geolocator.openLocationSettings(),
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: const Text('يرجى تفعيل خدمة الموقع'),
+              action: SnackBarAction(
+                label: 'الإعدادات',
+                onPressed: () => Geolocator.openLocationSettings(),
+              ),
             ),
-          ));
+          );
         }
         return;
       }
@@ -99,17 +225,21 @@ class _MapScreenState extends State<MapScreen> {
       if (permission == LocationPermission.denied ||
           permission == LocationPermission.deniedForever) {
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-            content: Text(permission == LocationPermission.deniedForever
-                ? 'إذن الموقع مرفوض دائمًا. فعّله من إعدادات التطبيق.'
-                : 'تم رفض إذن الموقع. أعد المحاولة للسماح به.'),
-            action: permission == LocationPermission.deniedForever
-                ? SnackBarAction(
-                    label: 'الإعدادات',
-                    onPressed: () => Geolocator.openAppSettings(),
-                  )
-                : null,
-          ));
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                permission == LocationPermission.deniedForever
+                    ? 'إذن الموقع مرفوض دائمًا. فعّله من إعدادات التطبيق.'
+                    : 'تم رفض إذن الموقع. أعد المحاولة للسماح به.',
+              ),
+              action: permission == LocationPermission.deniedForever
+                  ? SnackBarAction(
+                      label: 'الإعدادات',
+                      onPressed: () => Geolocator.openAppSettings(),
+                    )
+                  : null,
+            ),
+          );
         }
         return;
       }
@@ -124,8 +254,9 @@ class _MapScreenState extends State<MapScreen> {
       _mapController.move(point, 16);
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('تعذر الحصول على موقعك')));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('تعذر الحصول على موقعك')));
       }
     } finally {
       if (mounted) setState(() => _isLocating = false);
@@ -134,7 +265,7 @@ class _MapScreenState extends State<MapScreen> {
 
   Future<void> _searchLocation() async {
     final query = _searchController.text.trim();
-    if (query.isEmpty) return;
+    if (_isSearching || query.isEmpty) return;
 
     setState(() => _isSearching = true);
     try {
@@ -144,10 +275,9 @@ class _MapScreenState extends State<MapScreen> {
         'limit': '1',
         'countrycodes': 'jo',
       });
-      final response = await http.get(
-        uri,
-        headers: const {'User-Agent': 'RASD Flutter App'},
-      );
+      final response = await http
+          .get(uri, headers: const {'User-Agent': 'RASD Flutter App'})
+          .timeout(const Duration(seconds: 12));
       if (response.statusCode != 200) throw Exception('search failed');
 
       final results = jsonDecode(response.body) as List<dynamic>;
@@ -158,10 +288,11 @@ class _MapScreenState extends State<MapScreen> {
         double.parse(result['lat'] as String),
         double.parse(result['lon'] as String),
       );
-      if (!mounted) return;
+      if (!mounted || query != _searchController.text.trim()) return;
 
       setState(() {
         _searchedLocation = point;
+        _selectedId = null;
       });
       _mapController.move(point, 16);
     } catch (_) {
@@ -177,232 +308,375 @@ class _MapScreenState extends State<MapScreen> {
 
   @override
   void dispose() {
-    _searchController.dispose();
+    _client.close();
     _mapController.dispose();
+    _searchController.dispose();
     super.dispose();
+  }
+
+  void _select(MapPin pin) {
+    setState(() => _selectedId = pin.id);
+    _mapController.move(pin.point, _mapController.camera.zoom);
+  }
+
+  Future<void> _choose(List<MapPin> group) async {
+    if (group.length == 1) {
+      _select(group.first);
+      return;
+    }
+    final pin = await showModalBottomSheet<MapPin>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Directionality(
+          textDirection: TextDirection.rtl,
+          child: ListView.builder(
+            shrinkWrap: true,
+            itemCount: group.length,
+            itemBuilder: (_, i) {
+              final p = group[i];
+              return ListTile(
+                leading: Icon(Icons.location_on, color: statusColors[p.status]),
+                title: Text(ReportCategories.label(p.category)),
+                subtitle: Text(
+                  [
+                    statusLabels[p.status]!,
+                    p.area,
+                    p.date,
+                  ].where((s) => s.isNotEmpty).join(' • '),
+                ),
+                onTap: () => Navigator.pop(ctx, p),
+              );
+            },
+          ),
+        ),
+      ),
+    );
+    if (mounted && pin != null && _shown.contains(pin)) _select(pin);
+  }
+
+  Widget _markers(BuildContext context, List<MapPin> pins) {
+    final bounds = MapCamera.of(context).visibleBounds;
+    final groups = <LatLng, List<MapPin>>{};
+    for (final p in pins) {
+      if (bounds.contains(p.point)) (groups[p.point] ??= []).add(p);
+    }
+    return MarkerLayer(
+      markers: [
+        if (_myLocation != null)
+          Marker(
+            point: _myLocation!,
+            child: const Icon(
+              Icons.my_location,
+              color: Colors.blue,
+              semanticLabel: 'موقعي',
+            ),
+          ),
+        if (_searchedLocation != null)
+          Marker(
+            point: _searchedLocation!,
+            child: const Icon(
+              Icons.flag,
+              color: Colors.deepPurple,
+              semanticLabel: 'نتيجة البحث',
+            ),
+          ),
+        for (final group in groups.values) _marker(group),
+      ],
+    );
+  }
+
+  Marker _marker(List<MapPin> group) {
+    final p =
+        group.where((p) => p.id == _selectedId).firstOrNull ?? group.first;
+    final active = p.id == _selectedId;
+    return Marker(
+      point: p.point,
+      width: 50,
+      height: 50,
+      child: Semantics(
+        label:
+            '${ReportCategories.label(p.category)}، ${statusLabels[p.status]}',
+        button: true,
+        selected: active,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => _choose(group),
+          child: Center(
+            child: Badge(
+              isLabelVisible: group.length > 1,
+              label: Text('${group.length}'),
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 150),
+                width: active ? 44 : 34,
+                height: active ? 44 : 34,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: statusColors[p.status],
+                  border: Border.all(
+                    width: active ? 4 : 2,
+                    color: active ? Colors.black : Colors.white,
+                  ),
+                  boxShadow: const [
+                    BoxShadow(color: Colors.black38, blurRadius: 5),
+                  ],
+                ),
+                child: Icon(
+                  ReportCategories.icon(p.category),
+                  size: 20,
+                  color: Colors.black87,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _details(MapPin pin) {
+    final distance = _myLocation == null
+        ? null
+        : const DistanceHaversine()(_myLocation!, pin.point);
+    return Material(
+      elevation: 5,
+      borderRadius: BorderRadius.circular(16),
+      child: ListTile(
+        leading: Icon(ReportCategories.icon(pin.category)),
+        title: Text(
+          '${ReportCategories.label(pin.category)} • ${statusLabels[pin.status]}',
+        ),
+        subtitle: Text(
+          [
+            pin.city,
+            pin.area.isEmpty ? 'منطقة غير محددة' : pin.area,
+            pin.date,
+            if (distance != null)
+              distance < 1000
+                  ? '${distance.round()} م'
+                  : '${(distance / 1000).toStringAsFixed(2)} كم',
+          ].where((s) => s.isNotEmpty).join(' • '),
+        ),
+        trailing: IconButton(
+          tooltip: 'إغلاق',
+          onPressed: () => setState(() => _selectedId = null),
+          icon: const Icon(Icons.close),
+        ),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    return FutureBuilder<List<ReportModel>>(
-      future: _reports,
-      builder: (context, snapshot) {
-        final shown = (snapshot.data ?? const <ReportModel>[])
-            .where((report) => _visible.contains(report.normalizedStatus))
-            .toList();
-        final selected = shown.where((report) => report.reportId == _selectedId);
-        final sel = selected.firstOrNull ?? shown.firstOrNull;
-        return _buildMap(context, shown, sel, snapshot.hasError);
-      },
-    );
-  }
-
-  Widget _buildMap(BuildContext context, List<ReportModel> shown,
-      ReportModel? sel, bool reportsUnavailable) {
-    return Scaffold(
-      appBar: AppBar(
-        centerTitle: true,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back),
-          onPressed: () => context.go('/dashboard'),
-        ),
-        title: Text(context.tr('mapTitle')),
-        actions: [
-                IconButton(
-                  icon: const Icon(Icons.filter_alt_outlined),
-                  onPressed: () => _openFilter(context),
-                ),
-              ],
-      ),
-      body: LayoutBuilder(builder: (context, box) {
-        final h = box.maxHeight;
-        final markers = <Marker>[];
-
-        if (_myLocation != null) {
-          markers.add(Marker(
-            point: _myLocation!,
-            width: 34,
-            height: 34,
-            child: Container(
-              decoration: BoxDecoration(
-                color: const Color(0xFF2F80ED).withValues(alpha: .18),
-                shape: BoxShape.circle,
-              ),
-              child: Center(
-                child: Container(
-                  width: 16,
-                  height: 16,
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF2F80ED),
-                    shape: BoxShape.circle,
-                    border: Border.all(color: Colors.white, width: 3),
-                  ),
-                ),
-              ),
-            ),
-          ));
-        }
-
-        for (final c in shown) {
-          markers.add(Marker(
-            point: LatLng(c.latitude, c.longitude),
-            width: 48,
-            height: 48,
-            child: GestureDetector(
-              onTap: () => setState(() => _selectedId = c.reportId),
-              child: Icon(
-                Icons.location_on,
-                size: c.reportId == sel?.reportId ? 50 : 42,
-                color: switch (c.normalizedStatus) {
-                  'resolved' => Colors.green,
-                  'in_progress' => Colors.orange,
-                  _ => AppColors.primary,
-                },
-              ),
-            ),
-          ));
-        }
-
-        if (_searchedLocation != null) {
-          markers.add(Marker(
-            point: _searchedLocation!,
-            width: 50,
-            height: 50,
-            child: const Icon(Icons.location_on, size: 50, color: Colors.red),
-          ));
-        }
-
-        return Stack(children: [
-          Positioned.fill(
-            child: FlutterMap(
-              mapController: _mapController,
-              options: MapOptions(
-                initialCenter: _irbidCenter,
-                initialZoom: 13,
-                onTap: (_, point) {
-                  setState(() => _selectedId = null);
-                },
-              ),
-              children: [
-                TileLayer(
-                  urlTemplate: _satellite
-                      ? 'https://tile.openstreetmap.fr/hot/{z}/{x}/{y}.png'
-                      : 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                  userAgentPackageName: 'com.example.rasd',
-                  maxNativeZoom: 19,
-                ),
-                MarkerLayer(markers: markers),
-              ],
-            ),
+    final shown = _shown;
+    final selected = shown.where((p) => p.id == _selectedId).firstOrNull;
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Scaffold(
+        resizeToAvoidBottomInset: false,
+        appBar: AppBar(
+          leading: IconButton(
+            onPressed: () => context.go('/dashboard'),
+            icon: const Icon(Icons.arrow_back),
           ),
-          Positioned(
-            top: 12,
-            left: 12,
-            right: 12,
-            child: Material(
-              elevation: 3,
-              borderRadius: BorderRadius.circular(12),
-              color: Colors.white,
-              child: TextField(
-                controller: _searchController,
-                textInputAction: TextInputAction.search,
-                onSubmitted: (_) => _searchLocation(),
-                decoration: InputDecoration(
-                  hintText: 'ابحث عن مكان أو عنوان',
-                  prefixIcon: const Icon(Icons.search),
-                  border: InputBorder.none,
-                  contentPadding: const EdgeInsets.symmetric(vertical: 14),
-                  suffixIcon: _isSearching
-                      ? const Padding(
-                          padding: EdgeInsets.all(12),
-                          child: SizedBox(
-                            width: 20,
-                            height: 20,
-                            child: CircularProgressIndicator(strokeWidth: 2),
+          title: const Text('خريطة البلاغات'),
+          actions: [
+            IconButton(
+              tooltip: 'تحديث',
+              onPressed: _loading ? null : _reload,
+              icon: const Icon(Icons.refresh),
+            ),
+            IconButton(
+              tooltip: 'تصفية',
+              onPressed: _filters,
+              icon: Badge(
+                isLabelVisible: _filtered,
+                child: const Icon(Icons.tune),
+              ),
+            ),
+          ],
+        ),
+        body: SafeArea(
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                child: TextField(
+                  controller: _searchController,
+                  textInputAction: TextInputAction.search,
+                  onChanged: (_) {
+                    setState(() {
+                      _selectedId = null;
+                      _searchedLocation = null;
+                    });
+                  },
+                  onSubmitted: (_) => _fit(),
+                  decoration: InputDecoration(
+                    hintText: 'ابحث بالمنطقة أو التصنيف',
+                    prefixIcon: const Icon(Icons.search),
+                    suffixIcon: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (_filtered)
+                          IconButton(
+                            tooltip: 'مسح البحث والفلاتر',
+                            onPressed: _reset,
+                            icon: const Icon(Icons.clear),
                           ),
-                        )
-                      : IconButton(
-                          icon: const Icon(Icons.arrow_forward),
-                          onPressed: _searchLocation,
+                        IconButton(
+                          tooltip: 'بحث عن مكان في الأردن عبر OpenStreetMap',
+                          onPressed: _isSearching ? null : _searchLocation,
+                          icon: Icon(
+                            _isSearching
+                                ? Icons.hourglass_top
+                                : Icons.travel_explore,
+                          ),
                         ),
+                      ],
+                    ),
+                  ),
                 ),
               ),
-            ),
-          ),
-          Positioned(
-            right: 12,
-            top: h * .38,
-            child: Column(children: [
-              _MapButton(Icons.my_location, _isLocating ? () {} : _goToMyLocation),
-              const SizedBox(height: 10),
-              _MapButton(Icons.layers_outlined, () {
-                setState(() => _satellite = !_satellite);
-                ScaffoldMessenger.of(context)
-                    .showSnackBar(SnackBar(content: Text(context.tr('layerChanged'))));
-              }),
-            ]),
-          ),
-          if (reportsUnavailable)
-            const Positioned(
-              bottom: 12, left: 12, right: 12,
-              child: Card(child: Padding(
-                padding: EdgeInsets.all(8),
-                child: Text('تعذّر تحميل البلاغات على الخريطة'),
-              )),
-            ),
-          if (sel != null)
-            Positioned(
-              left: 16,
-              right: 16,
-              bottom: 16,
-              child: Container(
-                padding: const EdgeInsets.all(12),
-                decoration: AppDecor.card(),
-                child: Column(mainAxisSize: MainAxisSize.min, children: [
-                  Row(children: [
-                    Expanded(
-                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Text('#${sel.reportId}',
-                            style: const TextStyle(fontSize: 12, color: AppColors.muted)),
-                        Text(ReportCategories.label(sel.displayCategory),
-                            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
-                        const SizedBox(height: 6),
-                        Text(_statuses[sel.normalizedStatus] ?? sel.status),
-                      ]),
-                    ),
-                    const SizedBox(width: 10),
-                    if (sel.imageUrl?.isNotEmpty == true)
-                      Image.network(sel.imageUrl!, width: 84, height: 70, fit: BoxFit.cover,
-                          errorBuilder: (_, error, stackTrace) => const Icon(Icons.image_not_supported)),
-                  ]),
-                  const SizedBox(height: 10),
-                  FilledButton(
-                    onPressed: () => context.push('/reports/${sel.reportId}'),
-                    child: Text(context.tr('viewDetails')),
-                  ),
-                ]),
+              Padding(
+                padding: const EdgeInsets.all(8),
+                child: Wrap(
+                  spacing: 12,
+                  children: [
+                    for (final e in statusLabels.entries)
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.circle,
+                            color: statusColors[e.key],
+                            size: 14,
+                          ),
+                          const SizedBox(width: 4),
+                          Text(e.value, style: const TextStyle(fontSize: 12)),
+                        ],
+                      ),
+                  ],
+                ),
               ),
-            ),
-        ]);
-      }),
+              if (_loading) const LinearProgressIndicator(),
+              if (_failed || (!_loading && shown.isEmpty))
+                Material(
+                  color: Theme.of(context).colorScheme.surfaceContainerHighest,
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          _failed
+                              ? 'تعذّر تحميل البلاغات'
+                              : _pins.isEmpty
+                              ? 'لا توجد بلاغات مقبولة للعرض'
+                              : 'لا توجد نتائج مطابقة',
+                          textAlign: TextAlign.center,
+                        ),
+                      ),
+                      if (_failed || _filtered)
+                        TextButton(
+                          onPressed: _failed ? _reload : _reset,
+                          child: Text(_failed ? 'إعادة المحاولة' : 'عرض الكل'),
+                        ),
+                    ],
+                  ),
+                ),
+              Expanded(
+                child: Stack(
+                  children: [
+                    Positioned.fill(
+                      child: FlutterMap(
+                        mapController: _mapController,
+                        options: MapOptions(
+                          initialCenter: const LatLng(32.5525, 35.8493),
+                          initialZoom: 13,
+                          minZoom: 2,
+                          maxZoom: 19,
+                          onTap: (_, point) =>
+                              setState(() => _selectedId = null),
+                        ),
+                        children: [
+                          if (widget.showTiles)
+                            TileLayer(
+                              urlTemplate: _hot
+                                  ? 'https://tile.openstreetmap.fr/hot/{z}/{x}/{y}.png'
+                                  : 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                              userAgentPackageName: 'com.example.rasd',
+                              maxNativeZoom: 19,
+                            ),
+                          Builder(builder: (ctx) => _markers(ctx, shown)),
+                        ],
+                      ),
+                    ),
+                    PositionedDirectional(
+                      top: 8,
+                      end: 8,
+                      bottom: 18,
+                      child: SingleChildScrollView(
+                        child: Material(
+                          elevation: 2,
+                          borderRadius: BorderRadius.circular(14),
+                          child: Column(
+                            children: [
+                              IconButton(
+                                tooltip: 'موقعي',
+                                onPressed: _isLocating ? null : _goToMyLocation,
+                                icon: Icon(
+                                  _isLocating
+                                      ? Icons.hourglass_top
+                                      : Icons.my_location,
+                                ),
+                              ),
+                              IconButton(
+                                tooltip: 'تغيير طبقة الخريطة',
+                                onPressed: () => setState(() => _hot = !_hot),
+                                icon: const Icon(Icons.layers_outlined),
+                              ),
+                              IconButton(
+                                tooltip: 'عرض النتائج',
+                                onPressed: shown.isEmpty
+                                    ? null
+                                    : () => _choose(shown),
+                                icon: Badge.count(
+                                  count: shown.length,
+                                  child: const Icon(Icons.list),
+                                ),
+                              ),
+                              IconButton(
+                                tooltip: 'إظهار كل العلامات',
+                                onPressed: _fit,
+                                icon: const Icon(Icons.fit_screen),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                    const Positioned(
+                      bottom: 0,
+                      left: 0,
+                      child: ColoredBox(
+                        color: Colors.white,
+                        child: Text(
+                          '© OpenStreetMap contributors',
+                          style: TextStyle(fontSize: 11, color: Colors.black87),
+                        ),
+                      ),
+                    ),
+                    if (selected != null)
+                      Positioned(
+                        bottom: 22,
+                        left: 10,
+                        right: 10,
+                        child: _details(selected),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
-}
-
-class _MapButton extends StatelessWidget {
-  final IconData icon;
-  final VoidCallback onTap;
-  const _MapButton(this.icon, this.onTap);
-
-  @override
-  Widget build(BuildContext context) => Material(
-        color: Colors.white,
-        elevation: 2,
-        borderRadius: BorderRadius.circular(12),
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(12),
-          child: SizedBox(width: 44, height: 44, child: Icon(icon, color: AppColors.text)),
-        ),
-      );
 }

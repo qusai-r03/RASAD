@@ -36,11 +36,6 @@ class _EmployeeHomeScreenState extends State<EmployeeHomeScreen> {
     }
   }
 
-  void _comingSoon() {
-    ScaffoldMessenger.of(context)
-        .showSnackBar(const SnackBar(content: Text('الخريطة ستتوفر قريباً')));
-  }
-
   @override
   Widget build(BuildContext context) {
     if (_cityPreview) return const CityEmployeeHomeScreen();
@@ -137,7 +132,7 @@ class _EmployeeHomeScreenState extends State<EmployeeHomeScreen> {
                   ),
                   const SizedBox(height: 20),
                   FilledButton.icon(
-                    onPressed: _comingSoon,
+                    onPressed: () => context.go('/map'),
                     icon: const Icon(Icons.map_outlined),
                     label: const Text('عرض الخريطة'),
                   ),

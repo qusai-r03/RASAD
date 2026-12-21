@@ -25,15 +25,10 @@ class EmployeeShell extends StatelessWidget {
         selectedIndex: selectedIndex,
         onHome: () => context.go('/dashboard'),
         onReports: () => context.go('/reports'),
-        onMap: () => _comingSoon(context),
+        onMap: () => context.go('/map'),
         onProfile: () => context.go('/profile'),
       ),
     );
   }
 
-  void _comingSoon(BuildContext context) {
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(const SnackBar(content: Text('خريطة الموظف ستتوفر قريباً')));
-  }
 }

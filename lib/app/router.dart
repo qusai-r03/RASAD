@@ -61,10 +61,10 @@ final GoRouter appRouter = GoRouter(
       return '/login';
     }
 
-    // Citizen map.
+    // Shared map.
     if (path == '/map') {
       if (role == null) return '/login';
-      if (role != UserRole.citizen) return '/dashboard';
+      if (role != UserRole.citizen && role != UserRole.employee) return '/dashboard';
     }
 
     // Local report submission.
@@ -136,19 +136,19 @@ final GoRouter appRouter = GoRouter(
       },
 
       routes: [
-        // Citizen map.
+        // Shared map.
         GoRoute(
           path: '/map',
           builder: (context, state) {
-            final citizenId = roleService.getCurrentUser()?.id;
+            final viewerId = roleService.getCurrentUser()?.id;
 
-            if (citizenId == null) {
+            if (viewerId == null) {
               return const Scaffold(
                 body: Center(child: Text('Not authenticated')),
               );
             }
 
-            return MapScreen(key: ValueKey(citizenId), citizenId: citizenId);
+            return MapScreen(key: ValueKey(viewerId), viewerId: viewerId);
           },
         ),
 

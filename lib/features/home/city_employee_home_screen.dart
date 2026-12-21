@@ -53,11 +53,6 @@ class _CityEmployeeHomeScreenState extends State<CityEmployeeHomeScreen> {
     }
   }
 
-  void _comingSoon() {
-    ScaffoldMessenger.of(context)
-        .showSnackBar(const SnackBar(content: Text('الخريطة ستتوفر قريباً')));
-  }
-
   String _normalizeStatus(String? status) {
     return (status ?? '').trim().toLowerCase().replaceAll(
       RegExp(r'[\s_-]+'),
@@ -253,7 +248,7 @@ class _CityEmployeeHomeScreenState extends State<CityEmployeeHomeScreen> {
 
                     // Map Button
                     FilledButton.icon(
-                      onPressed: _comingSoon,
+                      onPressed: () => context.go('/map'),
                       icon: const Icon(Icons.map_outlined),
                       label: const Text('عرض الخريطة'),
                     ),
