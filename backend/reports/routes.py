@@ -19,6 +19,7 @@ from fastapi.security import (
     HTTPBearer,
 )
 from firebase_admin import auth, firestore
+from google.api_core.exceptions import Forbidden, InvalidArgument, Unauthenticated
 from starlette.concurrency import run_in_threadpool
 
 from backend.reports.correction_images import validate_image
@@ -45,6 +46,10 @@ router = APIRouter(
 security = HTTPBearer()
 
 MAX_IMAGE_SIZE = 5 * 1024 * 1024
+
+REPORT_CATEGORIES = frozenset({"pothole", "garbage", "damaged_sidewalk", "stray_dogs"})
+# Existing manual clients still offer these two report types.
+MANUAL_CATEGORIES = REPORT_CATEGORIES | {"street_light", "water_leak"}
 
 ALLOWED_IMAGE_TYPES = {
     "image/jpeg",
@@ -138,7 +143,8 @@ async def create_report(
     # 3. Validate report information.
     category = category.strip()
 
-    if not category or len(category) > 100:
+    allowed = REPORT_CATEGORIES if predictionId is not None else MANUAL_CATEGORIES
+    if category not in allowed:
         raise HTTPException(
             status_code=400,
             detail="Invalid category",
@@ -360,10 +366,9 @@ async def create_report(
 
     # 10. Save report to Firestore.
     try:
-        report_ref.set(report_data)
-
-    except Exception as exc:
-        # Remove uploaded image if Firestore saving fails.
+        await run_in_threadpool(report_ref.set, report_data)
+    except (Forbidden, InvalidArgument, Unauthenticated) as exc:
+        # A definitive refusal means this upload is unused.
         try:
             cloudinary.uploader.destroy(
                 uploaded["public_id"],
@@ -375,6 +380,23 @@ async def create_report(
         raise HTTPException(
             status_code=500,
             detail="Failed to save report in Firestore",
+        ) from exc
+
+    except Exception as exc:
+        # A timeout can arrive after Firestore committed. Preserve the image
+        # unless the write was definitively refused.
+        try:
+            snapshot = await run_in_threadpool(report_ref.get)
+            saved = snapshot.to_dict() if snapshot.exists else None
+        except Exception:
+            saved = None
+        if (saved and saved.get("citizenId") == citizen_id
+                and saved.get("reportId") == report_ref.id
+                and saved.get("imageUrl") == uploaded["secure_url"]):
+            return response_for(saved)
+        raise HTTPException(
+            status_code=503,
+            detail="Save unconfirmed. Check your reports before resubmitting.",
         ) from exc
 
     # 11. Return successful report submission.
