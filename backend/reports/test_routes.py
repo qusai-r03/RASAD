@@ -168,10 +168,104 @@ class ReportCreationTests(unittest.TestCase):
         self.report_document.set.assert_called_once()
         return self.report_document.set.call_args.args[0]
 
-    def test_unknown_and_retired_values_rejected_before_upload(self):
-        for key in ("Roads", "unknown", "water_leak", "street_light"):
-            with self.subTest(key=key):
-                self.assertEqual(self.submit(category=key).status_code, 400)
+    def test_unknown_categories_rejected_before_upload(self):
+        for category in ("unknown", "Roads", "unsupported", "   "):
+            for extra in ({}, {"predictionId": "a" * 43}):
+                with self.subTest(category=category, prediction=bool(extra)):
+                    self.assertEqual(self.submit(category=category, **extra).status_code, 400)
+        self.geographic_service_factory.assert_not_called()
+        self.upload_image.assert_not_called()
+
+    def test_legacy_categories_are_manual_only(self):
+        for category in ("street_light", "water_leak"):
+            with self.subTest(category=category):
+                self.assertEqual(self.submit(category=category).status_code, 200)
+                response = self.submit(category=category, predictionId="a" * 43)
+                self.assertEqual(response.status_code, 400)
+        self.assertEqual(self.upload_image.call_count, 2)
+
+    def test_full_prediction_record_for_all_citizen_selections(self):
+        from datetime import datetime, timedelta, timezone
+        from backend.ai.firestore_receipts import image_digest
+
+        previous = self.db.collection.side_effect
+        receipts = MagicMock()
+        self.db.collection.side_effect = lambda name: (
+            receipts if name == "aiPredictionReceipts" else previous(name)
+        )
+        receipt = receipts.document.return_value
+        receipt.get.return_value.to_dict.return_value = {
+            "citizenId": "test-citizen",
+            "imageDigest": image_digest(valid_report_jpeg()),
+            "usedAt": None, "reportId": None,
+            "expiresAt": datetime.now(timezone.utc) + timedelta(minutes=5),
+            "prediction": {"category": "garbage", "severity": "high", "confidence": 0.91},
+        }
+        self.report_document.path = "reports/test-report-001"
+        # Run the transaction body with an isolated mock transaction.
+        with patch("backend.reports.prediction_submission.firestore.transactional",
+                   side_effect=lambda function: function):
+            for selected in ("garbage", "pothole", "stray_dogs", "damaged_sidewalk"):
+                with self.subTest(selected=selected):
+                    tx = MagicMock()
+                    self.db.transaction.return_value = tx
+                    result = self.submit(category=selected, predictionId="a"*43,
+                                         aiPredictedCategory="pothole", aiConfidence="1",
+                                         officialCategory="stray_dogs", priority="low")
+                    self.assertEqual(result.status_code, 200, result.text)
+                    tx.create.assert_called_once()
+                    tx.update.assert_called_once()
+                    saved = tx.create.call_args.args[1]
+                    expected = {
+                        "reportId": "test-report-001", "citizenId": "test-citizen",
+                        "imageUrl": "https://example.com/test-image.jpg",
+                        "cityId": "amman", "areaId": "jubaiha",
+                        "category": selected, "citizenSelectedCategory": selected,
+                        "aiPredictedCategory": "garbage", "aiConfidence": 0.91,
+                        "aiSeverity": "high", "suggestedPriority": "high",
+                        "officialCategory": None, "priority": "medium",
+                        "reviewStatus": "awaiting_review", "status": "pending",
+                        "description": "Damaged road", "latitude": 0.5, "longitude": 0.5,
+                    }
+                    for key, value in expected.items():
+                        self.assertEqual(saved[key], value, key)
+                    self.assertIn("createdAt", saved)
+                    self.assertEqual(tx.update.call_args.args[1]["reportId"], saved["reportId"])
+                    self.assertNotIn("predictionId", saved)
+        self.report_document.set.assert_not_called()
+
+    def test_manual_submission_ignores_forged_ai_fields(self):
+        response = self.submit(aiPredictedCategory="garbage", aiConfidence="1",
+                               suggestedPriority="high", officialCategory="garbage")
+        self.assertEqual(response.status_code, 200)
+        data = self.saved_report()
+        self.assertIsNone(data["aiPredictedCategory"])
+        self.assertIsNone(data["officialCategory"])
+        self.assertNotIn("aiConfidence", data)
+        self.assertNotIn("suggestedPriority", data)
+
+    def test_invalid_reference_stops_before_upload(self):
+        response = self.submit(predictionId="!" * 43)
+        self.assertEqual(response.status_code, 409)
+        self.upload_image.assert_not_called()
+        self.geographic_service_factory.assert_not_called()
+
+    @patch("backend.reports.routes.PredictionSubmission")
+    def test_prediction_uses_transaction_path(self, cls):
+        prediction = cls.return_value
+        prediction.prior_result.return_value = None
+        prediction.save.return_value = None
+        response = self.submit(predictionId="a" * 43)
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(cls.call_args.args[1:4], ("a" * 43, "test-citizen", valid_report_jpeg()))
+        prediction.save.assert_called_once()
+        self.report_document.set.assert_not_called()
+
+    @patch("backend.reports.routes.PredictionSubmission")
+    def test_lost_response_retry_skips_second_upload(self, cls):
+        cls.return_value.prior_result.return_value = {"reportId": "prior"}
+        response = self.submit(predictionId="a" * 43)
+        self.assertEqual(response.json()["reportId"], "prior")
         self.upload_image.assert_not_called()
         self.report_document.set.assert_not_called()
 
@@ -346,10 +440,25 @@ class ReportCreationTests(unittest.TestCase):
         self.assertEqual(response.status_code, 502)
         self.report_document.set.assert_not_called()
 
-    def test_firestore_failure_cleans_up_image(self):
-        self.report_document.set.side_effect = RuntimeError(
-            "Firestore unavailable"
+    def test_lost_manual_save_response_keeps_committed_image(self):
+        self.report_document.set.side_effect = TimeoutError()
+        self.report_document.get.return_value.to_dict.side_effect = (
+            lambda: self.report_document.set.call_args.args[0]
         )
+        result = self.submit()
+        self.assertEqual(result.status_code, 200)
+        self.assertEqual(result.json()["reportId"], "test-report-001")
+        self.destroy_image.assert_not_called()
+
+    def test_uncertain_manual_save_keeps_image(self):
+        self.report_document.set.side_effect = TimeoutError()
+        self.report_document.get.side_effect = TimeoutError()
+        self.assertEqual(self.submit().status_code, 503)
+        self.destroy_image.assert_not_called()
+
+    def test_firestore_failure_cleans_up_image(self):
+        from google.api_core.exceptions import Forbidden
+        self.report_document.set.side_effect = Forbidden("Write refused")
 
         response = self.submit()
 

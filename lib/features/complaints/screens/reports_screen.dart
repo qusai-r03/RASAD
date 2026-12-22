@@ -78,13 +78,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
 
   String _status(ReportModel report) {
     if (!_cityMode) return report.normalizedStatus;
-    final review = report.reviewStatus;
-    if (review == 'rejected') return 'rejected';
-    if (review == null || review == 'pending' || review == 'awaiting_review') {
-      return 'awaiting_review';
-    }
-    if (review != 'approved') return 'unknown';
-    return report.normalizedStatus;
+    return report.effectiveDisplayStatus;
   }
 
   @override

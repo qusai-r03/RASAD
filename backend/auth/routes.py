@@ -1,26 +1,54 @@
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Header, HTTPException
+from fastapi.exceptions import RequestValidationError
+from fastapi.routing import APIRoute
 from firebase_admin import auth, firestore
 from google.cloud.firestore_v1.base_query import FieldFilter
-from pydantic import BaseModel
 
-from backend.auth.schemas import CitizenRegistrationRequest
+from backend.auth.schemas import (
+    CitizenRegistrationRequest,
+    CompleteCitizenRegistrationRequest,
+    GovernmentVerificationResponse,
+)
 from backend.auth.government_service import verify_government_citizen
+from backend.auth.registration_recovery import (
+    registration_already_completed,
+)
+from backend.auth.registration_authorization import (
+    InvalidRegistrationAuthorization,
+    authorization_reference,
+    create_authorization,
+)
+from fastapi import Response
 
-
-router = APIRouter(
-    prefix="/auth",
-    tags=["Authentication"],
+from backend.auth.registration_store import (
+    RegistrationConflict,
+    register_citizen,
 )
 
 
-class CompleteCitizenRegistrationRequest(BaseModel):
-    firstName: str
-    lastName: str
-    dateOfBirth: str
-    nationalId: str
-    phoneNumber: str
+class RegistrationRoute(APIRoute):
+    def get_route_handler(self):
+        handler = super().get_route_handler()
+
+        async def protected_handler(request):
+            try:
+                return await handler(request)
+            except RequestValidationError:
+                raise HTTPException(
+                    status_code=422,
+                    detail="Invalid registration request",
+                ) from None
+
+        return protected_handler
+
+
+router = APIRouter(
+    route_class=RegistrationRoute,
+    prefix="/auth",
+    tags=["Authentication"],
+)
 
 
 def national_id_already_registered(national_id: str) -> bool:
@@ -46,31 +74,30 @@ def national_id_already_registered(national_id: str) -> bool:
     return False
 
 
-@router.post("/verify-citizen")
+@router.post(
+    "/verify-citizen",
+    response_model=GovernmentVerificationResponse,
+)
 def verify_citizen(data: CitizenRegistrationRequest):
-
-    if data.password != data.confirmPassword:
-        raise HTTPException(
-            status_code=400,
-            detail="Passwords do not match",
+    try:
+        verified = verify_government_citizen(
+            national_id=data.nationalId,
+            first_name=data.firstName,
+            last_name=data.lastName,
+            date_of_birth=data.dateOfBirth,
         )
 
-    # Check existing citizen and employee accounts.
-    if national_id_already_registered(data.nationalId):
-        raise HTTPException(
-            status_code=409,
-            detail="An account already exists with this National ID",
+        registered = national_id_already_registered(
+            data.nationalId
         )
 
-    # Verify citizen information against the government database.
-    verified = verify_government_citizen(
-        national_id=data.nationalId,
-        first_name=data.firstName,
-        last_name=data.lastName,
-        date_of_birth=data.dateOfBirth.isoformat(),
-    )
+    except Exception:
+        raise HTTPException(
+            status_code=503,
+            detail="Registration verification unavailable",
+        ) from None
 
-    if not verified:
+    if not verified or registered:
         raise HTTPException(
             status_code=400,
             detail="Registration details could not be verified",
@@ -82,10 +109,143 @@ def verify_citizen(data: CitizenRegistrationRequest):
     }
 
 
+@router.post("/authorize-citizen")
+def authorize_citizen(
+    data: CompleteCitizenRegistrationRequest,
+    response: Response,
+    authorization: str = Header(...),
+):
+    response.headers["Cache-Control"] = "no-store"
+    response.headers["Pragma"] = "no-cache"
+
+    if not authorization.startswith("Bearer "):
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid authorization",
+        )
+
+    token = authorization.removeprefix("Bearer ").strip()
+
+    if not token or any(char.isspace() for char in token):
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid authorization",
+        )
+
+    try:
+        decoded = auth.verify_id_token(
+            token,
+            check_revoked=True,
+        )
+
+        uid = decoded["uid"]
+        firebase_user = auth.get_user(uid)
+
+    except Exception:
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid Firebase token",
+        ) from None
+
+    provider = decoded.get("firebase", {}).get(
+        "sign_in_provider"
+    )
+
+    if provider != "phone":
+        raise HTTPException(
+            status_code=403,
+            detail="Phone verification required",
+        )
+
+    auth_time = decoded.get("auth_time")
+    now = datetime.now(timezone.utc).timestamp()
+
+    if (
+        type(auth_time) not in (int, float)
+        or not 0 <= now - auth_time <= 300
+    ):
+        raise HTTPException(
+            status_code=403,
+            detail="Recent phone verification required",
+        )
+
+    if (
+        firebase_user.phone_number != data.phoneNumber
+        or decoded.get("phone_number") != data.phoneNumber
+    ):
+        raise HTTPException(
+            status_code=403,
+            detail="Verified phone number does not match",
+        )
+
+    expected_email = f"{data.nationalId}@rasd.invalid"
+
+    if firebase_user.email not in (None, expected_email):
+        raise HTTPException(
+            status_code=403,
+            detail="Registration identity mismatch",
+        )
+
+    try:
+        verified = verify_government_citizen(
+            national_id=data.nationalId,
+            first_name=data.firstName,
+            last_name=data.lastName,
+            date_of_birth=data.dateOfBirth,
+        )
+
+        if not verified:
+            raise HTTPException(
+                status_code=400,
+                detail="Registration details could not be verified",
+            )
+
+        db = firestore.client()
+
+        citizen = db.collection("citizens").document(uid).get()
+        employee = db.collection("employees").document(uid).get()
+
+        if (
+            citizen.exists
+            or employee.exists
+            or national_id_already_registered(data.nationalId)
+        ):
+            raise HTTPException(
+                status_code=409,
+                detail="Registration could not be authorized",
+            )
+
+        registration_token, record = create_authorization(
+            uid,
+            data,
+        )
+
+        authorization_reference(db, uid).set(record)
+
+    except HTTPException:
+        raise
+
+    except Exception:
+        raise HTTPException(
+            status_code=503,
+            detail="Registration service unavailable",
+        ) from None
+
+    return {
+        "authorized": True,
+        "registrationAuthorization": registration_token,
+        "expiresIn": 300,
+    }
+
+
 @router.post("/complete-citizen")
 def complete_citizen_registration(
     data: CompleteCitizenRegistrationRequest,
     authorization: str = Header(...),
+    registration_authorization: str | None = Header(
+        default=None,
+        alias="X-Registration-Authorization",
+    ),
 ):
 
     # Require a Firebase ID token.
@@ -112,26 +272,48 @@ def complete_citizen_registration(
             detail="Invalid Firebase token",
         )
 
-    # Require recent Firebase phone authentication.
     firebase_data = decoded.get("firebase", {})
+    provider = firebase_data.get("sign_in_provider")
 
-    if firebase_data.get("sign_in_provider") != "phone":
-        raise HTTPException(
-            status_code=403,
-            detail="Phone verification required",
-        )
+    if registration_authorization is not None:
+        if provider not in ("password", "phone"):
+            raise HTTPException(
+                status_code=403,
+                detail="Unsupported authentication provider",
+            )
 
-    authentication_time = decoded.get("auth_time", 0)
+        if (
+            len(registration_authorization) != 43
+            or not registration_authorization.isascii()
+            or not all(
+                char.isalnum() or char in "-_"
+                for char in registration_authorization
+            )
+        ):
+            raise HTTPException(
+                status_code=403,
+                detail="Invalid registration authorization",
+            )
 
-    current_time = datetime.now(
-        timezone.utc
-    ).timestamp()
+    else:
+        # Preserve the original recent phone authentication flow.
+        if provider != "phone":
+            raise HTTPException(
+                status_code=403,
+                detail="Phone verification required",
+            )
 
-    if current_time - authentication_time > 600:
-        raise HTTPException(
-            status_code=403,
-            detail="Recent phone verification required",
-        )
+        authentication_time = decoded.get("auth_time")
+        current_time = datetime.now(timezone.utc).timestamp()
+
+        if (
+            type(authentication_time) not in (int, float)
+            or not 0 <= current_time - authentication_time <= 600
+        ):
+            raise HTTPException(
+                status_code=403,
+                detail="Recent phone verification required",
+            )
 
     # Check that the verified phone belongs to the user.
     if firebase_user.phone_number != data.phoneNumber:
@@ -175,58 +357,51 @@ def complete_citizen_registration(
             detail="Government identity verification failed",
         )
 
-    db = firestore.client()
-
-    # Check citizens and employees for duplicate National IDs.
-    if national_id_already_registered(data.nationalId):
-        raise HTTPException(
-            status_code=409,
-            detail="National ID already registered",
-        )
-
-    # Citizen document uses the Firebase Authentication UID.
-    citizen_ref = (
-        db.collection("citizens")
-        .document(uid)
-    )
-
-    transaction = db.transaction()
-
-    @firestore.transactional
-    def save_citizen(transaction):
-
-        existing_citizen = citizen_ref.get(
-            transaction=transaction
-        )
-
-        # Prevent overwriting an existing citizen account.
-        if existing_citizen.exists:
-            raise HTTPException(
-                status_code=409,
-                detail="Citizen account already exists",
+    try:
+        if registration_authorization is None:
+            register_citizen(
+                firestore.client(),
+                uid,
+                data,
+            )
+        else:
+            register_citizen(
+                firestore.client(),
+                uid,
+                data,
+                registration_token=registration_authorization,
             )
 
-        citizen_data = {
-            "uid": uid,
-            "nationalId": data.nationalId,
-            "firstName": data.firstName.strip(),
-            "lastName": data.lastName.strip(),
-            "dateOfBirth": data.dateOfBirth,
-            "phoneNumber": data.phoneNumber,
-            "phoneVerified": True,
-            "role": "citizen",
-            "accountStatus": "active",
-            "identityVerificationStatus": "verified",
-            "createdAt": firestore.SERVER_TIMESTAMP,
-        }
+    except InvalidRegistrationAuthorization:
+        raise HTTPException(
+            status_code=403,
+            detail="Invalid or expired registration authorization",
+        ) from None
 
-        # Save citizen account to Firestore.
-        transaction.set(
-            citizen_ref,
-            citizen_data,
-        )
+    except RegistrationConflict:
+        try:
+            completed = registration_already_completed(
+                firestore.client(),
+                uid,
+                data,
+            )
+        except Exception:
+            raise HTTPException(
+                status_code=503,
+                detail="Registration service unavailable",
+            ) from None
 
-    save_citizen(transaction)
+        if completed is not True:
+            raise HTTPException(
+                status_code=409,
+                detail="Registration could not be completed",
+            ) from None
+
+    except Exception:
+        raise HTTPException(
+            status_code=503,
+            detail="Registration service unavailable",
+        ) from None
 
     return {
         "success": True,

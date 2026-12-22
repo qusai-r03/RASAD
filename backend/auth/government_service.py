@@ -1,40 +1,48 @@
 import re
+from datetime import date, datetime, timezone
+from unicodedata import normalize
 
 import firebase_admin
 from firebase_admin import firestore
+from google.cloud.firestore_v1.base_query import FieldFilter
+
+
+def _name(value):
+    if not isinstance(value, str) or len(value) > 100:
+        return ""
+    return " ".join(normalize("NFC", value).casefold().split())
 
 
 def verify_government_citizen(
-    national_id: str,
-    first_name: str,
-    last_name: str,
-    date_of_birth: str,
+    national_id: str, first_name: str, last_name: str, date_of_birth: str
 ) -> bool:
-
-    if not re.fullmatch(r"[0-9]{10}", national_id):
+    if not isinstance(national_id, str) or not re.fullmatch(r"[0-9]{10}", national_id):
+        return False
+    first, last = _name(first_name), _name(last_name)
+    if not first or not last or not isinstance(date_of_birth, str):
+        return False
+    try:
+        dob = date.fromisoformat(date_of_birth)
+    except ValueError:
+        return False
+    if dob.isoformat() != date_of_birth or dob > datetime.now(timezone.utc).date():
         return False
 
-    government_app = firebase_admin.get_app("government")
-    db = firestore.client(app=government_app)
-
+    app = firebase_admin.get_app("government")
+    db = firestore.client(app=app)
     records = (
         db.collection("gov_citizens")
-        .where("nationalId", "==", national_id)
+        .where(filter=FieldFilter("nationalId", "==", national_id))
         .limit(2)
         .get()
     )
-
-    # Reject missing or duplicate government records.
     if len(records) != 1:
         return False
-
-    citizen = records[0].to_dict()
-
-    def normalize(value):
-        return " ".join(str(value or "").strip().casefold().split())
-
+    row = records[0].to_dict()
     return (
-        normalize(citizen.get("firstName")) == normalize(first_name)
-        and normalize(citizen.get("lastName")) == normalize(last_name)
-        and citizen.get("dateOfBirth") == date_of_birth
+        isinstance(row, dict)
+        and row.get("nationalId") == national_id
+        and _name(row.get("firstName")) == first
+        and _name(row.get("lastName")) == last
+        and row.get("dateOfBirth") == date_of_birth
     )

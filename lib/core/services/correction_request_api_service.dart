@@ -9,9 +9,7 @@ import 'package:http_parser/http_parser.dart';
 
 import '../config/city_runtime.dart';
 
-const correctionApiEnabled =
-    CityRuntime.corrections &&
-    bool.fromEnvironment('ENABLE_CORRECTION_IMAGE_API');
+const correctionApiEnabled = CityRuntime.correctionApiEnabled;
 
 class CorrectionApiException implements Exception {
   final String message;
@@ -50,7 +48,7 @@ class CorrectionImageResult {
 class CorrectionRequestApiService {
   static const int maxImageBytes = 5 * 1024 * 1024;
 
-  static const Duration _timeout = Duration(seconds: 60);
+  static const Duration _timeout = Duration(seconds: 90);
 
   static const Set<String> _allowedReasons = {
     'incorrect_category',
@@ -119,7 +117,7 @@ class CorrectionRequestApiService {
       requestId: requestId,
       emulator: CityRuntime.useEmulators,
       android: !kIsWeb && defaultTargetPlatform == TargetPlatform.android,
-      baseUrl: const String.fromEnvironment('RASD_API_URL'),
+      baseUrl: CityRuntime.apiBaseUrl,
     );
   }
 

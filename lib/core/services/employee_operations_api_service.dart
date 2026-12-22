@@ -7,9 +7,7 @@ import 'package:http/http.dart' as http;
 
 import '../config/city_runtime.dart';
 
-const employeeOperationsApiEnabled =
-    CityRuntime.operations &&
-    bool.fromEnvironment('ENABLE_EMPLOYEE_OPERATIONS_API');
+const employeeOperationsApiEnabled = CityRuntime.employeeOperationsApiEnabled;
 
 class EmployeeOperationsApiException implements Exception {
   final String message;
@@ -98,7 +96,7 @@ class EmployeeOperationsApiService {
     final uri = buildEndpoint(
       emulator: CityRuntime.useEmulators,
       android: !kIsWeb && defaultTargetPlatform == TargetPlatform.android,
-      baseUrl: const String.fromEnvironment('RASD_API_URL'),
+      baseUrl: CityRuntime.apiBaseUrl,
       reportId: reportId,
       operation: operation,
     );
@@ -118,10 +116,10 @@ class EmployeeOperationsApiService {
     try {
       final streamed = await client
           .send(request)
-          .timeout(const Duration(seconds: 60));
+          .timeout(const Duration(seconds: 90));
 
       final response = await http.Response.fromStream(streamed)
-          .timeout(const Duration(seconds: 60));
+          .timeout(const Duration(seconds: 90));
 
       if (auth.currentUser?.uid != user.uid) {
         throw const EmployeeOperationsApiException(

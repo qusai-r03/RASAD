@@ -198,15 +198,12 @@ class _ReportDetailsScreenState extends State<ReportDetailsScreen> {
 
   Widget _buildReportDetails(ReportModel report) {
     final imageUrl = report.imageUrl;
-    final awaitingReview =
-        report.reviewStatus == null ||
-        report.reviewStatus == 'pending' ||
-        report.reviewStatus == 'awaiting_review';
+    final awaitingReview = report.isAwaitingReview;
     final status = report.reviewStatus == 'rejected'
         ? 'rejected'
-        : CityRuntime.review && awaitingReview
-        ? 'awaiting_review'
-        : report.status;
+        : CityRuntime.review
+        ? report.effectiveDisplayStatus
+        : report.normalizedStatus;
     final location = [
       report.cityName,
       report.effectiveAreaName,
@@ -310,6 +307,13 @@ class _ReportDetailsScreenState extends State<ReportDetailsScreen> {
               ),
             ),
 
+            if (_isEmployee && report.hasLegacyOperationalStatus)
+              _reportSection('بلاغ سابق', Icons.history, [
+                const Text('الحالة المسجلة محفوظة دون افتراض قرار اعتماد.'),
+                if (report.normalizedStatus == 'resolved' &&
+                    report.resolvedAt == null)
+                  const Text('تاريخ الإنجاز غير متوفر.'),
+              ]),
             _reportSection('المراجعة والتصنيف', Icons.fact_check_outlined, [
               ReportCategoryComparison(
                 aiPrediction: report.aiPredictedCategory,
@@ -332,6 +336,7 @@ class _ReportDetailsScreenState extends State<ReportDetailsScreen> {
               if (_isEmployee && awaitingReview && !CityRuntime.review)
                 const Text('حفظ قرارات المراجعة غير مفعّل في هذه النسخة.'),
               if (_isEmployee &&
+                  !report.hasLegacyOperationalStatus &&
                   ((!CityRuntime.city && report.reviewStatus != 'rejected') ||
                       (report.reviewStatus == 'approved' &&
                           CityRuntime.edits))) ...[

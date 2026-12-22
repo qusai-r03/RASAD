@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 
 class ResetPasswordScreen extends StatefulWidget {
-  const ResetPasswordScreen({super.key});
+  final Future<void> Function(String) onReset;
+  const ResetPasswordScreen({super.key, required this.onReset});
 
   @override
   State<ResetPasswordScreen> createState() => _ResetPasswordScreenState();
@@ -50,23 +51,28 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
     return null;
   }
 
-  void submitReset() {
+  bool _saving = false;
+
+  Future<void> submitReset() async {
     FocusScope.of(context).unfocus();
-
-    if (!_formKey.currentState!.validate()) {
-      return;
+    if (_saving || !_formKey.currentState!.validate()) return;
+    setState(() => _saving = true);
+    try {
+      await widget.onReset(passwordController.text);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('تم تغيير كلمة المرور. سجّل الدخول بكلمة المرور الجديدة.')),
+      );
+      Navigator.of(context).popUntil((route) => route.isFirst);
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('تعذر تأكيد تغيير كلمة المرور. تحقق من الاتصال أو اطلب رمزًا جديدًا.')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
     }
-
-    // UI demonstration only.
-    // No password is changed in Firebase.
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text(
-          'البيانات صحيحة، لكن تغيير كلمة المرور '
-          'الحقيقي بانتظار ربط Firebase.',
-        ),
-      ),
-    );
   }
 
   @override
@@ -295,7 +301,7 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
                             const SizedBox(height: 15),
 
                             const Text(
-                              'وضع تجريبي: لن يتم تغيير كلمة مرور أي حساب.',
+                              'اختر كلمة مرور جديدة خلال خمس دقائق من التحقق.',
                               textAlign: TextAlign.center,
                               style: TextStyle(
                                 color: Colors.deepOrange,
@@ -309,7 +315,7 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
                             SizedBox(
                               height: 55,
                               child: ElevatedButton(
-                                onPressed: submitReset,
+                                onPressed: _saving ? null : submitReset,
                                 style: ElevatedButton.styleFrom(
                                   backgroundColor: blue,
                                   foregroundColor: Colors.white,

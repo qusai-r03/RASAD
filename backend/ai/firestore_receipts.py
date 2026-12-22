@@ -1,6 +1,4 @@
-"""Proposed durable AI receipt adapter.
-
-Not connected to production routes.
+"""Durable prediction storage for hosted report submission.
 The caller must use a Firestore transaction and must finish
 authorization and other reads before staging these writes.
 """
@@ -70,10 +68,8 @@ class FirestorePredictionReceipts:
         self.clock = clock
 
     def _document(self, reference):
-        return (
-            self.db.collection(COLLECTION)
-            .document(reference_digest(reference))
-        )
+        digest = reference_digest(reference)
+        return self.db.collection(COLLECTION).document(digest)
 
     def issue(self, uid, image, prediction):
         if not valid_uid(uid):
@@ -114,6 +110,7 @@ class FirestorePredictionReceipts:
         image,
         report_ref,
         report_data,
+        *, submission_key=None,
     ):
         """Stage report creation and receipt consumption.
 
@@ -206,6 +203,7 @@ class FirestorePredictionReceipts:
         trusted_fields = {
             "aiPredictedCategory":
                 result["aiPredictedCategory"],
+            "aiSeverity": result["severity"],
             "aiConfidence":
                 result["aiConfidence"],
             "suggestedPriority":
@@ -225,6 +223,7 @@ class FirestorePredictionReceipts:
             {
                 "usedAt": now,
                 "reportId": report_ref.id,
+                **({"submissionKey": submission_key} if submission_key else {}),
             },
         )
 

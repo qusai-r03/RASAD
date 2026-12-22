@@ -99,7 +99,7 @@ Future<List<MapPin>> readMapPages(
 }
 
 Future<List<MapPin>> loadMap(String viewerId, http.Client client) async {
-  const base = String.fromEnvironment('RASD_API_URL');
+  const base = CityRuntime.apiBaseUrl;
   final endpoint = submissionEndpoint(
     emulator: CityRuntime.useEmulators,
     baseUrl: base,

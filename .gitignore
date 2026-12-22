@@ -109,3 +109,7 @@ government-deployed-*.rules
 firebase-debug*.log
 firestore-debug*.log
 ui-debug*.log
+
+# RASD hosted backend credentials
+rasd-backend.json
+rasd-backend-*.json

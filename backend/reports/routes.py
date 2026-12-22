@@ -19,10 +19,14 @@ from fastapi.security import (
     HTTPBearer,
 )
 from firebase_admin import auth, firestore
+from google.api_core.exceptions import Forbidden, InvalidArgument, Unauthenticated
 from starlette.concurrency import run_in_threadpool
 
-from backend.reports.categories import VALID_CATEGORIES
+from backend.reports.categories import VALID_CATEGORIES, READABLE_CATEGORIES
 from backend.reports.correction_images import validate_image
+from backend.reports.prediction_submission import (
+    InvalidPredictionReference, PredictionSubmission, response_for, submission_key,
+)
 
 from backend.geography.service import (
     AmbiguousLocationError,
@@ -43,6 +47,10 @@ router = APIRouter(
 security = HTTPBearer()
 
 MAX_IMAGE_SIZE = 5 * 1024 * 1024
+
+REPORT_CATEGORIES = VALID_CATEGORIES
+# Existing manual clients still offer these two report types.
+MANUAL_CATEGORIES = READABLE_CATEGORIES
 
 ALLOWED_IMAGE_TYPES = {
     "image/jpeg",
@@ -92,6 +100,7 @@ async def create_report(
     longitude: float = Form(...),
     image: UploadFile = File(...),
     credentials: HTTPAuthorizationCredentials = Depends(security),
+    predictionId: str | None = Form(None, min_length=43, max_length=43),
 ):
     # 1. Verify Firebase authentication.
     token = credentials.credentials
@@ -135,7 +144,8 @@ async def create_report(
     # 3. Validate report information.
     category = category.strip()
 
-    if category not in VALID_CATEGORIES:
+    allowed = REPORT_CATEGORIES if predictionId is not None else MANUAL_CATEGORIES
+    if category not in allowed:
         raise HTTPException(
             status_code=400,
             detail="Invalid category",
@@ -189,6 +199,21 @@ async def create_report(
             status_code=400,
             detail="Detected image format does not match MIME type",
         )
+
+    prediction = None
+    if predictionId is not None:
+        try:
+            prediction = PredictionSubmission(
+                db, predictionId, citizen_id, image_data,
+                submission_key(citizen_id, image_data, category, description, latitude, longitude),
+            )
+            prior = await run_in_threadpool(prediction.prior_result)
+            if prior is not None:
+                return prior
+        except InvalidPredictionReference:
+            raise HTTPException(409, "Prediction unavailable. Confirm manual submission.") from None
+        except Exception:
+            raise HTTPException(503, "Prediction check unavailable") from None
 
     # 4. Identify the city and optional area.
     #
@@ -315,12 +340,36 @@ async def create_report(
         geographic_assignment.to_firestore_fields()
     )
 
+    if prediction is not None:
+        # Each attempt owns its own upload. Never remove an image on an
+        # ambiguous commit failure, as the transaction may have succeeded.
+        def discard_attempt():
+            try:
+                cloudinary.uploader.destroy(uploaded["public_id"], resource_type="image")
+            except Exception:
+                pass
+
+        try:
+            prior = await run_in_threadpool(prediction.save, report_ref, report_data)
+        except InvalidPredictionReference:
+            await run_in_threadpool(discard_attempt)
+            raise HTTPException(409, "Prediction unavailable. Confirm manual submission.") from None
+        except HTTPException:
+            await run_in_threadpool(discard_attempt)
+            raise
+        except Exception:
+            raise HTTPException(503, "Retry this submission with the same prediction ID") from None
+        if prior is not None:
+            if prior["reportId"] != report_ref.id:
+                await run_in_threadpool(discard_attempt)
+            return prior
+        return response_for(report_data)
+
     # 10. Save report to Firestore.
     try:
-        report_ref.set(report_data)
-
-    except Exception as exc:
-        # Remove uploaded image if Firestore saving fails.
+        await run_in_threadpool(report_ref.set, report_data)
+    except (Forbidden, InvalidArgument, Unauthenticated) as exc:
+        # A definitive refusal means this upload is unused.
         try:
             cloudinary.uploader.destroy(
                 uploaded["public_id"],
@@ -332,6 +381,23 @@ async def create_report(
         raise HTTPException(
             status_code=500,
             detail="Failed to save report in Firestore",
+        ) from exc
+
+    except Exception as exc:
+        # A timeout can arrive after Firestore committed. Preserve the image
+        # unless the write was definitively refused.
+        try:
+            snapshot = await run_in_threadpool(report_ref.get)
+            saved = snapshot.to_dict() if snapshot.exists else None
+        except Exception:
+            saved = None
+        if (saved and saved.get("citizenId") == citizen_id
+                and saved.get("reportId") == report_ref.id
+                and saved.get("imageUrl") == uploaded["secure_url"]):
+            return response_for(saved)
+        raise HTTPException(
+            status_code=503,
+            detail="Save unconfirmed. Check your reports before resubmitting.",
         ) from exc
 
     # 11. Return successful report submission.

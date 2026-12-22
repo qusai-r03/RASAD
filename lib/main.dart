@@ -8,10 +8,7 @@ import 'app/app.dart';
 import 'core/config/city_runtime.dart';
 import 'firebase_options.dart';
 
-const bool useFirebaseEmulators = bool.fromEnvironment(
-  'USE_FIREBASE_EMULATORS',
-  defaultValue: false,
-);
+const bool useFirebaseEmulators = CityRuntime.useEmulators;
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -31,7 +28,9 @@ Future<void> main() async {
   );
 
   if (!CityRuntime.validCutoverProject(Firebase.app().options.projectId)) {
-    throw StateError('City architecture requires the coordinated Firebase project.');
+    throw StateError(
+      'City architecture requires the coordinated Firebase project.',
+    );
   }
 
   if (useFirebaseEmulators) {

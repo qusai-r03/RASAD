@@ -12,6 +12,7 @@ class LocationConfirmationScreen extends StatefulWidget {
   final String description;
   final String category;
   final String severity;
+  final String? predictionId;
 
   const LocationConfirmationScreen({
     super.key,
@@ -19,6 +20,7 @@ class LocationConfirmationScreen extends StatefulWidget {
     required this.description,
     required this.category,
     required this.severity,
+    this.predictionId,
   });
 
   @override
@@ -54,10 +56,13 @@ class _LocationConfirmationScreenState
 
   String get severityText {
     switch (widget.severity) {
+      case 'low':
       case 'خفيفة':
         return 'خطورة خفيفة';
+      case 'medium':
       case 'متوسطة':
         return 'خطورة متوسطة';
+      case 'high':
       case 'عالية':
         return 'خطورة عالية';
       default:
@@ -67,10 +72,13 @@ class _LocationConfirmationScreenState
 
   Color get severityColor {
     switch (widget.severity) {
+      case 'low':
       case 'خفيفة':
         return Colors.green;
+      case 'medium':
       case 'متوسطة':
         return Colors.orange;
+      case 'high':
       case 'عالية':
         return Colors.red;
       default:
@@ -96,6 +104,7 @@ class _LocationConfirmationScreenState
         description: widget.description,
         latitude: latitude!,
         longitude: longitude!,
+        predictionId: widget.predictionId,
       );
       if (!mounted) return;
       _showMessage('تم إرسال البلاغ بنجاح. رقم البلاغ: $id');
