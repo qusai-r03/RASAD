@@ -72,6 +72,17 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  // The destination starts a GPS lookup and may show an indeterminate
+  // spinner. The navigation contract test only needs the route animation,
+  // not a real device location or an idle destination.
+  Future<void> confirmAndOpenGps(WidgetTester tester) async {
+    final finder = find.byKey(const Key('confirm-category'));
+    await tester.ensureVisible(finder);
+    await tester.tap(finder);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+  }
+
   bool confirmEnabled(WidgetTester tester) {
     final button = tester.widget<ElevatedButton>(
       find.byKey(const Key('confirm-category')),
@@ -448,7 +459,7 @@ void main() {
       await tester.pumpAndSettle();
       await tapKey(tester, 'change-category');
       await tapKey(tester, 'category-stray_dogs');
-      await tapKey(tester, 'confirm-category');
+      await confirmAndOpenGps(tester);
 
       final gps = tester.widget<LocationConfirmationScreen>(
         find.byType(LocationConfirmationScreen),
@@ -474,7 +485,7 @@ void main() {
       await tester.pumpAndSettle();
       await tapKey(tester, 'change-category');
       await tapKey(tester, 'category-damaged_sidewalk');
-      await tapKey(tester, 'confirm-category');
+      await confirmAndOpenGps(tester);
       final gps = tester.widget<LocationConfirmationScreen>(
         find.byType(LocationConfirmationScreen),
       );
