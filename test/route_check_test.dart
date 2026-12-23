@@ -148,6 +148,39 @@ void main() {
       expect(paths.first.first, const LatLng(32, 35));
     }
   });
+  test('hosted routing uses only the backend token and two coordinates', () async {
+    final endpoint = Uri.parse('https://backend.invalid/reports/route-check');
+    final client = MockClient((req) async {
+      expect(req.method, 'POST');
+      expect(req.url, endpoint);
+      expect(req.headers['Authorization'], 'Bearer session-token');
+      expect(jsonDecode(req.body), {
+        'start_latitude': 0.0, 'start_longitude': 0.0,
+        'end_latitude': 0.0, 'end_longitude': .01,
+      });
+      return http.Response(jsonEncode({
+        'code': 'Ok',
+        'routes': [
+          {'geometry': {'type': 'LineString', 'coordinates': [[0, 0], [.01, 0]]}},
+          {'geometry': {'type': 'LineString', 'coordinates': [[0, 0], [.005, .01], [.01, 0]]}},
+        ],
+      }), 200);
+    });
+    final paths = await hostedDrivingRoutes(client, endpoint, 'session-token', a, b);
+    expect(paths, hasLength(2));
+    expect(paths.first, [a, b]);
+    client.close();
+  });
+
+  test('hosted quota error cannot become a clear route', () async {
+    final client = MockClient((_) async => http.Response('{}', 429));
+    await expectLater(
+      hostedDrivingRoutes(client, Uri.parse('https://backend.invalid/reports/route-check'), 'token', a, b),
+      throwsA(isA<RoutingQuotaException>()),
+    );
+    client.close();
+  });
+
   test('no route does not fabricate a path', () async {
     for (final body in ['{"code":"NoRoute"}', '{"code":"Ok","routes":[]}']) {
       final client = MockClient((_) async => http.Response(body, 200));

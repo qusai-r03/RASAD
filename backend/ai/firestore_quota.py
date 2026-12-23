@@ -221,13 +221,13 @@ def release_state(state, token, now):
 
 class FirestoreQuota:
 
-    def __init__(self, db, clock=time.time):
+    def __init__(self, db, clock=time.time, *, document=DOCUMENT):
         self.db = db
         self.clock = clock
 
         self.ref = (
             db.collection(COLLECTION)
-            .document(DOCUMENT)
+            .document(document)
         )
 
     def reserve(self, uid):

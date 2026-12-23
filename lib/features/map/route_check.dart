@@ -7,6 +7,7 @@ import 'package:latlong2/latlong.dart';
 import 'shared_map.dart';
 
 const routeCheckEnabled = bool.fromEnvironment('ENABLE_ROUTE_CHECK');
+const hostedRoutingEnabled = bool.fromEnvironment('ENABLE_HOSTED_ROUTING');
 const routingBase = String.fromEnvironment('RASD_ROUTING_URL');
 const corridorMetres = 50.0;
 const _earth = 6371008.8;
@@ -125,6 +126,44 @@ Future<List<List<LatLng>>> drivingRoutes(http.Client client, Uri uri) async {
       .send(request)
       .then(http.Response.fromStream)
       .timeout(const Duration(seconds: 15));
+  return _decodeRoutes(response);
+}
+
+Future<List<List<LatLng>>> hostedDrivingRoutes(
+  http.Client client,
+  Uri endpoint,
+  String token,
+  LatLng from,
+  LatLng to,
+) async {
+  if (token.isEmpty || !validPoint(from) || !validPoint(to)) {
+    throw const FormatException('Invalid route request');
+  }
+  final request = http.Request('POST', endpoint)
+    ..followRedirects = false
+    ..headers['Authorization'] = 'Bearer $token'
+    ..headers['Content-Type'] = 'application/json'
+    ..body = jsonEncode({
+      'start_latitude': from.latitude,
+      'start_longitude': from.longitude,
+      'end_latitude': to.latitude,
+      'end_longitude': to.longitude,
+    });
+  final response = await client
+      .send(request)
+      .then(http.Response.fromStream)
+      .timeout(const Duration(seconds: 25));
+  if (response.statusCode == 429) {
+    throw const RoutingQuotaException();
+  }
+  return _decodeRoutes(response);
+}
+
+class RoutingQuotaException implements Exception {
+  const RoutingQuotaException();
+}
+
+List<List<LatLng>> _decodeRoutes(http.Response response) {
   if (response.statusCode != 200) {
     throw const FormatException('Routing unavailable');
   }

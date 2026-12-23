@@ -22,7 +22,7 @@ class IntegrationRegistrationTests(unittest.TestCase):
     def test_shared_routes_with_ai_disabled(self):
         paths = self.paths("false")["paths"]
         self.assertNotIn("/ai/predict", paths)
-        for path in ("/health", "/reports/", "/reports/map", "/auth/session",
+        for path in ("/health", "/reports/", "/reports/map", "/reports/route-check", "/auth/session",
                      "/auth/recovery-session", "/reports/{report_id}/review"):
             self.assertIn(path, paths)
 

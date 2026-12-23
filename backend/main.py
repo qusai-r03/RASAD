@@ -10,6 +10,7 @@ from backend.auth.routes import router as auth_router
 from backend.auth.session import router as session_router
 from backend.reports.routes import router as reports_router
 from backend.reports.shared_map import router as shared_map_router
+from backend.reports.routing import router as routing_router
 from backend.reports.correction_routes import router as correction_router
 from backend.reports.employee_routes import router as employee_router
 from backend.reports.employee_edit_routes import router as employee_edit_router
@@ -76,6 +77,7 @@ configure_cors(app)
 
 app.include_router(auth_router)
 app.include_router(shared_map_router)
+app.include_router(routing_router)
 app.include_router(session_router)
 app.include_router(reports_router)
 

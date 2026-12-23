@@ -1,9 +1,12 @@
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:http/http.dart' as http;
 import 'package:latlong2/latlong.dart';
 
+import '../../core/config/city_runtime.dart';
+import '../../core/services/report_submission_service.dart';
 import '../../models/report_categories.dart';
 import 'route_check.dart';
 import 'shared_map.dart';
@@ -36,6 +39,14 @@ class _RouteCheckScreenState extends State<RouteCheckScreen> {
   int _index = 0;
   bool _busy = false, _drive = false;
   String? _error;
+  bool get _hosted => hostedRoutingEnabled && widget.baseUrl.isEmpty;
+  bool get _canDrive => _hosted || widget.baseUrl.isNotEmpty;
+
+  Uri get _hostedEndpoint => submissionEndpoint(
+    emulator: CityRuntime.useEmulators,
+    baseUrl: CityRuntime.apiBaseUrl,
+    android: !kIsWeb && defaultTargetPlatform == TargetPlatform.android,
+  ).resolve('route-check');
 
   @override
   void dispose() {
@@ -95,7 +106,9 @@ class _RouteCheckScreenState extends State<RouteCheckScreen> {
       var paths = [points];
       if (_drive) {
         failure = 'تعذّر حساب مسار القيادة. جرّب نقطتين قرب الطريق أو ارسم المسار يدويًا.';
-        final endpoint = routingUri(widget.baseUrl, points.first, points.last);
+        final endpoint = _hosted
+            ? _hostedEndpoint
+            : routingUri(widget.baseUrl, points.first, points.last);
         final consent = await showDialog<bool>(
           context: context,
           builder: (ctx) => Directionality(
@@ -103,7 +116,9 @@ class _RouteCheckScreenState extends State<RouteCheckScreen> {
             child: AlertDialog(
               title: const Text('حساب مسار القيادة'),
               content: Text(
-                'سيُرسل موقع الانطلاق والوجهة إلى ${endpoint.host} لحساب المسار. لن تُرسل بيانات البلاغات أو حسابك.',
+                _hosted
+                    ? 'سيُرسل رصد نقطتي الانطلاق والوجهة إلى LocationIQ لحساب المسار. لن يُرسل إلى LocationIQ حسابك أو بيانات البلاغات.'
+                    : 'سيُرسل موقع الانطلاق والوجهة إلى ${endpoint.host} لحساب المسار. لن تُرسل بيانات البلاغات أو حسابك.',
               ),
               actions: [
                 TextButton(
@@ -119,7 +134,24 @@ class _RouteCheckScreenState extends State<RouteCheckScreen> {
           ),
         );
         if (!mounted || consent != true) return;
-        paths = await drivingRoutes(_client, endpoint);
+        if (_hosted) {
+          final user = FirebaseAuth.instance.currentUser;
+          if (user == null || user.uid != widget.viewerId) {
+            throw StateError('Session changed');
+          }
+          final token = await user.getIdToken();
+          if (token == null || FirebaseAuth.instance.currentUser?.uid != widget.viewerId) {
+            throw StateError('Session changed');
+          }
+          paths = await hostedDrivingRoutes(
+            _client, endpoint, token, points.first, points.last,
+          );
+          if (FirebaseAuth.instance.currentUser?.uid != widget.viewerId) {
+            throw StateError('Session changed');
+          }
+        } else {
+          paths = await drivingRoutes(_client, endpoint);
+        }
       }
       if (!mounted) return;
       failure = 'تعذّر فحص المسار. تحقّق من النقاط وحاول مجددًا.';
@@ -136,6 +168,8 @@ class _RouteCheckScreenState extends State<RouteCheckScreen> {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _fit();
       });
+    } on RoutingQuotaException {
+      if (mounted) setState(() => _error = 'بلغت خدمة التوجيه حد الطلبات. انتظر أو ارسم المسار يدويًا.');
     } catch (_) {
       if (mounted) setState(() => _error = failure);
     } finally {
@@ -397,7 +431,7 @@ class _RouteCheckScreenState extends State<RouteCheckScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        if (widget.baseUrl.isNotEmpty)
+                        if (_canDrive)
                           SwitchListTile.adaptive(
                             contentPadding: EdgeInsets.zero,
                             dense: true,
@@ -415,6 +449,8 @@ class _RouteCheckScreenState extends State<RouteCheckScreen> {
                                     }
                                   }),
                           ),
+                        if (_drive && _hosted)
+                          const Text('التوجيه بواسطة LocationIQ.com', style: TextStyle(fontSize: 12)),
                         if (route == null)
                           Text(
                             _hint,
