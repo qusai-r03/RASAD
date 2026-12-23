@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:city_issue_reporter/app/router.dart';
@@ -49,6 +50,28 @@ class DetailStore implements ReportService {
     );
   }
 
+  // City architecture mounts read-only panels alongside the detail view.
+  // Keep this fixture offline while preserving the production service contract.
+  @override
+  Stream<List<QueryDocumentSnapshot<Map<String, dynamic>>>>
+  watchCorrectionRequests(String reportId) => Stream.value([]);
+
+  @override
+  Stream<List<Map<String, dynamic>>> watchLocationProposals(String reportId) =>
+      Stream.value([]);
+
+  @override
+  bool get trustedLocationEnabled => true;
+
+  @override
+  Stream<List<EmployeeNote>> watchEmployeeNotes(String reportId) =>
+      Stream.value([]);
+
+  @override
+  Future<List<Map<String, dynamic>>> loadReportAuditHistory(
+    String reportId,
+  ) async => [];
+
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
@@ -79,6 +102,11 @@ void main() {
       await mount(t, DetailStore());
       expect(find.text('صورة غير واضحة'), findsOneWidget);
       expect(find.text('لا توجد صورة مرفقة'), findsOneWidget);
+      await t.scrollUntilVisible(
+        find.text('المراجعة والتصنيف'),
+        150,
+        scrollable: find.byType(Scrollable).first,
+      );
       await t.tap(find.text('المراجعة والتصنيف'));
       await t.pumpAndSettle();
       expect(find.text('الكلاب الضالة'), findsOneWidget);
@@ -123,6 +151,11 @@ void main() {
       ),
     );
     await t.pumpAndSettle();
+    await t.scrollUntilVisible(
+      find.text('المراجعة والتصنيف'),
+      150,
+      scrollable: find.byType(Scrollable).first,
+    );
     await t.tap(find.text('المراجعة والتصنيف'));
     await t.pumpAndSettle();
     final save = find.text('Save Changes');
