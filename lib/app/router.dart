@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:latlong2/latlong.dart';
 
 import '../features/complaints/screens/report_details_screen.dart';
 import '../features/complaints/screens/local_report_submission_screen.dart';
@@ -12,6 +13,8 @@ import '../core/services/local_report_submission_service.dart';
 import '../shared/widgets/employee_shell.dart';
 import '../features/profile/profile_screen.dart';
 import '../features/map/map_screen.dart';
+import '../features/map/route_check.dart';
+import '../features/map/route_check_screen.dart';
 import '../features/complaints/screens/reports_screen.dart';
 import '../shared/widgets/citizen_shell.dart';
 import '../models/user_role.dart';
@@ -67,6 +70,12 @@ final GoRouter appRouter = GoRouter(
       if (role != UserRole.citizen && role != UserRole.employee) return '/dashboard';
     }
 
+    // Experimental route check shortcut for citizens.
+    if (path == '/route-check') {
+      if (role == null) return '/login';
+      if (role != UserRole.citizen || !routeCheckEnabled) return '/dashboard';
+    }
+
     // Local report submission.
     if (path == '/submit-report') {
       if (role == null) return '/login';
@@ -119,6 +128,20 @@ final GoRouter appRouter = GoRouter(
 
     // Ghazal's original login screen.
     GoRoute(path: '/login', builder: (context, state) => const LoginScreen()),
+
+    GoRoute(
+      path: '/route-check',
+      builder: (context, state) {
+        final viewerId = roleService.getCurrentUser()?.id;
+        if (viewerId == null) {
+          return const Scaffold(body: Center(child: Text('Not authenticated')));
+        }
+        return RouteCheckScreen(
+          center: const LatLng(32.5525, 35.8493),
+          viewerId: viewerId,
+        );
+      },
+    ),
 
     ShellRoute(
       builder: (context, state, child) {

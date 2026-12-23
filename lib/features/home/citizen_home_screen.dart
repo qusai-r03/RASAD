@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../models/report_categories.dart';
+import '../map/route_check.dart';
 import '../../app/router.dart';
 import '../../core/services/report_submission_service.dart';
 import '../../core/services/local_report_submission_service.dart';
@@ -15,7 +16,9 @@ import '../../shared/widgets/rasd_logo.dart';
 import '../../shared/widgets/widgets.dart';
 
 class CitizenHomeScreen extends StatefulWidget {
-  const CitizenHomeScreen({super.key});
+  const CitizenHomeScreen({super.key, this.homeData});
+
+  final Future<CitizenHomeData>? homeData;
 
   @override
   State<CitizenHomeScreen> createState() => _CitizenHomeScreenState();
@@ -27,6 +30,12 @@ class _CitizenHomeScreenState extends State<CitizenHomeScreen> {
   @override
   void initState() {
     super.initState();
+
+    final homeData = widget.homeData;
+    if (homeData != null) {
+      _homeData = homeData;
+      return;
+    }
 
     final uid = roleService.getCurrentUser()?.id;
 
@@ -370,7 +379,9 @@ class _CitizenHomeScreenState extends State<CitizenHomeScreen> {
                 ),
                 const SizedBox(height: 8),
                 FilledButton(
-                  onPressed: _comingSoon,
+                  onPressed: routeCheckEnabled
+                      ? () => context.push('/route-check')
+                      : _comingSoon,
                   child: Text(context.tr('checkRoute')),
                 ),
               ],
