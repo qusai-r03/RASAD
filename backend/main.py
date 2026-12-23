@@ -5,6 +5,7 @@ import firebase_admin
 from firebase_admin import credentials, firestore
 from fastapi import FastAPI
 
+from backend.cors import configure_cors
 from backend.auth.routes import router as auth_router
 from backend.auth.session import router as session_router
 from backend.reports.routes import router as reports_router
@@ -70,6 +71,8 @@ app = FastAPI(
     version="1.0.0",
     lifespan=lifespan,
 )
+
+configure_cors(app)
 
 app.include_router(auth_router)
 app.include_router(shared_map_router)
