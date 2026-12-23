@@ -1,0 +1,7 @@
+﻿category,precision,recall,f1_score,support
+pothole,1.0,1.0,1.0,20
+garbage_accumulation,1.0,1.0,1.0,20
+street_lighting,1.0,1.0,1.0,20
+water_leak,1.0,1.0,1.0,20
+unrelated,1.0,1.0,1.0,10
+__unclassified__,0.0,0.0,0.0,0

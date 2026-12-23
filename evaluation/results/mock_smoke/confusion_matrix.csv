@@ -1,0 +1,7 @@
+﻿expected_category,pothole,garbage_accumulation,street_lighting,water_leak,unrelated,__unclassified__
+pothole,20,0,0,0,0,0
+garbage_accumulation,0,20,0,0,0,0
+street_lighting,0,0,20,0,0,0
+water_leak,0,0,0,20,0,0
+unrelated,0,0,0,0,10,0
+__unclassified__,0,0,0,0,0,0

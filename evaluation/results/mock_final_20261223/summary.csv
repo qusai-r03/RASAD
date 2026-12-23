@@ -1,0 +1,2 @@
+﻿sample_count,accuracy,macro_precision,macro_recall,macro_f1,mean_response_time_ms,mode,endpoint,successful_responses,failed_responses
+92,1.0,1.0,1.0,1.0,0.00325,mock,,92,0
