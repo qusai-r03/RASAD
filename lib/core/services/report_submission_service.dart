@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:http_parser/http_parser.dart';
 import 'package:image_picker/image_picker.dart';
@@ -14,8 +15,16 @@ const realSubmissionEnabled = CityRuntime.realSubmissionEnabled;
 String canonicalSubmissionCategory(String value) =>
     ReportCategories.submissionKey(value);
 
-Uri submissionEndpoint({required bool emulator, required String baseUrl}) {
-  if (emulator) return Uri.parse('http://127.0.0.1:8000/reports/');
+Uri submissionEndpoint({
+  required bool emulator,
+  required String baseUrl,
+  bool android = false,
+}) {
+  if (emulator) {
+    return Uri.parse(android
+        ? 'http://10.0.2.2:8000/reports/'
+        : 'http://127.0.0.1:8000/reports/');
+  }
   final uri = Uri.tryParse(baseUrl);
   if (uri == null ||
       uri.scheme != 'https' ||
@@ -29,6 +38,11 @@ Uri submissionEndpoint({required bool emulator, required String baseUrl}) {
   return uri.replace(path: '$path/reports/');
 }
 
+class ReportSubmissionException extends FormatException {
+  final int statusCode;
+  const ReportSubmissionException(super.message, this.statusCode);
+}
+
 class ReportSubmissionService {
   Future<String> submitReport({
     required XFile image,
@@ -37,6 +51,7 @@ class ReportSubmissionService {
     required double latitude,
     required double longitude,
     String? predictionId,
+    String? expectedOwnerId,
   }) async {
     if (!realSubmissionEnabled ||
         !CityRuntime.allowsProject(Firebase.app().options.projectId)) {
@@ -54,8 +69,12 @@ class ReportSubmissionService {
     final endpoint = submissionEndpoint(
       emulator: CityRuntime.useEmulators,
       baseUrl: baseUrl,
+      android: !kIsWeb && defaultTargetPlatform == TargetPlatform.android,
     );
     final user = FirebaseAuth.instance.currentUser;
+    if (expectedOwnerId != null && user?.uid != expectedOwnerId) {
+      throw const FormatException('تغيرت جلسة الدخول. يرجى إعادة اختيار الصورة');
+    }
     final token = await user?.getIdToken();
     if (token == null || token.isEmpty) {
       throw const FormatException('يرجى تسجيل الدخول مجدداً');
@@ -113,7 +132,10 @@ class ReportSubmissionService {
     final body = jsonDecode(utf8.decode(response.bodyBytes));
     if (response.statusCode ~/ 100 != 2) {
       final detail = body is Map ? body['detail'] : null;
-      throw FormatException(detail is String ? detail : 'تعذر إرسال البلاغ');
+      throw ReportSubmissionException(
+        detail is String ? detail : 'تعذر إرسال البلاغ',
+        response.statusCode,
+      );
     }
     if (body is! Map ||
         body['success'] != true ||

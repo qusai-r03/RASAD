@@ -65,6 +65,10 @@ class CityRuntime {
         defaultValue: hostedBackendConfigured,
       );
 
+  // Explicit opt-in until the hosted prediction endpoint is accepted.
+  static const aiPredictionEnabled =
+      realSubmissionEnabled && bool.fromEnvironment('ENABLE_AI_PREDICTION');
+
   static const employeeOperationsApiEnabled =
       operations &&
       bool.fromEnvironment(

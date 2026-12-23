@@ -15,6 +15,10 @@ void main() {
     expect(submissionEndpoint(emulator: true, baseUrl: 'https://example.com').toString(),
         'http://127.0.0.1:8000/reports/');
   });
+  test('Android emulator shares the same backend as AI prediction', () {
+    expect(submissionEndpoint(emulator: true, baseUrl: '', android: true).toString(),
+        'http://10.0.2.2:8000/reports/');
+  });
   test('Production requires explicit HTTPS backend', () {
     expect(() => submissionEndpoint(emulator: false, baseUrl: ''), throwsFormatException);
     expect(() => submissionEndpoint(emulator: false, baseUrl: 'http://example.com'), throwsFormatException);

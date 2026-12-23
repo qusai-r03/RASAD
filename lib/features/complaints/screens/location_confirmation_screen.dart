@@ -13,6 +13,8 @@ class LocationConfirmationScreen extends StatefulWidget {
   final String category;
   final String severity;
   final String? predictionId;
+  final DateTime? predictionExpiresAt;
+  final String? expectedOwnerId;
 
   const LocationConfirmationScreen({
     super.key,
@@ -21,6 +23,8 @@ class LocationConfirmationScreen extends StatefulWidget {
     required this.category,
     required this.severity,
     this.predictionId,
+    this.predictionExpiresAt,
+    this.expectedOwnerId,
   });
 
   @override
@@ -38,6 +42,8 @@ class _LocationConfirmationScreenState
   double? accuracy;
 
   bool isSubmitting = false;
+  bool _attemptedReference = false;
+  bool _referenceRejected = false;
   bool isLoadingLocation = false;
   String locationStatus = 'بانتظار تحديد الموقع';
 
@@ -96,7 +102,23 @@ class _LocationConfirmationScreenState
 
   Future<void> _submitReport() async {
     if (isSubmitting || isLoadingLocation || !hasValidLocation) return;
-    setState(() => isSubmitting = true);
+    if (_referenceRejected) {
+      Navigator.pop(context, true);
+      return;
+    }
+    final expiry = widget.predictionExpiresAt;
+    // Before the first send, expired predictions require a new decision.
+    // After an ambiguous send, retry the *same* request; the server may
+    // have committed it and must be allowed to return the existing report.
+    if (widget.predictionId != null && !_attemptedReference &&
+        (expiry == null || !DateTime.now().isBefore(expiry))) {
+      Navigator.pop(context, true);
+      return;
+    }
+    setState(() {
+      isSubmitting = true;
+      if (widget.predictionId != null) _attemptedReference = true;
+    });
     try {
       final id = await ReportSubmissionService().submitReport(
         image: widget.image,
@@ -105,21 +127,33 @@ class _LocationConfirmationScreenState
         latitude: latitude!,
         longitude: longitude!,
         predictionId: widget.predictionId,
+        expectedOwnerId: widget.expectedOwnerId,
       );
       if (!mounted) return;
       _showMessage('تم إرسال البلاغ بنجاح. رقم البلاغ: $id');
       context.go('/reports/$id');
+    } on ReportSubmissionException catch (error) {
+      if (mounted && error.statusCode == 409 && widget.predictionId != null) {
+        setState(() => _referenceRejected = true);
+        _showMessage('المرجع غير متاح. تحقق من شكاواي قبل الرجوع لاختيار تصنيف جديد لتجنب التكرار.');
+      } else {
+        _showMessage(widget.predictionId != null && error.statusCode >= 500
+            ? 'تعذر تأكيد الإرسال. أعد المحاولة بنفس البلاغ أو تحقق من شكاواي.'
+            : error.message);
+      }
     } on FormatException catch (error) {
       _showMessage(error.message);
     } catch (_) {
-      _showMessage('تعذر تأكيد الإرسال. تحقق من الاتصال بالخادم ومن قائمة شكاواي');
+      _showMessage(widget.predictionId != null
+          ? 'تعذر تأكيد الإرسال. أعد المحاولة بنفس البلاغ أو تحقق من شكاواي.'
+          : 'تعذر تأكيد الإرسال. تحقق من الاتصال بالخادم ومن قائمة شكاواي');
     } finally {
       if (mounted) setState(() => isSubmitting = false);
     }
   }
 
   Future<void> _refreshLocation() async {
-    if (isLoadingLocation || isSubmitting) return;
+    if (isLoadingLocation || isSubmitting || _attemptedReference) return;
 
     setState(() {
       isLoadingLocation = true;
@@ -459,7 +493,8 @@ class _LocationConfirmationScreenState
                     SizedBox(
                       height: 52,
                       child: OutlinedButton.icon(
-                        onPressed: isSubmitting || isLoadingLocation ? null : _refreshLocation,
+                        onPressed: isSubmitting || isLoadingLocation || _attemptedReference
+                            ? null : _refreshLocation,
                         icon: const Icon(Icons.refresh),
                         label: Text(
                           isLoadingLocation
@@ -565,7 +600,8 @@ class _LocationConfirmationScreenState
                             : null,
                         icon: const Icon(Icons.send),
                         label: Text(
-                          isSubmitting ? 'جارٍ إرسال البلاغ…' : 'إرسال البلاغ',
+                          isSubmitting ? 'جارٍ إرسال البلاغ…'
+                              : _referenceRejected ? 'الرجوع للتصنيف' : 'إرسال البلاغ',
                           style: const TextStyle(
                             fontSize: 18,
                             fontWeight: FontWeight.bold,
