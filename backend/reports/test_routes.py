@@ -381,6 +381,17 @@ class ReportCreationTests(unittest.TestCase):
         self.report_document.set.assert_not_called()
         self.upload_image.assert_not_called()
 
+    def test_unsupported_city_diagnostic(self):
+        detail = "تعذر تحديد اسم المدينة أو البلدة من خدمة الخرائط."
+        self.geographic_service.resolve.side_effect = UnsupportedLocationError(
+            "Unknown locality", public_detail=detail
+        )
+        response = self.submit()
+        self.assertEqual(response.status_code, 422)
+        self.assertEqual(response.json()["detail"], detail)
+        self.report_document.set.assert_not_called()
+        self.upload_image.assert_not_called()
+
     def test_ambiguous_location(self):
         self.geographic_service.resolve.side_effect = (
             AmbiguousLocationError(

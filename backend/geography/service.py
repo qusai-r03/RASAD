@@ -29,6 +29,10 @@ class InvalidCoordinatesError(GeographicAssignmentError):
 class UnsupportedLocationError(GeographicAssignmentError):
     """Coordinates are outside supported cities."""
 
+    def __init__(self, message, *, public_detail=None):
+        super().__init__(message)
+        self.public_detail = public_detail
+
 
 class GeographicConfigurationError(GeographicAssignmentError):
     """Geographic boundary configuration is invalid."""
@@ -667,7 +671,8 @@ class LocationIQGeographicAssignmentService:
 
         if country_code != "jo":
             raise UnsupportedLocationError(
-                "LocationIQ location is not in Jordan"
+                "LocationIQ location is not in Jordan",
+                public_detail="تعذر التحقق من أن الموقع داخل الأردن عبر خدمة الخرائط.",
             )
 
         # Step 5: Identify city.
@@ -687,7 +692,8 @@ class LocationIQGeographicAssignmentService:
                 return polygon_assignment
 
             raise UnsupportedLocationError(
-                "City could not be identified"
+                "City could not be identified",
+                public_detail="تعذر تحديد اسم المدينة أو البلدة من خدمة الخرائط. لم يتم حفظ البلاغ.",
             )
 
         # Step 6: Normalize city name.
@@ -700,12 +706,26 @@ class LocationIQGeographicAssignmentService:
         )
 
         if city is None:
+            # Providers can return Arabic even when English was requested.
+            # Match only the exact normalized name of a registered city.
+            arabic_aliases = {
+                self._normalize(entry[1]): entry
+                for entry in self._CITY_ALIASES.values()
+            }
+            city = arabic_aliases.get(normalized_city)
+
+        if city is None:
             if polygon_assignment is not None:
                 return polygon_assignment
 
             raise UnsupportedLocationError(
                 "City is not yet configured "
-                "in the RASAD city registry"
+                "in the RASAD city registry",
+                public_detail=(
+                    "لم يتم التعرف على المدينة أو البلدة التي أعادتها خدمة الخرائط: "
+                    + normalized_city[:80]
+                    + ". لم يتم حفظ البلاغ."
+                ),
             )
 
         city_id, city_name = city

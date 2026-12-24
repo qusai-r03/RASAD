@@ -239,7 +239,7 @@ async def create_report(
     except UnsupportedLocationError as exc:
         raise HTTPException(
             status_code=422,
-            detail=(
+            detail=(exc.public_detail or
                 "The selected report location is not "
                 "within a supported city"
             ),
