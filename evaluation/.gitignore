@@ -1,0 +1,9 @@
+# Team handoff: never commit photos, private labels, live responses or credentials.
+private/
+dataset/images/
+dataset/manifest.csv
+results/*
+!results/README.md
+__pycache__/
+*.pyc
+.env
