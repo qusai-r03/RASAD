@@ -8,7 +8,7 @@ void main() {
     expect(signupAllowed('other-project'), isFalse);
   });
 
-  test('Hosted signup requires Android debug opt-in and the RASD server', () {
+  test('Hosted signup defaults on for Android debug with the RASD server', () {
     if (CityRuntime.useEmulators) return;
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
     try {
@@ -17,7 +17,10 @@ void main() {
         signupAllowed('rasd-5896e'),
         kDebugMode &&
             !kIsWeb &&
-            const bool.fromEnvironment('RASD_DEMO_SIGNUP') &&
+            const bool.fromEnvironment(
+              'RASD_DEMO_SIGNUP',
+              defaultValue: true,
+            ) &&
             CityRuntime.operations &&
             CityRuntime.apiBaseUrl == CityRuntime.hostedBackendUrl,
       );

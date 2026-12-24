@@ -18,14 +18,14 @@ import 'package:flutter/services.dart';
 
 import 'otp_verification_screen.dart';
 
-// Keep hosted signup opt-in for the Android recording build.
+// Android debug builds allow hosted signup unless explicitly disabled.
 bool signupAllowed(String projectId) {
   if (!CityRuntime.allowsProject(projectId)) return false;
   if (CityRuntime.useEmulators) return true;
   return kDebugMode &&
       !kIsWeb &&
       defaultTargetPlatform == TargetPlatform.android &&
-      const bool.fromEnvironment('RASD_DEMO_SIGNUP') &&
+      const bool.fromEnvironment('RASD_DEMO_SIGNUP', defaultValue: true) &&
       CityRuntime.apiBaseUrl == CityRuntime.hostedBackendUrl;
 }
 
