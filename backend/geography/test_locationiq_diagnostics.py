@@ -63,9 +63,9 @@ class LocationIQDiagnosticsTests(unittest.TestCase):
                                   "state": state})
 
     def test_aydoun_bani_hasan_is_not_irbid(self):
-        with self.assertRaises(UnsupportedLocationError):
-            self.resolve({"country_code": "jo", "town": "Aydoun Bani Hasan",
-                          "state": "Mafraq Governorate"})
+        result = self.resolve({"country_code": "jo", "town": "Aydoun Bani Hasan",
+                               "state": "Mafraq Governorate"})
+        self.assertEqual(result.city_id, "mafraq")
 
     def test_foreign_aydoun_never_assigned(self):
         with self.assertRaises(UnsupportedLocationError):

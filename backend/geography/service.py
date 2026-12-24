@@ -13,6 +13,8 @@ from urllib.request import urlopen
 
 from shapely.geometry import Point, shape
 
+from backend.geography.municipal_localities import governorate_city_ids, locality_city_ids
+
 
 # ============================================================
 # EXCEPTIONS
@@ -461,20 +463,6 @@ class LocationIQGeographicAssignmentService:
         "al aqaba": ("aqaba", "العقبة"),
     }
 
-    # Aydoun belongs to Greater Irbid Municipality, but a similarly named
-    # locality (Aydoun Bani Hasan) belongs to Greater Mafraq Municipality.
-    # Require a matching provider governorate as well as the exact locality.
-    # Official source: Jordan Ministry of Local Administration, Irbid and
-    # Mafraq governorate municipal directory.
-    _IRBID_AYDOUN_ALIASES = frozenset({
-        "aydoun", "aydun", "aidoun", "aidun", "aidoon", "idoun", "edoun",
-        "eidun", "ايدون",
-    })
-    _IRBID_GOVERNORATE_ALIASES = frozenset({
-        "irbid", "irbid governorate", "governorate of irbid",
-        "اربد", "محافظة اربد",
-    })
-
     # --------------------------------------------------------
     # Initialize service
     # --------------------------------------------------------
@@ -691,12 +679,11 @@ class LocationIQGeographicAssignmentService:
 
         # Step 5: Identify city.
         #
-        # Only use city or town.
-        # Do not infer city from state or county.
-        raw_city = (
-            address.get("city")
-            or address.get("town")
-        )
+        # Preserve city/town precedence; rural providers may return village
+        # or hamlet instead. A rural field requires a verified locality and
+        # matching governorate, never a state/county-only inference.
+        primary = address.get("city") or address.get("town")
+        raw_city = primary or address.get("village") or address.get("hamlet")
 
         if (
             not isinstance(raw_city, str)
@@ -715,11 +702,9 @@ class LocationIQGeographicAssignmentService:
             raw_city
         )
 
-        city = self._CITY_ALIASES.get(
-            normalized_city
-        )
+        city = self._CITY_ALIASES.get(normalized_city) if primary else None
 
-        if city is None:
+        if city is None and primary:
             # Providers can return Arabic even when English was requested.
             # Match only the exact normalized name of a registered city.
             arabic_aliases = {
@@ -728,13 +713,12 @@ class LocationIQGeographicAssignmentService:
             }
             city = arabic_aliases.get(normalized_city)
 
-        if city is None and normalized_city in self._IRBID_AYDOUN_ALIASES:
-            state = address.get("state")
-            if (
-                isinstance(state, str)
-                and self._normalize(state) in self._IRBID_GOVERNORATE_ALIASES
-            ):
-                city = self._CITY_ALIASES["irbid"]
+        if city is None:
+            matches = locality_city_ids(raw_city, address.get("state"), self._normalize)
+            if len(matches) > 1:
+                raise AmbiguousLocationError("Locality matches multiple registered cities")
+            if matches:
+                city = self._CITY_ALIASES[next(iter(matches))]
 
         if city is None:
             if polygon_assignment is not None:
@@ -751,6 +735,9 @@ class LocationIQGeographicAssignmentService:
             )
 
         city_id, city_name = city
+        states = governorate_city_ids(address.get("state"), self._normalize)
+        if states and states != {city_id}:
+            raise AmbiguousLocationError("LocationIQ locality and governorate disagree")
 
         # Step 7: Prefer verified polygon area data
         # when it agrees with the LocationIQ city.
