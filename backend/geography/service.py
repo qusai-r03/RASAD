@@ -461,6 +461,20 @@ class LocationIQGeographicAssignmentService:
         "al aqaba": ("aqaba", "العقبة"),
     }
 
+    # Aydoun belongs to Greater Irbid Municipality, but a similarly named
+    # locality (Aydoun Bani Hasan) belongs to Greater Mafraq Municipality.
+    # Require a matching provider governorate as well as the exact locality.
+    # Official source: Jordan Ministry of Local Administration, Irbid and
+    # Mafraq governorate municipal directory.
+    _IRBID_AYDOUN_ALIASES = frozenset({
+        "aydoun", "aydun", "aidoun", "aidun", "aidoon", "idoun", "edoun",
+        "eidun", "ايدون",
+    })
+    _IRBID_GOVERNORATE_ALIASES = frozenset({
+        "irbid", "irbid governorate", "governorate of irbid",
+        "اربد", "محافظة اربد",
+    })
+
     # --------------------------------------------------------
     # Initialize service
     # --------------------------------------------------------
@@ -714,6 +728,14 @@ class LocationIQGeographicAssignmentService:
             }
             city = arabic_aliases.get(normalized_city)
 
+        if city is None and normalized_city in self._IRBID_AYDOUN_ALIASES:
+            state = address.get("state")
+            if (
+                isinstance(state, str)
+                and self._normalize(state) in self._IRBID_GOVERNORATE_ALIASES
+            ):
+                city = self._CITY_ALIASES["irbid"]
+
         if city is None:
             if polygon_assignment is not None:
                 return polygon_assignment
@@ -752,3 +774,4 @@ class LocationIQGeographicAssignmentService:
             area_id=None,
             area_name=None,
         )
+

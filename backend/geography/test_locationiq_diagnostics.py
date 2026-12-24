@@ -39,3 +39,35 @@ class LocationIQDiagnosticsTests(unittest.TestCase):
 
     def test_english_city_unchanged(self):
         self.assertEqual(self.resolve({"country_code": "jo", "city": "Irbid"}).city_id, "irbid")
+
+
+
+    def test_aydoun_in_irbid_governorate(self):
+        for field in ("city", "town"):
+            for locality, state in (
+                ("Aydoun", "Irbid Governorate"),
+                ("Aidūn", "Irbid"),
+                ("إيدون", "محافظة إربد"),
+            ):
+                with self.subTest(field=field, locality=locality, state=state):
+                    result = self.resolve({"country_code": "jo", field: locality,
+                                           "state": state})
+                    self.assertEqual(result.city_id, "irbid")
+                    self.assertIsNone(result.area_id)
+
+    def test_aydoun_requires_irbid_governorate(self):
+        for state in ("Mafraq Governorate", "", None):
+            with self.subTest(state=state):
+                with self.assertRaises(UnsupportedLocationError):
+                    self.resolve({"country_code": "jo", "town": "Aydoun",
+                                  "state": state})
+
+    def test_aydoun_bani_hasan_is_not_irbid(self):
+        with self.assertRaises(UnsupportedLocationError):
+            self.resolve({"country_code": "jo", "town": "Aydoun Bani Hasan",
+                          "state": "Mafraq Governorate"})
+
+    def test_foreign_aydoun_never_assigned(self):
+        with self.assertRaises(UnsupportedLocationError):
+            self.resolve({"country_code": "xx", "town": "Aydoun",
+                          "state": "Irbid Governorate"})
