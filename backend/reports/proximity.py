@@ -1,6 +1,7 @@
 """Pure proximity calculations for approved reports. No database or FCM I/O."""
 from dataclasses import dataclass
 from math import asin, cos, isfinite, isclose, radians, sin, sqrt
+import re
 from typing import Iterable, Mapping
 
 EARTH_RADIUS_M = 6_371_008.8
@@ -81,18 +82,18 @@ def format_distance(metres: float) -> str:
 
 
 def report_point(report: Mapping) -> Point:
-    """Use the corrected pair together. Ignore incomplete corrections."""
-    lat, lon = report.get("officialLatitude"), report.get("officialLongitude")
-    if lat is not None and lon is not None:
-        try:
-            return Point(lat, lon, report.get("officialAccuracy"))
-        except ValueError:
-            # A malformed accuracy must not move a valid correction.
-            try:
-                return Point(lat, lon)
-            except ValueError:
-                pass
-    return Point(report.get("latitude"), report.get("longitude"), report.get("accuracy"))
+    """Match the shared map: an invalid official pair never uses the old point."""
+    corrected = any(report.get(key) is not None
+                    for key in ("officialLatitude", "officialLongitude"))
+    lat = report.get("officialLatitude" if corrected else "latitude")
+    lon = report.get("officialLongitude" if corrected else "longitude")
+    accuracy = report.get("officialAccuracy" if corrected else "accuracy")
+    point = Point(lat, lon)
+    try:
+        return Point(point.latitude, point.longitude, accuracy)
+    except ValueError:
+        # Valid coordinates remain usable, but invalid accuracy is unknown.
+        return point
 
 
 def nearby_reports(
@@ -131,3 +132,39 @@ def nearby_reports(
                 uncertain = distance + error > radius + 1e-8
             matches[report_id] = Match(report_id, place.place_id, distance, uncertain)
     return sorted(matches.values(), key=lambda item: (item.distance_m, item.report_id))
+
+
+def match_approved_report(
+    report: Mapping, places: Iterable[SavedPlace],
+) -> dict[str, Match]:
+    """One nearest enabled place per recipient for an active approved report.
+
+    Input must be a trusted current report snapshot with reportId injected
+    from its document ID, and validated saved places from the trusted
+    backend. This function calculates candidates only: the notification
+    backend must verify active ownership/preferences, detect the approval
+    transition, persist deduplication, and deliver notifications separately.
+    """
+    if not isinstance(report, Mapping) or report.get("reviewStatus") != "approved":
+        return {}
+    status = re.sub(r"[\s_-]+", "", str(report.get("status")).lower())
+    if status not in ("pending", "inprogress"):
+        return {}
+    try:
+        _id(report.get("reportId"))
+        report_point(report)
+    except ValueError:
+        return {}
+
+    by_owner: dict[str, list[SavedPlace]] = {}
+    for place in places:
+        if not isinstance(place, SavedPlace):
+            raise ValueError("Expected validated saved places")
+        if place.enabled:
+            by_owner.setdefault(place.owner_id, []).append(place)
+    result = {}
+    for owner_id in sorted(by_owner):
+        matches = nearby_reports(owner_id, [report], by_owner[owner_id])
+        if matches:
+            result[owner_id] = matches[0]
+    return result

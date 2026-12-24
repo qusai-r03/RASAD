@@ -61,6 +61,85 @@ void main() {
       throwsFormatException,
     );
   });
+  test('notification map links are exact and cannot target private pages', () {
+    const id = 'report+id?#&';
+    final link = Uri.parse(reportMapLocation(id));
+    expect(link.path, '/map');
+    expect(mapTargetReportId(link), id);
+    for (final value in ['', ' ', '../secret', '.', '..', 'a/b']) {
+      expect(() => reportMapLocation(value), throwsArgumentError);
+    }
+    expect(mapTargetReportId(Uri.parse('/map?reportId=a&reportId=b')), isNull);
+    expect(mapTargetReportId(Uri.parse('/reports/r?reportId=r')), isNull);
+    expect(mapTargetReportId(Uri.parse('/map?reportId=%2Fprivate')), isNull);
+    expect(mapTargetReportId(Uri.parse('/map')), isNull);
+  });
+
+  testWidgets('target opens the exact approved pin even when pins overlap', (
+    tester,
+  ) async {
+    final other = MapPin.parse({...row, 'reportId': 'other', 'areaName': 'أخرى'})!;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: MapScreen(
+          viewerId: 'u',
+          targetReportId: 'r',
+          showTiles: false,
+          loader: () async => [other, MapPin.parse(row)!],
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.textContaining('الجامعة'), findsOneWidget);
+    expect(find.textContaining('أخرى'), findsNothing);
+    await tester.tap(find.byTooltip('إغلاق'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('الجامعة'), findsNothing);
+  });
+
+  testWidgets('target survives a failed load and opens after retry', (
+    tester,
+  ) async {
+    var attempts = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: MapScreen(
+          viewerId: 'u',
+          targetReportId: 'r',
+          showTiles: false,
+          loader: () async {
+            if (attempts++ == 0) throw StateError('offline');
+            return [MapPin.parse(row)!];
+          },
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('تعذّر تحميل البلاغات'), findsOneWidget);
+    await tester.tap(find.text('إعادة المحاولة'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('الجامعة'), findsOneWidget);
+  });
+
+  testWidgets('missing target shows unavailable message with public map', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: MapScreen(
+          viewerId: 'u',
+          targetReportId: 'not-approved',
+          showTiles: false,
+          loader: () async => [MapPin.parse(row)!],
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('البلاغ المطلوب غير متاح على الخريطة'), findsOneWidget);
+    expect(find.byIcon(Icons.edit_road_rounded), findsOneWidget);
+    expect(find.textContaining('not-approved'), findsNothing);
+  });
+
   testWidgets('retry, select, search and reset on a narrow display', (
     tester,
   ) async {
