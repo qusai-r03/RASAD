@@ -9,7 +9,7 @@ configuration, saved-place CRUD, FCM, or the Week 5–6 integration branch.
 
 | Plan item | Implementation / acceptance |
 | --- | --- |
-| Shared map, both roles, approved reports, colors, markers and filters (1–5) | Existing shared map endpoint and Flutter UI; now supports a targeted public-map link. Both roles still require authentication. Live role-based map evidence was reported separately; new targeted links need Flutter verification. |
+| Shared map, both roles, approved reports, colors, markers and filters (1–5) | Existing shared map endpoint and Flutter UI; now supports a targeted public-map link. Both roles still require authentication. Live role-based map evidence was reported separately; new targeted links passed the Windows Flutter suite at 1e02e2d. Live alert navigation is still pending. |
 | Distance, 500 m, invalid coordinates and GPS accuracy (6–8) | Pure proximity helper with approval candidates per owner, tested on isolated data. Trusted saved-place events and notification persistence still belong to Member 2. |
 | Employee Home statistics and official categories (9) | Existing implementation and earlier Flutter tests; validate against controlled current records as part of joint acceptance. |
 | AI accuracy and priority (10) | Gemini flow reported working by Qusai; independent real-photo evaluation remains with Member 4. |
@@ -74,9 +74,30 @@ Member 2/4 flow and can use the existing authorized report detail route.
   workspace; run these tests and `flutter analyze` on the Windows device before
   merging. No live FCM or Android delivery is claimed.
 - Integrated Week 5–6 baseline as reported by Qusai: backend 695, Flutter 781,
-  evaluator 12, all passed. New branch results must be recorded separately.
+  evaluator 12, all passed. Windows evidence for commit `1e02e2d`, reported 2026-12-24: 16/16 targeted Python proximity tests, Flutter analyze clean, and 785/785 Flutter tests with `ENABLE_CITY_ARCHITECTURE=true` and `ENABLE_ROUTE_CHECK=true`. This is not a new full backend run.
 - Coordinate shared saved-place schema with Zahee and FCM navigation with
   Mohammad; citizen cards and alerts remain Ghazal's UI responsibility.
 - Run DS01–DS03, MP01–MP03 and EM02–EM08 on designated test data, then record
   the results in the acceptance register. Do not test destructive operations
   using another user's data.
+
+## Follow-up: employee decision consistency
+
+Two synthetic snapshot regression tests extend the existing acceptance scenarios:
+
+- `test/member3_acceptance_test.dart`: reloads employee Home through approval,
+  rejection, official category/priority edit, work started and resolution; verifies
+  city and area counters, official-category ranking, and preserved original
+  AI and citizen categories.
+- `backend/reports/test_shared_map.py`: verifies the public map and nearby-alert
+  candidate helper agree on approval and location; resolved pins remain on the
+  public map but are not new nearby candidates. Private classification fields
+  are not published.
+
+These tests exercise read-side projections, not real decision writes, audit
+persistence or notification delivery. New tests require a Windows run; this
+workspace lacks Flutter and Firebase Admin. Use EM03–EM05, EM08 and MP01 on
+designated fixtures after the team integration. The legacy dataset on
+`mhmmad` uses outdated complaint categories; keep it separate from the current
+taxonomy and do not merge the branch wholesale. The independent real Gemini
+evaluation and Android FCM delivery remain open.
