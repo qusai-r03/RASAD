@@ -18,6 +18,17 @@ import 'package:flutter/services.dart';
 
 import 'otp_verification_screen.dart';
 
+// Keep hosted signup opt-in for the Android recording build.
+bool signupAllowed(String projectId) {
+  if (!CityRuntime.allowsProject(projectId)) return false;
+  if (CityRuntime.useEmulators) return true;
+  return kDebugMode &&
+      !kIsWeb &&
+      defaultTargetPlatform == TargetPlatform.android &&
+      const bool.fromEnvironment('RASD_DEMO_SIGNUP') &&
+      CityRuntime.apiBaseUrl == CityRuntime.hostedBackendUrl;
+}
+
 class SignupScreen extends StatefulWidget {
   const SignupScreen({super.key});
 
@@ -161,6 +172,12 @@ class _SignupScreenState extends State<SignupScreen> {
       case 'timeout':
         return 'تعذر الاتصال بالخادم. تحقق من اتصال الإنترنت.';
       case 'configuration':
+        return 'التسجيل غير مفعّل في إعدادات هذه النسخة.';
+      case 'app_configuration':
+      case 'phone_auth_disabled':
+        return 'تحقق من إعدادات التحقق بالهاتف في Firebase.';
+      case 'quota_exceeded':
+        return 'تم بلوغ حد رسائل التحقق. يرجى المحاولة لاحقاً.';
       case 'service_unavailable':
         return 'خدمة التسجيل غير متاحة حالياً.';
       default:
@@ -180,9 +197,7 @@ class _SignupScreenState extends State<SignupScreen> {
     RegistrationOtpService? activeOtp;
 
     try {
-      // Development safety until registration recovery is tested.
-      if (!CityRuntime.useEmulators ||
-          Firebase.app().options.projectId != CityRuntime.emulatorProjectId) {
+      if (!signupAllowed(Firebase.app().options.projectId)) {
         throw const RegistrationApiException('configuration');
       }
 
@@ -814,7 +829,7 @@ class _SignupScreenState extends State<SignupScreen> {
                                     SizedBox(width: 10),
                                     Expanded(
                                       child: Text(
-                                        'التحقق من الهاتف تجريبي حاليًا. سيتم إرسال رمز OTP بعد ربط Firebase.',
+                                        'بعد مطابقة بياناتك، أدخل رمز التحقق الخاص برقم هاتفك.',
                                         style: TextStyle(
                                           fontSize: 13,
                                           height: 1.5,
