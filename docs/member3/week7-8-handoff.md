@@ -11,9 +11,9 @@ configuration, saved-place CRUD, FCM, or the Week 5–6 integration branch.
 | --- | --- |
 | Shared map, both roles, approved reports, colors, markers and filters (1–5) | Existing shared map endpoint and Flutter UI; now supports a targeted public-map link. Both roles still require authentication. Live role-based map evidence was reported separately; new targeted links passed the Windows Flutter suite at 1e02e2d. Live alert navigation is still pending. |
 | Distance, 500 m, invalid coordinates and GPS accuracy (6–8) | Pure proximity helper with approval candidates per owner, tested on isolated data. Trusted saved-place events and notification persistence still belong to Member 2. |
-| Employee Home statistics and official categories (9) | Existing implementation and earlier Flutter tests; validate against controlled current records as part of joint acceptance. |
+| Employee Home statistics and official categories (9) | Existing implementation and employee decision regression passed at 158465a; validate against controlled live records as part of joint acceptance. |
 | AI accuracy and priority (10) | Gemini flow reported working by Qusai; independent real-photo evaluation remains with Member 4. |
-| Employee approval/rejection/category/status (11) | Existing operations and regression tests; designated live fixtures and durable audit verification remain joint acceptance. |
+| Employee approval/rejection/category/status (11) | Existing operations and regression tests passed at 158465a; designated live fixtures and durable audit verification remain joint acceptance. |
 | Documentation and demo (12) | This handoff and existing acceptance guide; capture final evidence after integration. |
 
 ## Contract: Member 2 — approved-report proximity candidates
@@ -95,9 +95,43 @@ Two synthetic snapshot regression tests extend the existing acceptance scenarios
   are not published.
 
 These tests exercise read-side projections, not real decision writes, audit
-persistence or notification delivery. New tests require a Windows run; this
-workspace lacks Flutter and Firebase Admin. Use EM03–EM05, EM08 and MP01 on
+persistence or notification delivery. Both new tests passed in the Windows run at `158465a`. Use EM03–EM05, EM08 and MP01 on
 designated fixtures after the team integration. The legacy dataset on
 `mhmmad` uses outdated complaint categories; keep it separate from the current
 taxonomy and do not merge the branch wholesale. The independent real Gemini
 evaluation and Android FCM delivery remain open.
+
+## Windows verification — 2026-12-24
+
+Qusai's reported PowerShell output for commit
+[`158465a`](https://github.com/qusai-r03/RASAD/commit/158465a7252ff8fd8f832ac65e882cda59fcea8d):
+
+| Command | Result |
+| --- | --- |
+| `python -m unittest backend.reports.test_shared_map backend.reports.test_proximity -v` | 25/25 passed (0.306 s) |
+| `python -m unittest discover -s backend -p "test_*.py"` | 700/700 passed (9.184 s) |
+| `flutter analyze` | No issues found |
+| `flutter test --no-pub --dart-define=ENABLE_CITY_ARCHITECTURE=true --dart-define=ENABLE_ROUTE_CHECK=true` | 786/786 passed |
+
+The Gemini failure-path diagnostics in the backend output did not fail the test
+suite. They do not establish live Gemini accuracy or current uptime.
+The targeted Python tests are a subset of the 700-test backend run, not
+additional tests. This records user-reported results for the tested code, not
+a new execution or deployment.
+
+### Remaining joint acceptance gates
+
+- Member 2: saved-place ownership/limits, trusted notification persistence,
+  approval event and durable deduplication; integrate the proximity helper.
+- Member 1: saved places and nearby-alert UI, including map target navigation.
+- Member 4: independent model evaluation with the current taxonomy, real
+  Android FCM delivery and cold-start navigation evidence.
+- Member 3: merge reviewed member branches after their handoffs, rerun full
+  suites, verify city-scoped employee statistics, approve/reject/update and
+  audit histories, map states, proximity notification integration, and collect
+  final demo evidence. Do not deploy or merge main until the team approves
+  the integrated candidate.
+
+Independent Member 3 automated verification is complete on this branch as
+of the tested commit. Shared acceptance, real notifications, evaluation and
+release readiness remain pending.
