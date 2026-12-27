@@ -1,8 +1,11 @@
-import '../../../models/report_categories.dart';
+import '../../../core/l10n/ui_language.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:go_router/go_router.dart';
+
 import '../../../core/services/report_submission_service.dart';
+
 import 'package:geolocator/geolocator.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:latlong2/latlong.dart';
@@ -34,6 +37,28 @@ class LocationConfirmationScreen extends StatefulWidget {
 
 class _LocationConfirmationScreenState
     extends State<LocationConfirmationScreen> {
+  String _t(String arabic, String english) {
+    return mounted ? context.bi(arabic, english) : arabic;
+  }
+
+  String get localizedLocationStatus {
+    final english = switch (locationStatus) {
+      'بانتظار تحديد الموقع' => 'Waiting for location',
+      'جاري تحديد الموقع...' => 'Obtaining location...',
+      'يرجى تفعيل GPS' => 'Please enable GPS',
+      'تم رفض صلاحية الموقع' => 'Location permission denied',
+      'صلاحية الموقع مرفوضة بشكل دائم' =>
+        'Location permission permanently denied',
+      'تم تحديد الموقع بنجاح' => 'Location obtained successfully',
+      'تعذر تحديث الموقع، آخر موقع ما زال محفوظًا' =>
+        'Unable to refresh location. Previous location retained.',
+      'تعذر تحديد الموقع' => 'Unable to obtain location',
+      _ => locationStatus,
+    };
+
+    return _t(locationStatus, english);
+  }
+
   static const Color primaryBlue = Color(0xFF123B5D);
   static const Color buttonBlue = Color(0xFF0057C8);
 
@@ -64,15 +89,15 @@ class _LocationConfirmationScreenState
     switch (widget.severity) {
       case 'low':
       case 'خفيفة':
-        return 'خطورة خفيفة';
+        return _t('خطورة خفيفة', 'Low severity');
       case 'medium':
       case 'متوسطة':
-        return 'خطورة متوسطة';
+        return _t('خطورة متوسطة', 'Medium severity');
       case 'high':
       case 'عالية':
-        return 'خطورة عالية';
+        return _t('خطورة عالية', 'High severity');
       default:
-        return 'غير محددة';
+        return _t('غير محددة', 'Unspecified');
     }
   }
 
@@ -110,7 +135,8 @@ class _LocationConfirmationScreenState
     // Before the first send, expired predictions require a new decision.
     // After an ambiguous send, retry the *same* request; the server may
     // have committed it and must be allowed to return the existing report.
-    if (widget.predictionId != null && !_attemptedReference &&
+    if (widget.predictionId != null &&
+        !_attemptedReference &&
         (expiry == null || !DateTime.now().isBefore(expiry))) {
       Navigator.pop(context, true);
       return;
@@ -130,23 +156,46 @@ class _LocationConfirmationScreenState
         expectedOwnerId: widget.expectedOwnerId,
       );
       if (!mounted) return;
-      _showMessage('تم إرسال البلاغ بنجاح. رقم البلاغ: $id');
+      _showMessage(
+        _t(
+          'تم إرسال البلاغ بنجاح. رقم البلاغ: $id',
+          'Report submitted successfully. Report ID: $id',
+        ),
+      );
       context.go('/reports/$id');
     } on ReportSubmissionException catch (error) {
       if (mounted && error.statusCode == 409 && widget.predictionId != null) {
         setState(() => _referenceRejected = true);
-        _showMessage('المرجع غير متاح. تحقق من شكاواي قبل الرجوع لاختيار تصنيف جديد لتجنب التكرار.');
+        _showMessage(
+          _t(
+            'المرجع غير متاح. تحقق من شكاواي قبل الرجوع لاختيار تصنيف جديد لتجنب التكرار.',
+            'Reference unavailable. Check your reports before selecting a new category to avoid duplication.',
+          ),
+        );
       } else {
-        _showMessage(widget.predictionId != null && error.statusCode >= 500
-            ? 'تعذر تأكيد الإرسال. أعد المحاولة بنفس البلاغ أو تحقق من شكاواي.'
-            : error.message);
+        _showMessage(
+          widget.predictionId != null && error.statusCode >= 500
+              ? _t(
+                  'تعذر تأكيد الإرسال. أعد المحاولة بنفس البلاغ أو تحقق من شكاواي.',
+                  'Unable to confirm submission. Retry the same report or check My Reports.',
+                )
+              : error.message,
+        );
       }
     } on FormatException catch (error) {
       _showMessage(error.message);
     } catch (_) {
-      _showMessage(widget.predictionId != null
-          ? 'تعذر تأكيد الإرسال. أعد المحاولة بنفس البلاغ أو تحقق من شكاواي.'
-          : 'تعذر تأكيد الإرسال. تحقق من الاتصال بالخادم ومن قائمة شكاواي');
+      _showMessage(
+        widget.predictionId != null
+            ? _t(
+                'تعذر تأكيد الإرسال. أعد المحاولة بنفس البلاغ أو تحقق من شكاواي.',
+                'Unable to confirm submission. Retry the same report or check My Reports.',
+              )
+            : _t(
+                'تعذر تأكيد الإرسال. تحقق من الاتصال بالخادم ومن قائمة شكاواي',
+                'Unable to confirm submission. Check your connection and My Reports.',
+              ),
+      );
     } finally {
       if (mounted) setState(() => isSubmitting = false);
     }
@@ -173,7 +222,12 @@ class _LocationConfirmationScreenState
           locationStatus = 'يرجى تفعيل GPS';
         });
 
-        _showMessage('يرجى تفعيل خدمة الموقع في الجهاز');
+        _showMessage(
+          _t(
+            'يرجى تفعيل خدمة الموقع في الجهاز',
+            'Enable location services on your device.',
+          ),
+        );
         return;
       }
 
@@ -190,7 +244,12 @@ class _LocationConfirmationScreenState
           locationStatus = 'تم رفض صلاحية الموقع';
         });
 
-        _showMessage('يرجى السماح للتطبيق باستخدام الموقع');
+        _showMessage(
+          _t(
+            'يرجى السماح للتطبيق باستخدام الموقع',
+            'Allow the application to access your location.',
+          ),
+        );
         return;
       }
 
@@ -201,7 +260,12 @@ class _LocationConfirmationScreenState
           locationStatus = 'صلاحية الموقع مرفوضة بشكل دائم';
         });
 
-        _showMessage('يرجى تفعيل صلاحية الموقع من إعدادات التطبيق');
+        _showMessage(
+          _t(
+            'يرجى تفعيل صلاحية الموقع من إعدادات التطبيق',
+            'Enable location permission in application settings.',
+          ),
+        );
 
         return;
       }
@@ -231,7 +295,12 @@ class _LocationConfirmationScreenState
             : 'تعذر تحديد الموقع';
       });
 
-      _showMessage('تعذر الحصول على الموقع. تأكدي من تشغيل GPS وحاولي مجددًا.');
+      _showMessage(
+        _t(
+          'تعذر الحصول على الموقع. تأكدي من تشغيل GPS وحاولي مجددًا.',
+          'Unable to obtain your location. Enable GPS and try again.',
+        ),
+      );
     } finally {
       if (mounted) {
         setState(() {
@@ -261,9 +330,9 @@ class _LocationConfirmationScreenState
 
               const SizedBox(height: 15),
 
-              const Text(
-                'معاينة موقع البلاغ',
-                style: TextStyle(
+              Text(
+                _t('معاينة موقع البلاغ', 'Report location preview'),
+                style: const TextStyle(
                   fontSize: 19,
                   fontWeight: FontWeight.bold,
                   color: primaryBlue,
@@ -273,7 +342,7 @@ class _LocationConfirmationScreenState
               const SizedBox(height: 10),
 
               Text(
-                locationStatus,
+                localizedLocationStatus,
                 textAlign: TextAlign.center,
                 style: const TextStyle(color: Colors.grey),
               ),
@@ -325,8 +394,10 @@ class _LocationConfirmationScreenState
               alignment: Alignment.bottomRight,
               child: ColoredBox(
                 color: Colors.white,
-                child: Text('© OpenStreetMap contributors',
-                    style: TextStyle(fontSize: 11, color: Colors.black)),
+                child: Text(
+                  '© OpenStreetMap contributors',
+                  style: TextStyle(fontSize: 11, color: Colors.black),
+                ),
               ),
             ),
           ],
@@ -338,11 +409,11 @@ class _LocationConfirmationScreenState
   @override
   Widget build(BuildContext context) {
     return Directionality(
-      textDirection: TextDirection.rtl,
+      textDirection: Directionality.of(context),
       child: Scaffold(
         backgroundColor: const Color(0xFFF5F7FA),
         appBar: AppBar(
-          title: const Text('تأكيد موقع البلاغ'),
+          title: Text(_t('تأكيد موقع البلاغ', 'Confirm report location')),
           centerTitle: true,
           backgroundColor: primaryBlue,
           foregroundColor: Colors.white,
@@ -356,9 +427,9 @@ class _LocationConfirmationScreenState
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    const Text(
-                      'تأكيد موقع البلاغ',
-                      style: TextStyle(
+                    Text(
+                      _t('تأكيد موقع البلاغ', 'Confirm report location'),
+                      style: const TextStyle(
                         fontSize: 24,
                         fontWeight: FontWeight.bold,
                         color: primaryBlue,
@@ -367,9 +438,12 @@ class _LocationConfirmationScreenState
 
                     const SizedBox(height: 10),
 
-                    const Text(
-                      'سيتم تحديد موقع المشكلة تلقائيًا باستخدام GPS.',
-                      style: TextStyle(fontSize: 15, color: Colors.grey),
+                    Text(
+                      _t(
+                        'سيتم تحديد موقع المشكلة تلقائيًا باستخدام GPS.',
+                        'The issue location will be obtained automatically using GPS.',
+                      ),
+                      style: const TextStyle(fontSize: 15, color: Colors.grey),
                     ),
 
                     const SizedBox(height: 22),
@@ -399,9 +473,9 @@ class _LocationConfirmationScreenState
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                const Text(
-                                  'الموقع الحالي',
-                                  style: TextStyle(
+                                Text(
+                                  _t('الموقع الحالي', 'Current location'),
+                                  style: const TextStyle(
                                     fontSize: 17,
                                     fontWeight: FontWeight.bold,
                                     color: primaryBlue,
@@ -411,7 +485,7 @@ class _LocationConfirmationScreenState
                                 const SizedBox(height: 6),
 
                                 Text(
-                                  locationStatus,
+                                  localizedLocationStatus,
                                   style: TextStyle(
                                     fontSize: 14,
                                     color: hasValidLocation
@@ -424,20 +498,29 @@ class _LocationConfirmationScreenState
                                   const SizedBox(height: 8),
 
                                   Text(
-                                    'Latitude: ${latitude!.toStringAsFixed(6)}',
+                                    context.bi(
+                                      'خط العرض: ${latitude!.toStringAsFixed(6)}',
+                                      'Latitude: ${latitude!.toStringAsFixed(6)}',
+                                    ),
                                     textDirection: TextDirection.ltr,
                                     style: const TextStyle(fontSize: 12),
                                   ),
 
                                   Text(
-                                    'Longitude: ${longitude!.toStringAsFixed(6)}',
+                                    context.bi(
+                                      'خط الطول: ${longitude!.toStringAsFixed(6)}',
+                                      'Longitude: ${longitude!.toStringAsFixed(6)}',
+                                    ),
                                     textDirection: TextDirection.ltr,
                                     style: const TextStyle(fontSize: 12),
                                   ),
 
                                   if (accuracy != null)
                                     Text(
-                                      'Accuracy: ${accuracy!.toStringAsFixed(1)} m',
+                                      context.bi(
+                                        'الدقة: ${accuracy!.toStringAsFixed(1)} م',
+                                        'Accuracy: ${accuracy!.toStringAsFixed(1)} m',
+                                      ),
                                       textDirection: TextDirection.ltr,
                                       style: const TextStyle(fontSize: 12),
                                     ),
@@ -466,19 +549,20 @@ class _LocationConfirmationScreenState
                         color: const Color(0xFFE8F1FF),
                         borderRadius: BorderRadius.circular(14),
                       ),
-                      child: const Row(
+                      child: Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Icon(Icons.info_outline, color: buttonBlue),
+                          const Icon(Icons.info_outline, color: buttonBlue),
 
-                          SizedBox(width: 10),
+                          const SizedBox(width: 10),
 
                           Expanded(
                             child: Text(
-                              'لا يمكن تحريك مؤشر الموقع يدويًا. '
-                              'يتم تحديد الموقع باستخدام GPS الجهاز، '
-                              'ويمكن تحديثه باستخدام الزر أدناه.',
-                              style: TextStyle(
+                              _t(
+                                'لا يمكن تحريك مؤشر الموقع يدويًا. يتم تحديد الموقع باستخدام GPS الجهاز، ويمكن تحديثه باستخدام الزر أدناه.',
+                                'The marker cannot be moved manually. Your location is obtained using device GPS and can be refreshed below.',
+                              ),
+                              style: const TextStyle(
                                 fontSize: 14,
                                 color: primaryBlue,
                               ),
@@ -493,13 +577,17 @@ class _LocationConfirmationScreenState
                     SizedBox(
                       height: 52,
                       child: OutlinedButton.icon(
-                        onPressed: isSubmitting || isLoadingLocation || _attemptedReference
-                            ? null : _refreshLocation,
+                        onPressed:
+                            isSubmitting ||
+                                isLoadingLocation ||
+                                _attemptedReference
+                            ? null
+                            : _refreshLocation,
                         icon: const Icon(Icons.refresh),
                         label: Text(
                           isLoadingLocation
-                              ? 'جاري التحديث...'
-                              : 'تحديث الموقع',
+                              ? _t('جاري التحديث...', 'Updating...')
+                              : _t('تحديث الموقع', 'Refresh location'),
                           style: const TextStyle(
                             fontSize: 17,
                             fontWeight: FontWeight.bold,
@@ -527,9 +615,9 @@ class _LocationConfirmationScreenState
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text(
-                            'ملخص البلاغ',
-                            style: TextStyle(
+                          Text(
+                            _t('ملخص البلاغ', 'Report summary'),
+                            style: const TextStyle(
                               fontSize: 19,
                               fontWeight: FontWeight.bold,
                               color: primaryBlue,
@@ -538,15 +626,15 @@ class _LocationConfirmationScreenState
 
                           const SizedBox(height: 15),
 
-                          const Text(
-                            'تصنيف المشكلة',
-                            style: TextStyle(color: Colors.grey),
+                          Text(
+                            _t('تصنيف المشكلة', 'Issue category'),
+                            style: const TextStyle(color: Colors.grey),
                           ),
 
                           const SizedBox(height: 5),
 
                           Text(
-                            ReportCategories.label(widget.category),
+                            context.categoryLabel(widget.category),
                             style: const TextStyle(
                               fontSize: 16,
                               fontWeight: FontWeight.bold,
@@ -555,9 +643,9 @@ class _LocationConfirmationScreenState
 
                           const SizedBox(height: 14),
 
-                          const Text(
-                            'مستوى الخطورة',
-                            style: TextStyle(color: Colors.grey),
+                          Text(
+                            _t('مستوى الخطورة', 'Severity'),
+                            style: const TextStyle(color: Colors.grey),
                           ),
 
                           const SizedBox(height: 5),
@@ -573,16 +661,19 @@ class _LocationConfirmationScreenState
 
                           const SizedBox(height: 14),
 
-                          const Text(
-                            'الوصف',
-                            style: TextStyle(color: Colors.grey),
+                          Text(
+                            _t('الوصف', 'Description'),
+                            style: const TextStyle(color: Colors.grey),
                           ),
 
                           const SizedBox(height: 5),
 
                           Text(
                             widget.description.isEmpty
-                                ? 'لا يوجد وصف إضافي'
+                                ? _t(
+                                    'لا يوجد وصف إضافي',
+                                    'No additional description',
+                                  )
                                 : widget.description,
                             style: const TextStyle(fontSize: 15),
                           ),
@@ -595,13 +686,19 @@ class _LocationConfirmationScreenState
                     SizedBox(
                       height: 55,
                       child: ElevatedButton.icon(
-                        onPressed: hasValidLocation && !isLoadingLocation && !isSubmitting
+                        onPressed:
+                            hasValidLocation &&
+                                !isLoadingLocation &&
+                                !isSubmitting
                             ? _submitReport
                             : null,
                         icon: const Icon(Icons.send),
                         label: Text(
-                          isSubmitting ? 'جارٍ إرسال البلاغ…'
-                              : _referenceRejected ? 'الرجوع للتصنيف' : 'إرسال البلاغ',
+                          isSubmitting
+                              ? _t('جارٍ إرسال البلاغ…', 'Submitting report...')
+                              : _referenceRejected
+                              ? _t('الرجوع للتصنيف', 'Back to classification')
+                              : _t('إرسال البلاغ', 'Submit report'),
                           style: const TextStyle(
                             fontSize: 18,
                             fontWeight: FontWeight.bold,

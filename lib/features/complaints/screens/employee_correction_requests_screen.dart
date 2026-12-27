@@ -1,3 +1,5 @@
+import '../../../core/l10n/ui_language.dart';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
@@ -148,16 +150,16 @@ class _EmployeeCorrectionRequestsScreenState
   String _statusLabel(String status) {
     switch (status) {
       case 'pending':
-        return 'قيد الانتظار';
+        return context.bi('قيد الانتظار', 'Pending');
 
       case 'accepted':
-        return 'تم القبول';
+        return context.bi('تم القبول', 'Accepted');
 
       case 'rejected':
-        return 'تم الرفض';
+        return context.bi('تم الرفض', 'Rejected');
 
       default:
-        return 'حالة غير معروفة';
+        return context.bi('حالة غير معروفة', 'Unknown status');
     }
   }
 
@@ -200,7 +202,10 @@ class _EmployeeCorrectionRequestsScreenState
 
               children: [
                 Text(
-                  'بلاغ: ${item.report.reportId}',
+                  context.bi(
+                    'بلاغ: ${item.report.reportId}',
+                    'Report: ${item.report.reportId}',
+                  ),
 
                   style: const TextStyle(fontWeight: FontWeight.bold),
                 ),
@@ -218,19 +223,30 @@ class _EmployeeCorrectionRequestsScreenState
             const SizedBox(height: 12),
 
             Text(
-              _reasonLabels[item.reasonType] ?? 'نوع خطأ غير معروف',
+              localizedCorrectionLabel(
+                context,
+                item.reasonType,
+                _reasonLabels[item.reasonType] ?? 'نوع خطأ غير معروف',
+              ),
 
               style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
             ),
 
             const SizedBox(height: 8),
 
-            Text('التصنيف: ${correctionReportCategory(item.report)}'),
+            Text(
+              context.bi(
+                'التصنيف: ${localizedCorrectionReportCategory(context, item.report)}',
+                'Category: ${localizedCorrectionReportCategory(context, item.report)}',
+              ),
+            ),
 
             const SizedBox(height: 8),
 
             Text(
-              item.reason.trim().isEmpty ? 'لا يوجد شرح' : item.reason,
+              item.reason.trim().isEmpty
+                  ? context.bi('لا يوجد شرح', 'No explanation')
+                  : item.reason,
 
               maxLines: 3,
 
@@ -259,7 +275,9 @@ class _EmployeeCorrectionRequestsScreenState
 
               icon: const Icon(Icons.description_outlined),
 
-              label: const Text('عرض تفاصيل الطلب'),
+              label: Text(
+                context.bi('عرض تفاصيل الطلب', 'View request details'),
+              ),
             ),
           ],
         ),
@@ -268,17 +286,20 @@ class _EmployeeCorrectionRequestsScreenState
   }
 
   Widget _emptyState() {
-    return const Padding(
-      padding: EdgeInsets.symmetric(vertical: 48),
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 48),
 
       child: Column(
         children: [
-          Icon(Icons.inbox_outlined, size: 56),
+          const Icon(Icons.inbox_outlined, size: 56),
 
-          SizedBox(height: 12),
+          const SizedBox(height: 12),
 
           Text(
-            'لا توجد طلبات تصحيح مطابقة حالياً',
+            context.bi(
+              'لا توجد طلبات تصحيح مطابقة حالياً',
+              'No matching correction requests',
+            ),
 
             textAlign: TextAlign.center,
           ),
@@ -290,11 +311,13 @@ class _EmployeeCorrectionRequestsScreenState
   @override
   Widget build(BuildContext context) {
     return Directionality(
-      textDirection: TextDirection.rtl,
+      textDirection: Directionality.of(context),
 
       child: Scaffold(
         appBar: AppBar(
-          title: const Text('طلبات التصحيح الواردة'),
+          title: Text(
+            context.bi('طلبات التصحيح الواردة', 'Incoming correction requests'),
+          ),
 
           actions: [
             IconButton(
@@ -302,7 +325,7 @@ class _EmployeeCorrectionRequestsScreenState
 
               icon: const Icon(Icons.refresh),
 
-              tooltip: 'تحديث الطلبات',
+              tooltip: context.bi('تحديث الطلبات', 'Refresh requests'),
             ),
           ],
         ),
@@ -331,9 +354,11 @@ class _EmployeeCorrectionRequestsScreenState
 
                         const SizedBox(height: 12),
 
-                        const Text(
-                          'تعذر تحميل طلبات التصحيح.\n'
-                          'تحقق من الاتصال والصلاحيات.',
+                        Text(
+                          context.bi(
+                            'تعذر تحميل طلبات التصحيح.\nتحقق من الاتصال والصلاحيات.',
+                            'Unable to load correction requests.\nCheck connection and permissions.',
+                          ),
 
                           textAlign: TextAlign.center,
                         ),
@@ -345,7 +370,7 @@ class _EmployeeCorrectionRequestsScreenState
 
                           icon: const Icon(Icons.refresh),
 
-                          label: const Text('إعادة المحاولة'),
+                          label: Text(context.bi('إعادة المحاولة', 'Retry')),
                         ),
                       ],
                     ),
@@ -369,7 +394,10 @@ class _EmployeeCorrectionRequestsScreenState
 
                   children: [
                     Text(
-                      'إجمالي الطلبات: ${allRequests.length}',
+                      context.bi(
+                        'إجمالي الطلبات: ${allRequests.length}',
+                        'Total requests: ${allRequests.length}',
+                      ),
 
                       style: const TextStyle(
                         fontSize: 18,
@@ -385,7 +413,17 @@ class _EmployeeCorrectionRequestsScreenState
 
                       children: _filters.entries.map((entry) {
                         return ChoiceChip(
-                          label: Text(entry.value),
+                          label: Text(
+                            context.isArabic
+                                ? entry.value
+                                : entry.key == 'all'
+                                ? 'All'
+                                : localizedCorrectionLabel(
+                                    context,
+                                    entry.key,
+                                    entry.value,
+                                  ),
+                          ),
 
                           selected: _filter == entry.key,
 
@@ -402,7 +440,10 @@ class _EmployeeCorrectionRequestsScreenState
 
                     if (_filter != 'all')
                       Text(
-                        'الطلبات المطابقة: ${filteredRequests.length}',
+                        context.bi(
+                          'الطلبات المطابقة: ${filteredRequests.length}',
+                          'Matching requests: ${filteredRequests.length}',
+                        ),
 
                         style: Theme.of(context).textTheme.bodyMedium,
                       ),

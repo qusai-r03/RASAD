@@ -1,3 +1,5 @@
+import '../../../core/l10n/ui_language.dart';
+
 import 'package:flutter/material.dart';
 
 import '../../../models/report_model.dart';
@@ -24,7 +26,10 @@ class ReportGeographicDetails extends StatelessWidget {
       children: [
         SizedBox(
           width: 110,
-          child: Text('$label:', style: const TextStyle(fontWeight: FontWeight.bold)),
+          child: Text(
+            '$label:',
+            style: const TextStyle(fontWeight: FontWeight.bold),
+          ),
         ),
         Expanded(child: Text(value)),
       ],
@@ -40,38 +45,79 @@ class ReportGeographicDetails extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const Text('Location', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+        Text(
+          context.bi('الموقع', 'Location'),
+          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+        ),
         const SizedBox(height: 8),
         Card(
           child: Padding(
             padding: const EdgeInsets.all(16),
             child: Column(
               children: [
-                _row('City', cityId == null ? 'City not assigned' : _displayName(report.cityName, cityId)),
-                _row(report.hasOfficialLocation ? 'Original area' : 'Area', cityId == null || areaId == null
-                    ? 'Area not assigned' : _displayName(report.areaName, areaId)),
-                if (cityId == null)
-                  const Text('Verified city assignment is not available.'),
-                const Divider(),
-                const Align(
-                  alignment: Alignment.centerLeft,
-                  child: Text('Original GPS', style: TextStyle(fontWeight: FontWeight.bold)),
+                _row(
+                  context.bi('المدينة', 'City'),
+                  cityId == null
+                      ? context.bi('لم تحدد المدينة', 'City not assigned')
+                      : context.cityLabel(
+                          _displayName(report.cityName, cityId),
+                        ),
                 ),
-                _row('Latitude', report.latitude.toString()),
-                _row('Longitude', report.longitude.toString()),
+                _row(
+                  report.hasOfficialLocation
+                      ? context.bi('المنطقة الأصلية', 'Original area')
+                      : context.bi('المنطقة', 'Area'),
+                  cityId == null || areaId == null
+                      ? context.bi('لم تحدد المنطقة', 'Area not assigned')
+                      : _displayName(report.areaName, areaId),
+                ),
+                if (cityId == null)
+                  Text(
+                    context.bi(
+                      'لا يتوفر تحديد معتمد للمدينة.',
+                      'Verified city assignment is not available.',
+                    ),
+                  ),
+                const Divider(),
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: Text(
+                    context.bi('الإحداثيات الأصلية', 'Original GPS'),
+                    style: const TextStyle(fontWeight: FontWeight.bold),
+                  ),
+                ),
+                _row(
+                  context.bi('خط العرض', 'Latitude'),
+                  report.latitude.toString(),
+                ),
+                _row(
+                  context.bi('خط الطول', 'Longitude'),
+                  report.longitude.toString(),
+                ),
                 if (report.hasOfficialLocation) ...[
                   const Divider(),
-                  const Align(
-                    alignment: Alignment.centerLeft,
-                    child: Text('Official GPS',
-                        style: TextStyle(fontWeight: FontWeight.bold)),
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: Text(
+                      context.bi('الإحداثيات المعتمدة', 'Official GPS'),
+                      style: const TextStyle(fontWeight: FontWeight.bold),
+                    ),
                   ),
-                  _row('Latitude', report.officialLatitude.toString()),
-                  _row('Longitude', report.officialLongitude.toString()),
                   _row(
-                    'Official area',
+                    context.bi('خط العرض', 'Latitude'),
+                    report.officialLatitude.toString(),
+                  ),
+                  _row(
+                    context.bi('خط الطول', 'Longitude'),
+                    report.officialLongitude.toString(),
+                  ),
+                  _row(
+                    context.bi('المنطقة المعتمدة', 'Official area'),
                     cityId == null || officialAreaId == null
-                        ? 'Corrected area not assigned'
+                        ? context.bi(
+                            'لم تحدد المنطقة المصححة',
+                            'Corrected area not assigned',
+                          )
                         : _displayName(report.officialAreaName, officialAreaId),
                   ),
                 ],

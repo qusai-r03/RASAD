@@ -1,3 +1,5 @@
+import '../../../core/l10n/ui_language.dart';
+
 import 'dart:async';
 
 import 'package:firebase_auth/firebase_auth.dart';
@@ -312,7 +314,7 @@ class _CorrectionRemoteEvidenceState extends State<CorrectionRemoteEvidence> {
 
   Widget _stateCard({required Widget child}) {
     return Directionality(
-      textDirection: TextDirection.rtl,
+      textDirection: Directionality.of(context),
       child: Card(
         margin: const EdgeInsets.only(bottom: 16),
         child: Padding(
@@ -320,9 +322,15 @@ class _CorrectionRemoteEvidenceState extends State<CorrectionRemoteEvidence> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Text(
-                'الصورة التوضيحية المرفقة',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+              Text(
+                context.bi(
+                  'الصورة التوضيحية المرفقة',
+                  'Attached evidence image',
+                ),
+                style: const TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                ),
               ),
 
               const Divider(),
@@ -339,16 +347,22 @@ class _CorrectionRemoteEvidenceState extends State<CorrectionRemoteEvidence> {
 
   Widget _loadingState() {
     return _stateCard(
-      child: const Padding(
-        padding: EdgeInsets.all(24),
+      child: Padding(
+        padding: const EdgeInsets.all(24),
         child: Column(
-          key: Key('remote_evidence_loading'),
+          key: const Key('remote_evidence_loading'),
           children: [
-            CircularProgressIndicator(),
+            const CircularProgressIndicator(),
 
-            SizedBox(height: 16),
+            const SizedBox(height: 16),
 
-            Text('جاري استرجاع الصورة المرفقة...', textAlign: TextAlign.center),
+            Text(
+              context.bi(
+                'جاري استرجاع الصورة المرفقة...',
+                'Retrieving attached image...',
+              ),
+              textAlign: TextAlign.center,
+            ),
           ],
         ),
       ),
@@ -364,7 +378,10 @@ class _CorrectionRemoteEvidenceState extends State<CorrectionRemoteEvidence> {
 
           const SizedBox(height: 12),
 
-          Text(message, textAlign: TextAlign.center),
+          Text(
+            _localizedEvidenceMessage(context, message),
+            textAlign: TextAlign.center,
+          ),
 
           if (!_sessionInvalidated) ...[
             const SizedBox(height: 12),
@@ -373,7 +390,7 @@ class _CorrectionRemoteEvidenceState extends State<CorrectionRemoteEvidence> {
               key: const Key('remote_evidence_retry'),
               onPressed: _loading ? null : _loadImage,
               icon: const Icon(Icons.refresh),
-              label: const Text('إعادة تحميل الصورة'),
+              label: Text(context.bi('إعادة تحميل الصورة', 'Reload image')),
             ),
           ],
         ],
@@ -383,15 +400,18 @@ class _CorrectionRemoteEvidenceState extends State<CorrectionRemoteEvidence> {
 
   Widget _disabledState() {
     return _stateCard(
-      child: const Column(
-        key: Key('remote_evidence_disabled'),
+      child: Column(
+        key: const Key('remote_evidence_disabled'),
         children: [
-          Icon(Icons.lock_outline, size: 40, color: Colors.grey),
+          const Icon(Icons.lock_outline, size: 40, color: Colors.grey),
 
-          SizedBox(height: 12),
+          const SizedBox(height: 12),
 
           Text(
-            'توجد صورة مرفقة، لكن خدمة عرض الصور غير مفعلة حالياً.',
+            context.bi(
+              'توجد صورة مرفقة، لكن خدمة عرض الصور غير مفعلة حالياً.',
+              'An image is attached, but image viewing is currently disabled.',
+            ),
             textAlign: TextAlign.center,
           ),
         ],
@@ -437,7 +457,7 @@ class _CorrectionRemoteEvidenceState extends State<CorrectionRemoteEvidence> {
     }
 
     return Directionality(
-      textDirection: TextDirection.rtl,
+      textDirection: Directionality.of(context),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -447,7 +467,7 @@ class _CorrectionRemoteEvidenceState extends State<CorrectionRemoteEvidence> {
             key: const Key('remote_evidence_refresh'),
             onPressed: _loading ? null : _loadImage,
             icon: const Icon(Icons.refresh),
-            label: const Text('تحديث رابط الصورة'),
+            label: Text(context.bi('تحديث رابط الصورة', 'Refresh image link')),
           ),
 
           const SizedBox(height: 16),
@@ -455,4 +475,26 @@ class _CorrectionRemoteEvidenceState extends State<CorrectionRemoteEvidence> {
       ),
     );
   }
+}
+
+String _localizedEvidenceMessage(BuildContext context, String message) {
+  return switch (message) {
+    'تغيرت جلسة تسجيل الدخول. افتح الطلب مجدداً.' => context.bi(
+      message,
+      'The login session has changed. Reopen the request.',
+    ),
+    'انتهت صلاحية رابط الصورة. أعد تحميلها.' => context.bi(
+      message,
+      'The image link has expired. Reload the image.',
+    ),
+    'انتهت صلاحية رابط الصورة. حاول مجدداً.' => context.bi(
+      message,
+      'The image link has expired. Try again.',
+    ),
+    'تعذر استرجاع الصورة المرفقة.' => context.bi(
+      message,
+      'Unable to retrieve the attached image.',
+    ),
+    _ => message,
+  };
 }

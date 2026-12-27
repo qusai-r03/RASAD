@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image_picker/image_picker.dart';
 
@@ -48,6 +49,10 @@ void main() {
     ValueChanged<String>? onConfirmed,
   }) {
     return MaterialApp(
+      locale: const Locale('ar'),
+      supportedLocales: const [Locale('ar'), Locale('en')],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
+
       home: CategoryConfirmationScreen.preview(
         image: buildImage(),
         previewBytes: imageBytes,
@@ -59,7 +64,14 @@ void main() {
   }
 
   Future<void> closeScreen(WidgetTester tester) async {
-    await tester.pumpWidget(const MaterialApp(home: SizedBox.shrink()));
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('ar'),
+        supportedLocales: const [Locale('ar'), Locale('en')],
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        home: SizedBox.shrink(),
+      ),
+    );
 
     await tester.pump();
   }
@@ -440,22 +452,31 @@ void main() {
   });
 
   group('Integrated submission navigation', () {
-    testWidgets('Real screen passes receipt and original image to GPS', (tester) async {
+    testWidgets('Real screen passes receipt and original image to GPS', (
+      tester,
+    ) async {
       final session = AiPredictionSession(
         imageBytes: imageBytes,
         mimeType: 'image/png',
         ownerId: 'citizen',
         currentOwnerProvider: () => 'citizen',
-        predictor: ({required imageBytes, required mimeType}) async => prediction(),
+        predictor: ({required imageBytes, required mimeType}) async =>
+            prediction(),
       );
-      await tester.pumpWidget(MaterialApp(
-        home: CategoryConfirmationScreen(
-          image: buildImage(),
-          previewBytes: imageBytes,
-          description: 'test',
-          predictionSession: session,
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('ar'),
+          supportedLocales: const [Locale('ar'), Locale('en')],
+          localizationsDelegates: GlobalMaterialLocalizations.delegates,
+
+          home: CategoryConfirmationScreen(
+            image: buildImage(),
+            previewBytes: imageBytes,
+            description: 'test',
+            predictionSession: session,
+          ),
         ),
-      ));
+      );
       await tester.pumpAndSettle();
       await tapKey(tester, 'change-category');
       await tapKey(tester, 'category-stray_dogs');
@@ -474,14 +495,22 @@ void main() {
       await closeScreen(tester);
     });
 
-    testWidgets('Manual selection navigates without a prediction ID', (tester) async {
-      await tester.pumpWidget(MaterialApp(
-        home: CategoryConfirmationScreen(
-          image: buildImage(),
-          previewBytes: imageBytes,
-          description: '',
+    testWidgets('Manual selection navigates without a prediction ID', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('ar'),
+          supportedLocales: const [Locale('ar'), Locale('en')],
+          localizationsDelegates: GlobalMaterialLocalizations.delegates,
+
+          home: CategoryConfirmationScreen(
+            image: buildImage(),
+            previewBytes: imageBytes,
+            description: '',
+          ),
         ),
-      ));
+      );
       await tester.pumpAndSettle();
       await tapKey(tester, 'change-category');
       await tapKey(tester, 'category-damaged_sidewalk');
@@ -500,6 +529,10 @@ void main() {
     testWidgets('Default screen never displays mock result', (tester) async {
       await tester.pumpWidget(
         MaterialApp(
+          locale: const Locale('ar'),
+          supportedLocales: const [Locale('ar'), Locale('en')],
+          localizationsDelegates: GlobalMaterialLocalizations.delegates,
+
           home: CategoryConfirmationScreen(
             image: buildImage(),
             previewBytes: imageBytes,
@@ -519,9 +552,15 @@ void main() {
       await closeScreen(tester);
     });
 
-    testWidgets('Default screen uses the four current categories', (tester) async {
+    testWidgets('Default screen uses the four current categories', (
+      tester,
+    ) async {
       await tester.pumpWidget(
         MaterialApp(
+          locale: const Locale('ar'),
+          supportedLocales: const [Locale('ar'), Locale('en')],
+          localizationsDelegates: GlobalMaterialLocalizations.delegates,
+
           home: CategoryConfirmationScreen(
             image: buildImage(),
             previewBytes: imageBytes,
@@ -539,7 +578,10 @@ void main() {
       expect(find.byKey(const Key('category-water_leak')), findsNothing);
 
       expect(find.byKey(const Key('category-stray_dogs')), findsOneWidget);
-      expect(find.byKey(const Key('category-damaged_sidewalk')), findsOneWidget);
+      expect(
+        find.byKey(const Key('category-damaged_sidewalk')),
+        findsOneWidget,
+      );
       expect(find.byKey(const Key('category-pothole')), findsOneWidget);
       expect(find.byKey(const Key('category-garbage')), findsOneWidget);
 

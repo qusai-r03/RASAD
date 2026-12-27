@@ -11,7 +11,7 @@ import '../../models/report_categories.dart';
 
 const statusLabels = {
   'pending': 'قيد الانتظار',
-  'in_progress': 'قيد المعالجة',
+  'in_progress': 'قيد الإصلاح',
   'resolved': 'تم الإنجاز',
 };
 const statusColors = {
@@ -150,4 +150,24 @@ Future<List<MapPin>> loadMap(String viewerId, http.Client client) async {
     }
     return jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
   });
+}
+
+String localizedMapStatus(BuildContext context, String status) {
+  if (Localizations.localeOf(context).languageCode == 'ar') {
+    return statusLabels[status] ?? status;
+  }
+
+  return switch (status) {
+    'pending' => 'Pending',
+    'in_progress' => 'In progress',
+    'resolved' => 'Resolved',
+    _ => status,
+  };
+}
+
+Map<String, String> localizedMapStatusLabels(BuildContext context) {
+  return {
+    for (final status in statusLabels.keys)
+      status: localizedMapStatus(context, status),
+  };
 }

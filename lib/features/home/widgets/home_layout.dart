@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/l10n/ui_language.dart';
+
 import '../../../core/theme/app_theme.dart';
 import '../../../models/report_categories.dart';
 import '../../../models/report_model.dart';
@@ -7,11 +9,7 @@ import '../../../shared/widgets/widgets.dart';
 
 /// A bounded, scrollable dashboard, with one column on phones.
 class HomeLayout extends StatelessWidget {
-  const HomeLayout({
-    super.key,
-    required this.children,
-    this.onRefresh,
-  });
+  const HomeLayout({super.key, required this.children, this.onRefresh});
 
   final List<Widget> children;
   final Future<void> Function()? onRefresh;
@@ -36,7 +34,7 @@ class HomeLayout extends StatelessWidget {
       },
     );
     return Directionality(
-      textDirection: TextDirection.rtl,
+      textDirection: Directionality.of(context),
       child: onRefresh == null
           ? list
           : RefreshIndicator(onRefresh: onRefresh!, child: list),
@@ -93,10 +91,14 @@ class HomeHeader extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(title, style: const TextStyle(
-              fontSize: 22, fontWeight: FontWeight.w800,
-              color: AppColors.primary,
-            )),
+            Text(
+              title,
+              style: const TextStyle(
+                fontSize: 22,
+                fontWeight: FontWeight.w800,
+                color: AppColors.primary,
+              ),
+            ),
             const SizedBox(height: 4),
             Text(subtitle, style: const TextStyle(color: AppColors.muted)),
           ],
@@ -106,12 +108,12 @@ class HomeHeader extends StatelessWidget {
         IconButton(
           onPressed: onRefresh,
           icon: const Icon(Icons.refresh),
-          tooltip: 'تحديث البيانات',
+          tooltip: context.bi('تحديث البيانات', 'Refresh data'),
         ),
       IconButton(
         onPressed: onProfile,
         icon: const Icon(Icons.account_circle_outlined),
-        tooltip: 'الملف الشخصي',
+        tooltip: context.bi('الملف الشخصي', 'Profile'),
       ),
     ],
   );
@@ -144,12 +146,22 @@ class HomePanel extends StatelessWidget {
       children: [
         Row(
           children: [
-            Expanded(child: Text(
-              title,
-              style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
-            )),
+            Expanded(
+              child: Text(
+                title,
+                style: const TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ),
             if (actionLabel != null && onAction != null)
-              Flexible(child: TextButton(onPressed: onAction, child: Text(actionLabel!))),
+              Flexible(
+                child: TextButton(
+                  onPressed: onAction,
+                  child: Text(actionLabel!),
+                ),
+              ),
           ],
         ),
         const SizedBox(height: 12),
@@ -190,9 +202,14 @@ class HomeStat extends StatelessWidget {
           children: [
             Icon(icon, color: color, size: 21),
             const SizedBox(height: 6),
-            Text('$value', style: TextStyle(
-              fontSize: 24, fontWeight: FontWeight.w800, color: color,
-            )),
+            Text(
+              '$value',
+              style: TextStyle(
+                fontSize: 24,
+                fontWeight: FontWeight.w800,
+                color: color,
+              ),
+            ),
             Text(label, style: const TextStyle(fontSize: 12)),
           ],
         ),
@@ -214,8 +231,8 @@ class HomeStatGrid extends StatelessWidget {
       final columns = items.length >= 6 && constraints.maxWidth >= 850 * scale
           ? 6
           : items.length == 3 && constraints.maxWidth >= 250 * scale
-              ? 3
-              : possible.clamp(1, 3).toInt();
+          ? 3
+          : possible.clamp(1, 3).toInt();
       final width = (constraints.maxWidth - (columns - 1) * 10) / columns;
       return Wrap(
         spacing: 10,
@@ -252,27 +269,57 @@ class HomeAction extends StatelessWidget {
       leading: Icon(icon, color: AppColors.primary),
       title: Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
       subtitle: subtitle == null ? null : Text(subtitle!),
-      trailing: const Icon(Icons.chevron_left, color: AppColors.primary),
+      trailing: Icon(context.uiChevron, color: AppColors.primary),
       onTap: onTap,
     ),
   );
 }
 
 class HomeReportRow extends StatelessWidget {
-  const HomeReportRow({super.key, required this.report, required this.onTap, this.status});
+  const HomeReportRow({
+    super.key,
+    required this.report,
+    required this.onTap,
+    this.status,
+  });
   final ReportModel report;
   final String? status;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final (label, foreground, background) = switch (status ?? report.effectiveDisplayStatus) {
-      'awaiting_review' => ('بانتظار المراجعة', const Color(0xFF6D28D9), const Color(0xFFEDE9FE)),
-      'rejected' => ('مرفوض', AppColors.newFg, AppColors.newBg),
-      'pending' => ('قيد الانتظار', AppColors.newFg, AppColors.newBg),
-      'in_progress' => ('قيد المعالجة', const Color(0xFF8A5800), AppColors.progressBg),
-      'resolved' => ('تم الإنجاز', const Color(0xFF166534), AppColors.doneBg),
-      _ => ('حالة غير معروفة', AppColors.muted, const Color(0xFFF0F2F3)),
+    final (label, foreground, background) = switch (status ??
+        report.effectiveDisplayStatus) {
+      'awaiting_review' => (
+        context.bi('بانتظار المراجعة', 'Awaiting review'),
+        const Color(0xFF6D28D9),
+        const Color(0xFFEDE9FE),
+      ),
+      'rejected' => (
+        context.bi('مرفوض', 'Rejected'),
+        AppColors.newFg,
+        AppColors.newBg,
+      ),
+      'pending' => (
+        context.bi('قيد الانتظار', 'Pending'),
+        AppColors.newFg,
+        AppColors.newBg,
+      ),
+      'in_progress' => (
+        context.bi('قيد الإصلاح', 'In progress'),
+        const Color(0xFF8A5800),
+        AppColors.progressBg,
+      ),
+      'resolved' => (
+        context.bi('تم الإنجاز', 'Resolved'),
+        const Color(0xFF166534),
+        AppColors.doneBg,
+      ),
+      _ => (
+        context.bi('حالة غير معروفة', 'Unknown status'),
+        AppColors.muted,
+        const Color(0xFFF0F2F3),
+      ),
     };
     return Material(
       color: const Color(0xFFF7F9FA),
@@ -287,38 +334,71 @@ class HomeReportRow extends StatelessWidget {
             children: [
               CircleAvatar(
                 backgroundColor: AppColors.primarySoft,
-                child: Icon(ReportCategories.icon(report.displayCategory), color: AppColors.primary),
+                child: Icon(
+                  ReportCategories.icon(report.displayCategory),
+                  color: AppColors.primary,
+                ),
               ),
               const SizedBox(width: 10),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(ReportCategories.label(report.displayCategory),
-                        style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
-                    Text('#${report.reportId}', maxLines: 1, overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 11, color: AppColors.muted)),
+                    Text(
+                      context.categoryLabel(report.displayCategory),
+                      style: const TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    Text(
+                      '#${report.reportId}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 11,
+                        color: AppColors.muted,
+                      ),
+                    ),
                     if (report.description.isNotEmpty)
-                      Text(report.description, maxLines: 2, overflow: TextOverflow.ellipsis),
+                      Text(
+                        report.description,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
                     const SizedBox(height: 6),
                     Wrap(
-                      spacing: 8, runSpacing: 6,
+                      spacing: 8,
+                      runSpacing: 6,
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
                         Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                          decoration: BoxDecoration(color: background, borderRadius: BorderRadius.circular(8)),
-                          child: Text(label, style: TextStyle(color: foreground, fontSize: 12)),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: background,
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Text(
+                            label,
+                            style: TextStyle(color: foreground, fontSize: 12),
+                          ),
                         ),
-                        Text(fmtDate(report.createdAt), style: const TextStyle(
-                          fontSize: 12, color: AppColors.muted,
-                        )),
+                        Text(
+                          fmtDate(report.createdAt),
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: AppColors.muted,
+                          ),
+                        ),
                       ],
                     ),
                   ],
                 ),
               ),
-              const Icon(Icons.chevron_left, color: AppColors.muted),
+              Icon(context.uiChevron, color: AppColors.muted),
             ],
           ),
         ),

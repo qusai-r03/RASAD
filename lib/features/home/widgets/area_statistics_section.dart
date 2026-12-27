@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/l10n/ui_language.dart';
+
 import '../../../models/report_categories.dart';
 import '../../../core/services/city_employee_home_service.dart';
 
@@ -142,13 +144,13 @@ class AreaStatisticsSection extends StatelessWidget {
         .join('، ');
 
     return Directionality(
-      textDirection: TextDirection.rtl,
+      textDirection: Directionality.of(context),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Text(
-            'إحصائيات البلاغات حسب المنطقة',
-            style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold),
+          Text(
+            context.bi('إحصائيات البلاغات حسب المنطقة', 'Reports by area'),
+            style: const TextStyle(fontSize: 19, fontWeight: FontWeight.bold),
           ),
 
           const SizedBox(height: 12),
@@ -158,11 +160,19 @@ class AreaStatisticsSection extends StatelessWidget {
           Card(
             child: ListTile(
               leading: const Icon(Icons.analytics_outlined, color: Colors.blue),
-              title: const Text('التصنيف الرسمي الأكثر تكراراً في المدينة'),
+              title: Text(
+                context.bi(
+                  'التصنيف الرسمي الأكثر تكراراً في المدينة',
+                  'Most frequent official category in the city',
+                ),
+              ),
               subtitle: Text(
                 overallTopCategoryCount > 0
-                    ? overallTopCategory
-                    : 'لا توجد تصنيفات رسمية معتمدة حالياً',
+                    ? _localizedCategoryList(context, overallTopCategory)
+                    : context.bi(
+                        'لا توجد تصنيفات رسمية معتمدة حالياً',
+                        'No approved official categories yet',
+                      ),
               ),
               trailing: Text(
                 '$overallTopCategoryCount',
@@ -183,10 +193,17 @@ class AreaStatisticsSection extends StatelessWidget {
                   Icons.warning_amber_rounded,
                   color: Colors.orange,
                 ),
-                title: const Text('بلاغات دون منطقة محددة'),
-                subtitle: const Text(
-                  'تدخل ضمن إجمالي المدينة، '
-                  'ولا تدخل ضمن إحصائيات المناطق.',
+                title: Text(
+                  context.bi(
+                    'بلاغات دون منطقة محددة',
+                    'Reports without an assigned area',
+                  ),
+                ),
+                subtitle: Text(
+                  context.bi(
+                    'تدخل ضمن إجمالي المدينة، ولا تدخل ضمن إحصائيات المناطق.',
+                    'Included in city totals, but excluded from area statistics.',
+                  ),
                 ),
                 trailing: Text(
                   '$unassignedAreaCount',
@@ -202,26 +219,32 @@ class AreaStatisticsSection extends StatelessWidget {
 
           // Empty area statistics.
           if (sorted.isEmpty)
-            const Card(
+            Card(
               child: Padding(
-                padding: EdgeInsets.all(20),
+                padding: const EdgeInsets.all(20),
                 child: Column(
                   children: [
-                    Icon(
+                    const Icon(
                       Icons.bar_chart_outlined,
                       size: 38,
                       color: Colors.blueGrey,
                     ),
-                    SizedBox(height: 12),
+                    const SizedBox(height: 12),
                     Text(
-                      'لا تتوفر إحصائيات للمناطق حالياً',
+                      context.bi(
+                        'لا تتوفر إحصائيات للمناطق حالياً',
+                        'Area statistics are currently unavailable',
+                      ),
                       textAlign: TextAlign.center,
                     ),
-                    SizedBox(height: 6),
+                    const SizedBox(height: 6),
                     Text(
-                      'لا توجد بلاغات مرتبطة بمناطق محددة.',
+                      context.bi(
+                        'لا توجد بلاغات مرتبطة بمناطق محددة.',
+                        'No reports are linked to specific areas.',
+                      ),
                       textAlign: TextAlign.center,
-                      style: TextStyle(color: Colors.grey),
+                      style: const TextStyle(color: Colors.grey),
                     ),
                   ],
                 ),
@@ -232,8 +255,20 @@ class AreaStatisticsSection extends StatelessWidget {
             Card(
               child: ListTile(
                 leading: const Icon(Icons.location_on, color: Colors.redAccent),
-                title: const Text('المنطقة الأكثر بلاغات مقبولة'),
-                subtitle: Text(maxReports == 0 ? 'لا توجد بلاغات مقبولة بمناطق محددة' : topAreas),
+                title: Text(
+                  context.bi(
+                    'المنطقة الأكثر بلاغات مقبولة',
+                    'Area with the most approved reports',
+                  ),
+                ),
+                subtitle: Text(
+                  maxReports == 0
+                      ? context.bi(
+                          'لا توجد بلاغات مقبولة بمناطق محددة',
+                          'No approved reports in assigned areas',
+                        )
+                      : topAreas,
+                ),
                 trailing: Text(
                   '$maxReports',
                   style: const TextStyle(
@@ -270,7 +305,12 @@ class AreaStatisticsSection extends StatelessWidget {
                               ),
                             ),
                           ),
-                          Text('المقبولة: ${area.approvedCount} من ${area.reportCount}'),
+                          Text(
+                            context.bi(
+                              'المقبولة: ${area.approvedCount} من ${area.reportCount}',
+                              'Approved: ${area.approvedCount} of ${area.reportCount}',
+                            ),
+                          ),
                         ],
                       ),
 
@@ -290,22 +330,22 @@ class AreaStatisticsSection extends StatelessWidget {
                         runSpacing: 8,
                         children: [
                           _statusChip(
-                            'بانتظار المراجعة',
+                            context.bi('بانتظار المراجعة', 'Awaiting review'),
                             area.awaitingReviewCount,
                             Colors.deepPurple,
                           ),
                           _statusChip(
-                            'قيد الانتظار',
+                            context.bi('قيد الانتظار', 'Pending'),
                             area.pendingCount,
                             Colors.blue,
                           ),
                           _statusChip(
-                            'قيد المعالجة',
+                            context.bi('قيد الإصلاح', 'In progress'),
                             area.inProgressCount,
                             Colors.orange.shade800,
                           ),
                           _statusChip(
-                            'تم الحل',
+                            context.bi('تم الحل', 'Resolved'),
                             area.resolvedCount,
                             Colors.green.shade800,
                           ),
@@ -316,10 +356,14 @@ class AreaStatisticsSection extends StatelessWidget {
 
                       Text(
                         area.topCategoryCount > 0
-                            ? 'التصنيف الرسمي الأكثر تكراراً: '
-                                  '${area.topCategory} '
-                                  '(${area.topCategoryCount})'
-                            : 'لا توجد تصنيفات رسمية معتمدة',
+                            ? context.bi(
+                                'التصنيف الرسمي الأكثر تكراراً: ${_localizedCategoryList(context, area.topCategory)} (${area.topCategoryCount})',
+                                'Most frequent official category: ${_localizedCategoryList(context, area.topCategory)} (${area.topCategoryCount})',
+                              )
+                            : context.bi(
+                                'لا توجد تصنيفات رسمية معتمدة',
+                                'No approved official categories',
+                              ),
                         style: const TextStyle(fontWeight: FontWeight.w500),
                       ),
                     ],
@@ -331,6 +375,25 @@ class AreaStatisticsSection extends StatelessWidget {
         ],
       ),
     );
+  }
+
+  String _localizedCategoryList(BuildContext context, String labels) {
+    if (context.isArabic) return labels;
+
+    return labels
+        .split('،')
+        .map((value) {
+          final name = value.trim();
+
+          for (final key in ReportCategories.readable) {
+            if (ReportCategories.label(key) == name) {
+              return context.categoryLabel(key);
+            }
+          }
+
+          return name;
+        })
+        .join(', ');
   }
 
   Widget _statusChip(String label, int count, Color color) {

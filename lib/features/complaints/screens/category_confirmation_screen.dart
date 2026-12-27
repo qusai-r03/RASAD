@@ -2,6 +2,9 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+
+import '../../../core/l10n/ui_language.dart';
+
 import 'package:image_picker/image_picker.dart';
 
 import '../../../core/services/ai_prediction_service.dart';
@@ -85,6 +88,10 @@ class CategoryConfirmationScreen extends StatefulWidget {
 
 class _CategoryConfirmationScreenState
     extends State<CategoryConfirmationScreen> {
+  String _t(String arabic, String english) {
+    return mounted ? context.bi(arabic, english) : arabic;
+  }
+
   static const Color primaryBlue = Color(0xFF123B5D);
   static const Color buttonBlue = Color(0xFF0057C8);
 
@@ -101,7 +108,7 @@ class _CategoryConfirmationScreenState
   Timer? _refreshTimer;
 
   Map<String, String> get categories => {
-    for (final key in ReportCategories.current) key: ReportCategories.label(key),
+    for (final key in ReportCategories.current) key: context.categoryLabel(key),
   };
 
   bool get _sessionInvalidated =>
@@ -170,9 +177,10 @@ class _CategoryConfirmationScreenState
           _prediction = null;
           _selectedCategory = null;
 
-          _error =
-              'لم تعد جلسة التحليل صالحة. '
-              'يرجى الرجوع واختيار الصورة مرة أخرى.';
+          _error = _t(
+            'لم تعد جلسة التحليل صالحة. يرجى الرجوع واختيار الصورة مرة أخرى.',
+            'The analysis session is no longer valid. Go back and select the image again.',
+          );
         } else if (_prediction?.isExpired == true) {
           _prediction = null;
 
@@ -180,9 +188,10 @@ class _CategoryConfirmationScreenState
             _selectedCategory = null;
           }
 
-          _error =
-              'انتهت صلاحية نتيجة التحليل. '
-              'يمكنك إعادة التحليل أو اختيار التصنيف يدوياً.';
+          _error = _t(
+            'انتهت صلاحية نتيجة التحليل. يمكنك إعادة التحليل أو اختيار التصنيف يدوياً.',
+            'The analysis result expired. Retry analysis or select a category manually.',
+          );
         }
       });
 
@@ -277,9 +286,10 @@ class _CategoryConfirmationScreenState
       if (!mounted) return;
 
       setState(() {
-        _error =
-            'تعذر تحليل الصورة. '
-            'يمكنك اختيار التصنيف يدوياً.';
+        _error = _t(
+          'تعذر تحليل الصورة. يمكنك اختيار التصنيف يدوياً.',
+          'Unable to analyze the image. You can select a category manually.',
+        );
       });
     } finally {
       if (mounted) {
@@ -293,7 +303,11 @@ class _CategoryConfirmationScreenState
   }
 
   void _showCategoryPicker() {
-    if (_navigating || _sessionInvalidated) return;
+    if (!mounted || _navigating || _sessionInvalidated) return;
+
+    final pickerDirection = Directionality.of(context);
+    final pickerTitle = _t('اختيار تصنيف المشكلة', 'Select issue category');
+    final pickerCategories = Map<String, String>.of(categories);
 
     showModalBottomSheet<void>(
       context: context,
@@ -304,7 +318,7 @@ class _CategoryConfirmationScreenState
       ),
       builder: (sheetContext) {
         return Directionality(
-          textDirection: TextDirection.rtl,
+          textDirection: pickerDirection,
           child: SafeArea(
             child: SingleChildScrollView(
               padding: const EdgeInsets.all(20),
@@ -312,16 +326,16 @@ class _CategoryConfirmationScreenState
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const Text(
-                    'اختيار تصنيف المشكلة',
-                    style: TextStyle(
+                  Text(
+                    pickerTitle,
+                    style: const TextStyle(
                       fontSize: 21,
                       fontWeight: FontWeight.bold,
                       color: primaryBlue,
                     ),
                   ),
                   const SizedBox(height: 16),
-                  ...categories.entries.map(
+                  ...pickerCategories.entries.map(
                     (entry) => ListTile(
                       key: ValueKey('category-${entry.key}'),
                       title: Text(entry.value),
@@ -332,7 +346,7 @@ class _CategoryConfirmationScreenState
                         color: buttonBlue,
                       ),
                       onTap: () {
-                        if (!_sessionInvalidated) {
+                        if (mounted && !_sessionInvalidated) {
                           setState(() {
                             _selectedCategory = entry.key;
                             _manuallySelected = true;
@@ -358,9 +372,10 @@ class _CategoryConfirmationScreenState
         _prediction = null;
         _selectedCategory = null;
 
-        _error =
-            'لم تعد جلسة التحليل صالحة. '
-            'يرجى الرجوع واختيار الصورة مرة أخرى.';
+        _error = _t(
+          'لم تعد جلسة التحليل صالحة. يرجى الرجوع واختيار الصورة مرة أخرى.',
+          'The analysis session is no longer valid. Go back and select the image again.',
+        );
       });
 
       return;
@@ -378,9 +393,10 @@ class _CategoryConfirmationScreenState
           _selectedCategory = null;
         }
 
-        _error =
-            'انتهت صلاحية التحليل. '
-            'يرجى تأكيد التصنيف يدوياً.';
+        _error = _t(
+          'انتهت صلاحية التحليل. يرجى تأكيد التصنيف يدوياً.',
+          'The analysis expired. Confirm the category manually.',
+        );
       });
 
       return;
@@ -408,7 +424,8 @@ class _CategoryConfirmationScreenState
         'image/webp' => 'webp',
         _ => null,
       };
-      final image = XFile.fromData(bytes,
+      final image = XFile.fromData(
+        bytes,
         mimeType: mime,
         name: extension == null ? widget.image.name : 'report.$extension',
       );
@@ -432,7 +449,10 @@ class _CategoryConfirmationScreenState
           _prediction = null;
           _selectedCategory = null;
           _manuallySelected = false;
-          _error = 'نتيجة التحليل غير متاحة. أعد التحليل أو اختر التصنيف يدوياً.';
+          _error = _t(
+            'نتيجة التحليل غير متاحة. أعد التحليل أو اختر التصنيف يدوياً.',
+            'Analysis result unavailable. Retry or select a category manually.',
+          );
         });
         _scheduleRefresh();
       }
@@ -484,18 +504,20 @@ class _CategoryConfirmationScreenState
   Widget _buildPrediction() {
     if (!widget.canAnalyze) {
       return _section([
-        const Text(
-          'اختيار التصنيف يدوياً',
-          style: TextStyle(
+        Text(
+          _t('اختيار التصنيف يدوياً', 'Select category manually'),
+          style: const TextStyle(
             color: primaryBlue,
             fontSize: 20,
             fontWeight: FontWeight.bold,
           ),
         ),
         const SizedBox(height: 10),
-        const Text(
-          'خدمة تحليل الصور غير مفعلة حالياً. '
-          'اختاري التصنيف المناسب للمشكلة.',
+        Text(
+          _t(
+            'خدمة تحليل الصور غير مفعلة حالياً. اختاري التصنيف المناسب للمشكلة.',
+            'Image analysis is disabled. Select the appropriate issue category.',
+          ),
         ),
       ]);
     }
@@ -504,10 +526,12 @@ class _CategoryConfirmationScreenState
       return _section([
         Icon(Icons.error_outline, color: Colors.orange.shade800, size: 32),
         const SizedBox(height: 10),
-        const Text(
-          'لم تعد جلسة التحليل صالحة. '
-          'يرجى الرجوع واختيار الصورة مرة أخرى.',
-          key: Key('ai-session-invalidated'),
+        Text(
+          _t(
+            'لم تعد جلسة التحليل صالحة. يرجى الرجوع واختيار الصورة مرة أخرى.',
+            'The analysis session is no longer valid. Go back and select the image again.',
+          ),
+          key: const Key('ai-session-invalidated'),
         ),
       ]);
     }
@@ -516,8 +540,11 @@ class _CategoryConfirmationScreenState
       return _section([
         const Center(child: CircularProgressIndicator(color: buttonBlue)),
         const SizedBox(height: 16),
-        const Center(
-          child: Text('جاري تحليل الصورة...', key: Key('ai-loading')),
+        Center(
+          child: Text(
+            _t('جاري تحليل الصورة...', 'Analyzing image...'),
+            key: const Key('ai-loading'),
+          ),
         ),
       ]);
     }
@@ -528,14 +555,24 @@ class _CategoryConfirmationScreenState
         const SizedBox(height: 10),
         Text(_error!, key: const Key('ai-error')),
         const SizedBox(height: 10),
-        const Text('يمكنك متابعة اختيار التصنيف يدوياً.'),
+        Text(
+          _t(
+            'يمكنك متابعة اختيار التصنيف يدوياً.',
+            'You can continue by selecting a category manually.',
+          ),
+        ),
         const SizedBox(height: 12),
         OutlinedButton.icon(
           key: const Key('ai-retry'),
           onPressed: _canRetry ? () => _analyzeImage() : null,
           icon: const Icon(Icons.refresh),
           label: Text(
-            _canRetry ? 'إعادة التحليل' : 'يرجى الانتظار قبل المحاولة',
+            _canRetry
+                ? _t('إعادة التحليل', 'Retry analysis')
+                : _t(
+                    'يرجى الانتظار قبل المحاولة',
+                    'Please wait before retrying',
+                  ),
           ),
         ),
       ]);
@@ -549,7 +586,9 @@ class _CategoryConfirmationScreenState
 
     final predictedCategory = prediction.aiPredictedCategory;
 
-    final predictedLabel = categories[predictedCategory] ?? 'تصنيف غير معروف';
+    final predictedLabel =
+        categories[predictedCategory] ??
+        _t('تصنيف غير معروف', 'Unknown category');
 
     final priority = prediction.suggestedPriority;
 
@@ -561,16 +600,25 @@ class _CategoryConfirmationScreenState
           Expanded(
             child: Text(
               widget.isPreview
-                  ? 'نتيجة تحليل الصورة — اختبار معزول'
-                  : 'نتيجة تحليل الصورة',
+                  ? _t(
+                      'نتيجة تحليل الصورة — اختبار معزول',
+                      'Image analysis result - Isolated test',
+                    )
+                  : _t('نتيجة تحليل الصورة', 'Image analysis result'),
               softWrap: true,
-              style: const TextStyle(color: buttonBlue, fontWeight: FontWeight.bold),
+              style: const TextStyle(
+                color: buttonBlue,
+                fontWeight: FontWeight.bold,
+              ),
             ),
           ),
         ],
       ),
       const SizedBox(height: 16),
-      const Text('التصنيف المتوقع', style: TextStyle(color: Colors.grey)),
+      Text(
+        _t('التصنيف المتوقع', 'Predicted category'),
+        style: const TextStyle(color: Colors.grey),
+      ),
       const SizedBox(height: 6),
       Text(
         predictedLabel,
@@ -583,8 +631,10 @@ class _CategoryConfirmationScreenState
       ),
       const SizedBox(height: 18),
       Text(
-        'نسبة الثقة: '
-        '${prediction.confidencePercentage.toStringAsFixed(0)}%',
+        _t(
+          'نسبة الثقة: ${prediction.confidencePercentage.toStringAsFixed(0)}%',
+          'Confidence: ${prediction.confidencePercentage.toStringAsFixed(0)}%',
+        ),
         key: const Key('ai-confidence'),
       ),
       const SizedBox(height: 8),
@@ -595,10 +645,21 @@ class _CategoryConfirmationScreenState
         borderRadius: BorderRadius.circular(5),
       ),
       const SizedBox(height: 18),
-      const Text('الأولوية المقترحة', style: TextStyle(color: Colors.grey)),
+      Text(
+        _t('الأولوية المقترحة', 'Suggested priority'),
+        style: const TextStyle(color: Colors.grey),
+      ),
       const SizedBox(height: 6),
       Text(
-        AiPredictionModel.priorityLabel(priority),
+        context.bi(
+          AiPredictionModel.priorityLabel(priority),
+          switch (priority) {
+            'low' => 'Low',
+            'medium' => 'Medium',
+            'high' => 'High',
+            _ => 'Unspecified',
+          },
+        ),
         key: const Key('ai-priority'),
         style: TextStyle(
           color: _priorityColor(priority),
@@ -609,8 +670,10 @@ class _CategoryConfirmationScreenState
       if (prediction.requiresManualSelection) ...[
         const SizedBox(height: 15),
         Text(
-          'لم يتم الوصول إلى تصنيف موثوق. '
-          'يرجى اختيار التصنيف يدوياً.',
+          _t(
+            'لم يتم الوصول إلى تصنيف موثوق. يرجى اختيار التصنيف يدوياً.',
+            'No reliable category was identified. Select the category manually.',
+          ),
           key: const Key('ai-manual-required'),
           style: TextStyle(
             color: Colors.orange.shade800,
@@ -619,19 +682,21 @@ class _CategoryConfirmationScreenState
         ),
       ],
       const SizedBox(height: 12),
-      const Text(
-        'النتيجة استرشادية، والقرار الرسمي '
-        'والأولوية النهائية من صلاحيات الموظف.',
-        style: TextStyle(fontSize: 12, color: Colors.grey),
+      Text(
+        _t(
+          'النتيجة استرشادية، والقرار الرسمي والأولوية النهائية من صلاحيات الموظف.',
+          'The result is advisory. The employee determines the official category and final priority.',
+        ),
+        style: const TextStyle(fontSize: 12, color: Colors.grey),
       ),
     ]);
   }
 
   Widget _buildSelectedCategory() {
     return _section([
-      const Text(
-        'التصنيف المختار',
-        style: TextStyle(
+      Text(
+        _t('التصنيف المختار', 'Selected category'),
+        style: const TextStyle(
           fontSize: 17,
           fontWeight: FontWeight.bold,
           color: primaryBlue,
@@ -640,8 +705,9 @@ class _CategoryConfirmationScreenState
       const SizedBox(height: 10),
       Text(
         _sessionInvalidated
-            ? 'لم يتم اختيار التصنيف'
-            : categories[_selectedCategory] ?? 'لم يتم اختيار التصنيف',
+            ? _t('لم يتم اختيار التصنيف', 'No category selected')
+            : categories[_selectedCategory] ??
+                  _t('لم يتم اختيار التصنيف', 'No category selected'),
         key: const Key('citizen-selected-category'),
         style: const TextStyle(fontSize: 19),
       ),
@@ -655,7 +721,9 @@ class _CategoryConfirmationScreenState
               : _showCategoryPicker,
           icon: const Icon(Icons.edit_outlined),
           label: Text(
-            _selectedCategory == null ? 'اختيار التصنيف' : 'تغيير التصنيف',
+            _selectedCategory == null
+                ? _t('اختيار التصنيف', 'Select category')
+                : _t('تغيير التصنيف', 'Change category'),
           ),
           style: OutlinedButton.styleFrom(
             foregroundColor: buttonBlue,
@@ -669,11 +737,11 @@ class _CategoryConfirmationScreenState
   @override
   Widget build(BuildContext context) {
     return Directionality(
-      textDirection: TextDirection.rtl,
+      textDirection: Directionality.of(context),
       child: Scaffold(
         backgroundColor: const Color(0xFFF5F7FA),
         appBar: AppBar(
-          title: const Text('مراجعة التصنيف'),
+          title: Text(_t('مراجعة التصنيف', 'Review classification')),
           centerTitle: true,
           backgroundColor: primaryBlue,
           foregroundColor: Colors.white,
@@ -698,7 +766,14 @@ class _CategoryConfirmationScreenState
                           return Container(
                             height: 230,
                             color: Colors.white,
-                            child: const Center(child: Text('تعذر عرض الصورة')),
+                            child: Center(
+                              child: Text(
+                                _t(
+                                  'تعذر عرض الصورة',
+                                  'Unable to display image',
+                                ),
+                              ),
+                            ),
                           );
                         },
                       ),
@@ -719,9 +794,12 @@ class _CategoryConfirmationScreenState
                         key: const Key('confirm-category'),
                         onPressed: _canContinue ? _nextStep : null,
                         icon: const Icon(Icons.check_circle_outline),
-                        label: const Text(
-                          'تأكيد التصنيف والمتابعة',
-                          style: TextStyle(
+                        label: Text(
+                          _t(
+                            'تأكيد التصنيف والمتابعة',
+                            'Confirm category and continue',
+                          ),
+                          style: const TextStyle(
                             fontSize: 17,
                             fontWeight: FontWeight.bold,
                           ),
@@ -740,9 +818,14 @@ class _CategoryConfirmationScreenState
 
                     Text(
                       widget.isPreview
-                          ? 'وضع اختبار معزول دون إرسال البلاغ.'
-                          : 'سيتم تأكيد الموقع باستخدام GPS '
-                                'قبل إرسال البلاغ.',
+                          ? _t(
+                              'وضع اختبار معزول دون إرسال البلاغ.',
+                              'Isolated test mode without report submission.',
+                            )
+                          : _t(
+                              'سيتم تأكيد الموقع باستخدام GPS قبل إرسال البلاغ.',
+                              'The location will be confirmed using GPS before submitting the report.',
+                            ),
                       textAlign: TextAlign.center,
                       style: const TextStyle(color: Colors.grey, fontSize: 13),
                     ),

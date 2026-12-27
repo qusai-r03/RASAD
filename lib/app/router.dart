@@ -19,6 +19,9 @@ import '../features/map/route_check_screen.dart';
 import '../features/complaints/screens/reports_screen.dart';
 import '../shared/widgets/citizen_shell.dart';
 import '../models/user_role.dart';
+import '../core/l10n/ui_language.dart';
+import '../features/home/widgets/week78_feature_pages.dart';
+import '../features/notifications/screens/notification_settings_screen.dart';
 import '../features/authentication/screens/login_screen.dart';
 import '../core/constants/role_permissions.dart';
 import '../core/routing/role_guard.dart';
@@ -68,7 +71,17 @@ final GoRouter appRouter = GoRouter(
     // Shared map.
     if (path == '/map') {
       if (role == null) return '/login';
-      if (role != UserRole.citizen && role != UserRole.employee) return '/dashboard';
+      if (role != UserRole.citizen && role != UserRole.employee) {
+        return '/dashboard';
+      }
+    }
+
+    // Week 7-8 citizen-only feature pages.
+    if (path == '/saved-places' ||
+        path == '/notifications' ||
+        path == '/notification-settings') {
+      if (role == null) return '/login';
+      if (role != UserRole.citizen) return '/dashboard';
     }
 
     // Experimental route check shortcut for citizens.
@@ -140,6 +153,51 @@ final GoRouter appRouter = GoRouter(
         return RouteCheckScreen(
           center: const LatLng(32.5525, 35.8493),
           viewerId: viewerId,
+        );
+      },
+    ),
+
+    GoRoute(
+      path: '/notification-settings',
+      builder: (context, state) {
+        final uid = roleService.getCurrentUser()?.id;
+
+        if (uid == null) {
+          return const Scaffold();
+        }
+
+        return NotificationSettingsScreen(key: ValueKey(uid), citizenId: uid);
+      },
+    ),
+
+    GoRoute(
+      path: '/saved-places',
+      builder: (context, state) {
+        final uid = roleService.getCurrentUser()?.id;
+
+        if (uid == null) {
+          return const Scaffold();
+        }
+
+        return Week78SavedPlacesPage(
+          key: ValueKey(uid),
+          isArabic: context.isArabic,
+        );
+      },
+    ),
+
+    GoRoute(
+      path: '/notifications',
+      builder: (context, state) {
+        final uid = roleService.getCurrentUser()?.id;
+
+        if (uid == null) {
+          return const Scaffold();
+        }
+
+        return Week78NotificationsPage(
+          citizenId: uid,
+          isArabic: context.isArabic,
         );
       },
     ),

@@ -1,3 +1,5 @@
+import '../../../core/l10n/ui_language.dart';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
@@ -8,53 +10,66 @@ class CorrectionEvidencePanel extends StatelessWidget {
 
   const CorrectionEvidencePanel({super.key, this.image, this.imageAccess});
 
-  Widget _loading() {
-    return const Center(
+  Widget _loading(BuildContext context) {
+    return Center(
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          CircularProgressIndicator(),
+          const CircularProgressIndicator(),
 
-          SizedBox(height: 12),
+          const SizedBox(height: 12),
 
-          Text('جاري تحميل الصورة...'),
+          Text(context.bi('جاري تحميل الصورة...', 'Loading image...')),
         ],
       ),
     );
   }
 
-  Widget _error() {
-    return const Center(
+  Widget _error(BuildContext context) {
+    return Center(
       child: Padding(
-        padding: EdgeInsets.all(16),
+        padding: const EdgeInsets.all(16),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.broken_image_outlined, size: 44, color: Colors.grey),
+            const Icon(
+              Icons.broken_image_outlined,
+              size: 44,
+              color: Colors.grey,
+            ),
 
-            SizedBox(height: 12),
+            const SizedBox(height: 12),
 
-            Text('تعذر تحميل الصورة المرفقة.', textAlign: TextAlign.center),
+            Text(
+              context.bi(
+                'تعذر تحميل الصورة المرفقة.',
+                'Unable to load the attached image.',
+              ),
+              textAlign: TextAlign.center,
+            ),
           ],
         ),
       ),
     );
   }
 
-  Widget _accessExpired() {
-    return const Center(
+  Widget _accessExpired(BuildContext context) {
+    return Center(
       child: Padding(
-        padding: EdgeInsets.all(20),
+        padding: const EdgeInsets.all(20),
         child: Column(
-          key: Key('correction_evidence_access_expired'),
+          key: const Key('correction_evidence_access_expired'),
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.lock_outline, size: 44, color: Colors.grey),
+            const Icon(Icons.lock_outline, size: 44, color: Colors.grey),
 
-            SizedBox(height: 12),
+            const SizedBox(height: 12),
 
             Text(
-              'انتهت صلاحية عرض الصورة. أغلق العرض وأعد تحميلها.',
+              context.bi(
+                'انتهت صلاحية عرض الصورة. أغلق العرض وأعد تحميلها.',
+                'Image access has expired. Close the viewer and reload the image.',
+              ),
               textAlign: TextAlign.center,
             ),
           ],
@@ -74,7 +89,7 @@ class CorrectionEvidencePanel extends StatelessWidget {
       valueListenable: access,
       builder: (context, allowed, child) {
         if (!allowed) {
-          return _accessExpired();
+          return _accessExpired(context);
         }
 
         return builder();
@@ -83,6 +98,7 @@ class CorrectionEvidencePanel extends StatelessWidget {
   }
 
   Widget _buildImage({
+    required BuildContext context,
     required ImageProvider<Object> provider,
     required BoxFit fit,
   }) {
@@ -90,18 +106,21 @@ class CorrectionEvidencePanel extends StatelessWidget {
       image: provider,
       fit: fit,
       width: double.infinity,
-      semanticLabel: 'الصورة التوضيحية لطلب التصحيح',
+      semanticLabel: context.bi(
+        'الصورة التوضيحية لطلب التصحيح',
+        'Correction request evidence image',
+      ),
 
       frameBuilder: (context, child, frame, wasSynchronouslyLoaded) {
         if (wasSynchronouslyLoaded || frame != null) {
           return child;
         }
 
-        return _loading();
+        return _loading(context);
       },
 
       errorBuilder: (context, error, stackTrace) {
-        return _error();
+        return _error(context);
       },
     );
   }
@@ -115,15 +134,15 @@ class CorrectionEvidencePanel extends StatelessWidget {
       context: context,
       builder: (dialogContext) {
         return Directionality(
-          textDirection: TextDirection.rtl,
+          textDirection: Directionality.of(context),
 
           child: Dialog.fullscreen(
             child: Scaffold(
               appBar: AppBar(
-                title: const Text('الصورة التوضيحية'),
+                title: Text(context.bi('الصورة التوضيحية', 'Supporting image')),
 
                 leading: IconButton(
-                  tooltip: 'إغلاق',
+                  tooltip: context.bi('إغلاق', 'Close'),
 
                   icon: const Icon(Icons.close),
 
@@ -144,6 +163,7 @@ class CorrectionEvidencePanel extends StatelessWidget {
 
                           child: Center(
                             child: _buildImage(
+                              context: context,
                               provider: provider,
                               fit: BoxFit.contain,
                             ),
@@ -151,11 +171,14 @@ class CorrectionEvidencePanel extends StatelessWidget {
                         ),
                       ),
 
-                      const Padding(
-                        padding: EdgeInsets.all(16),
+                      Padding(
+                        padding: const EdgeInsets.all(16),
 
                         child: Text(
-                          'يمكنك تكبير الصورة وتحريكها',
+                          context.bi(
+                            'يمكنك تكبير الصورة وتحريكها',
+                            'You can zoom and pan the image',
+                          ),
                           textAlign: TextAlign.center,
                         ),
                       ),
@@ -176,7 +199,7 @@ class CorrectionEvidencePanel extends StatelessWidget {
     final theme = Theme.of(context);
 
     return Directionality(
-      textDirection: TextDirection.rtl,
+      textDirection: Directionality.of(context),
 
       child: Card(
         margin: const EdgeInsets.only(bottom: 16),
@@ -188,10 +211,16 @@ class CorrectionEvidencePanel extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
 
             children: [
-              const Text(
-                'الصورة التوضيحية المرفقة',
+              Text(
+                context.bi(
+                  'الصورة التوضيحية المرفقة',
+                  'Attached evidence image',
+                ),
 
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                style: const TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                ),
               ),
 
               const Divider(),
@@ -210,18 +239,21 @@ class CorrectionEvidencePanel extends StatelessWidget {
                     borderRadius: BorderRadius.circular(12),
                   ),
 
-                  child: const Column(
+                  child: Column(
                     children: [
-                      Icon(
+                      const Icon(
                         Icons.image_not_supported_outlined,
                         size: 40,
                         color: Colors.grey,
                       ),
 
-                      SizedBox(height: 12),
+                      const SizedBox(height: 12),
 
                       Text(
-                        'لا توجد صورة مرفقة بهذا الطلب.',
+                        context.bi(
+                          'لا توجد صورة مرفقة بهذا الطلب.',
+                          'No image is attached to this request.',
+                        ),
                         textAlign: TextAlign.center,
                       ),
                     ],
@@ -240,6 +272,7 @@ class CorrectionEvidencePanel extends StatelessWidget {
                           borderRadius: BorderRadius.circular(12),
 
                           child: _buildImage(
+                            context: context,
                             provider: provider,
                             fit: BoxFit.contain,
                           ),
@@ -257,7 +290,12 @@ class CorrectionEvidencePanel extends StatelessWidget {
 
                         icon: const Icon(Icons.zoom_in),
 
-                        label: const Text('عرض الصورة بالحجم الكامل'),
+                        label: Text(
+                          context.bi(
+                            'عرض الصورة بالحجم الكامل',
+                            'View full-size image',
+                          ),
+                        ),
                       ),
                     ],
                   ),

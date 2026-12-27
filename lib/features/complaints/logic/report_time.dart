@@ -27,3 +27,32 @@ String arabicReportTime(DateTime date) {
   final minute = local.minute.toString().padLeft(2, '0');
   return '${local.day} ${months[local.month - 1]} ${local.year} • ${hour == 0 ? 12 : hour}:$minute ${local.hour < 12 ? 'ص' : 'م'}';
 }
+
+String localizedReportTime(DateTime date, {required bool isArabic}) {
+  if (isArabic) {
+    return arabicReportTime(date);
+  }
+
+  final local = date.toLocal();
+
+  const months = [
+    'January',
+    'February',
+    'March',
+    'April',
+    'May',
+    'June',
+    'July',
+    'August',
+    'September',
+    'October',
+    'November',
+    'December',
+  ];
+
+  final hour = local.hour % 12;
+  final minute = local.minute.toString().padLeft(2, '0');
+  final period = local.hour < 12 ? 'AM' : 'PM';
+
+  return '${local.day} ${months[local.month - 1]} ${local.year} • ${hour == 0 ? 12 : hour}:$minute $period';
+}

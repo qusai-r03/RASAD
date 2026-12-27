@@ -1,5 +1,8 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+
+import '../../core/l10n/ui_language.dart';
+
 import 'package:go_router/go_router.dart';
 
 import '../../app/router.dart';
@@ -52,8 +55,10 @@ class _EmployeeHomeScreenState extends State<EmployeeHomeScreen> {
                 child: Padding(
                   padding: const EdgeInsets.all(24),
                   child: Text(
-                    'تعذر تحميل بيانات الموظف.\n'
-                    'تأكد من وجود حساب الموظف وبلديته في Firestore.',
+                    context.bi(
+                      'تعذر تحميل بيانات الموظف.\nتأكد من وجود حساب الموظف وبلديته في Firestore.',
+                      'Unable to load employee data. Check account and municipality configuration.',
+                    ),
                     textAlign: TextAlign.center,
                   ),
                 ),
@@ -65,37 +70,53 @@ class _EmployeeHomeScreenState extends State<EmployeeHomeScreen> {
             return HomeLayout(
               children: [
                 HomeHeader(
-                  title: 'لوحة الموظف',
-                  subtitle: 'لوحة موظف البلدية: ${data.municipalityId}',
+                  title: context.bi('لوحة الموظف', 'Employee dashboard'),
+                  subtitle: context.bi(
+                    'لوحة موظف البلدية: ${context.cityLabel(data.municipalityId)}',
+                    'Municipality dashboard: ${context.cityLabel(data.municipalityId)}',
+                  ),
                   onProfile: () => context.go('/profile'),
                 ),
                 HomePanel(
-                  title: 'ملخص البلاغات',
-                  actionLabel: 'عرض الكل',
+                  title: context.bi('ملخص البلاغات', 'Reports summary'),
+                  actionLabel: context.bi('عرض الكل', 'View all'),
                   onAction: () => context.go('/reports'),
-                  child: HomeStatGrid(items: [
-                    HomeStat(
-                      value: data.pendingCount, label: 'بلاغات جديدة',
-                      icon: Icons.description_outlined, color: AppColors.newFg,
-                      background: AppColors.newBg,
-                    ),
-                    HomeStat(
-                      value: data.inProgressCount, label: 'قيد المعالجة',
-                      icon: Icons.schedule, color: const Color(0xFF8A5800),
-                      background: AppColors.progressBg,
-                    ),
-                    HomeStat(
-                      value: data.resolvedCount, label: 'مكتملة',
-                      icon: Icons.check_circle_outline, color: const Color(0xFF166534),
-                      background: AppColors.doneBg,
-                    ),
-                  ]),
+                  child: HomeStatGrid(
+                    items: [
+                      HomeStat(
+                        value: data.pendingCount,
+                        label: context.bi('بلاغات جديدة', 'New reports'),
+                        icon: Icons.description_outlined,
+                        color: AppColors.newFg,
+                        background: AppColors.newBg,
+                      ),
+                      HomeStat(
+                        value: data.inProgressCount,
+                        label: context.bi('قيد الإصلاح', 'In progress'),
+                        icon: Icons.schedule,
+                        color: const Color(0xFF8A5800),
+                        background: AppColors.progressBg,
+                      ),
+                      HomeStat(
+                        value: data.resolvedCount,
+                        label: context.bi('مكتملة', 'Completed'),
+                        icon: Icons.check_circle_outline,
+                        color: const Color(0xFF166534),
+                        background: AppColors.doneBg,
+                      ),
+                    ],
+                  ),
                 ),
                 HomeColumns(
                   first: HomePanel(
-                    title: 'أحدث البلاغات',
+                    title: context.bi('أحدث البلاغات', 'Latest reports'),
                     child: data.latestReports.isEmpty
-                        ? const Text('لا توجد بلاغات لهذه البلدية حالياً')
+                        ? Text(
+                            context.bi(
+                              'لا توجد بلاغات لهذه البلدية حالياً',
+                              'No reports for this municipality',
+                            ),
+                          )
                         : Column(
                             children: [
                               for (final report in data.latestReports) ...[
@@ -104,15 +125,16 @@ class _EmployeeHomeScreenState extends State<EmployeeHomeScreen> {
                                   status: report.normalizedStatus,
                                   onTap: () => context.go('/reports'),
                                 ),
-                                if (report != data.latestReports.last) const SizedBox(height: 8),
+                                if (report != data.latestReports.last)
+                                  const SizedBox(height: 8),
                               ],
                             ],
                           ),
                   ),
                   second: HomePanel(
-                    title: 'إدارة البلاغات',
+                    title: context.bi('إدارة البلاغات', 'Manage reports'),
                     child: HomeAction(
-                      title: 'عرض الخريطة',
+                      title: context.bi('عرض الخريطة', 'View map'),
                       icon: Icons.map_outlined,
                       onTap: () => context.go('/map'),
                     ),

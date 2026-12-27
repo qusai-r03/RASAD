@@ -1,6 +1,6 @@
-import 'package:flutter/material.dart';
+import '../../../core/l10n/ui_language.dart';
 
-import '../../../models/report_categories.dart';
+import 'package:flutter/material.dart';
 
 class EmployeeReportEditingPanel extends StatefulWidget {
   final String initialCategory;
@@ -57,8 +57,13 @@ class _EmployeeReportEditingPanelState
     final category = _categoryController.text.trim();
 
     if (widget.allowCategoryEditing && category.isEmpty) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('اختر تصنيفًا أولًا.')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            context.bi('اختر تصنيفًا أولًا.', 'Select a category first.'),
+          ),
+        ),
+      );
       return;
     }
 
@@ -68,20 +73,25 @@ class _EmployeeReportEditingPanelState
         context: context,
         builder: (dialogContext) {
           return AlertDialog(
-            title: const Text('Confirm Changes'),
-            content: const Text('Are you sure you want to save these changes?'),
+            title: Text(context.bi('تأكيد التعديلات', 'Confirm Changes')),
+            content: Text(
+              context.bi(
+                'هل أنت متأكد من حفظ هذه التعديلات؟',
+                'Are you sure you want to save these changes?',
+              ),
+            ),
             actions: [
               TextButton(
                 onPressed: () {
                   Navigator.pop(dialogContext, false);
                 },
-                child: const Text('Cancel'),
+                child: Text(context.bi('إلغاء', 'Cancel')),
               ),
               ElevatedButton(
                 onPressed: () {
                   Navigator.pop(dialogContext, true);
                 },
-                child: const Text('Confirm'),
+                child: Text(context.bi('تأكيد', 'Confirm')),
               ),
             ],
           );
@@ -95,14 +105,26 @@ class _EmployeeReportEditingPanelState
       if (!mounted) return;
 
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Changes saved successfully.')),
+        SnackBar(
+          content: Text(
+            context.bi(
+              'تم حفظ التعديلات بنجاح.',
+              'Changes saved successfully.',
+            ),
+          ),
+        ),
       );
     } catch (error) {
       if (!mounted) return;
 
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('تعذّر حفظ التعديلات. تحقق من الاتصال والصلاحيات.'),
+        SnackBar(
+          content: Text(
+            context.bi(
+              'تعذّر حفظ التعديلات. تحقق من الاتصال والصلاحيات.',
+              'Unable to save changes. Check connection and permissions.',
+            ),
+          ),
         ),
       );
     } finally {
@@ -124,8 +146,11 @@ class _EmployeeReportEditingPanelState
           children: [
             Text(
               widget.allowCategoryEditing
-                  ? 'Employee Report Editing'
-                  : 'Report Priority Editing',
+                  ? context.bi('تعديل البلاغ', 'Employee Report Editing')
+                  : context.bi(
+                      'تعديل أولوية البلاغ',
+                      'Report Priority Editing',
+                    ),
               style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
             ),
             const SizedBox(height: 16),
@@ -134,23 +159,26 @@ class _EmployeeReportEditingPanelState
               TextField(
                 key: const PageStorageKey('editable-category-field'),
                 controller: _categoryController,
-                decoration: const InputDecoration(
-                  labelText: 'Official Category',
-                  border: OutlineInputBorder(),
+                decoration: InputDecoration(
+                  labelText: context.bi('التصنيف الرسمي', 'Official Category'),
+                  border: const OutlineInputBorder(),
                 ),
               )
             else
               InputDecorator(
-                decoration: const InputDecoration(
-                  labelText: 'Official Category',
-                  border: OutlineInputBorder(),
+                decoration: InputDecoration(
+                  labelText: context.bi('التصنيف الرسمي', 'Official Category'),
+                  border: const OutlineInputBorder(),
 
-                  suffixIcon: Icon(Icons.lock_outline),
+                  suffixIcon: const Icon(Icons.lock_outline),
                 ),
                 child: Text(
                   widget.initialCategory.isEmpty
-                      ? 'لم يُعتمد تصنيف بعد'
-                      : ReportCategories.label(widget.initialCategory),
+                      ? context.bi(
+                          'لم يُعتمد تصنيف بعد',
+                          'No official category yet',
+                        )
+                      : context.categoryLabel(widget.initialCategory),
                 ),
               ),
 
@@ -158,14 +186,21 @@ class _EmployeeReportEditingPanelState
 
             DropdownButtonFormField<String>(
               initialValue: _selectedPriority,
-              decoration: const InputDecoration(
-                labelText: 'Priority',
-                border: OutlineInputBorder(),
+              decoration: InputDecoration(
+                labelText: context.bi('الأولوية', 'Priority'),
+                border: const OutlineInputBorder(),
               ),
               items: _priorities.map((priority) {
                 return DropdownMenuItem(
                   value: priority,
-                  child: Text(priority.toUpperCase()),
+                  child: Text(
+                    context.bi(switch (priority) {
+                      'high' => 'عالية',
+                      'medium' => 'متوسطة',
+                      'low' => 'منخفضة',
+                      _ => priority,
+                    }, priority.toUpperCase()),
+                  ),
                 );
               }).toList(),
               onChanged: _isSaving
@@ -187,7 +222,7 @@ class _EmployeeReportEditingPanelState
                 onPressed: _isSaving ? null : _saveChanges,
                 child: _isSaving
                     ? const CircularProgressIndicator()
-                    : const Text('Save Changes'),
+                    : Text(context.bi('حفظ التعديلات', 'Save Changes')),
               ),
             ),
           ],

@@ -34,14 +34,29 @@ ReportModel report({
   createdAt: DateTime(2026, 11, 27),
 );
 
-Future<void> mount(WidgetTester tester, ReportModel value) =>
-    tester.pumpWidget(MaterialApp(home: Scaffold(body: SingleChildScrollView(child: ReportGeographicDetails(report: value)))));
+Future<void> mount(WidgetTester tester, ReportModel value) => tester.pumpWidget(
+  MaterialApp(
+    home: Scaffold(
+      body: SingleChildScrollView(
+        child: ReportGeographicDetails(report: value),
+      ),
+    ),
+  ),
+);
 
 void main() {
   testWidgets('shows original and official GPS separately', (tester) async {
-    await mount(tester, report(cityId: 'amman', areaId: 'old',
-      officialLatitude: 31.97, officialLongitude: 35.94,
-      officialAreaId: 'new', officialAreaName: 'New area'));
+    await mount(
+      tester,
+      report(
+        cityId: 'amman',
+        areaId: 'old',
+        officialLatitude: 31.97,
+        officialLongitude: 35.94,
+        officialAreaId: 'new',
+        officialAreaName: 'New area',
+      ),
+    );
     expect(find.text('Original GPS'), findsOneWidget);
     expect(find.text('Official GPS'), findsOneWidget);
     expect(find.text('31.95'), findsOneWidget);
@@ -51,30 +66,47 @@ void main() {
     expect(find.text('New area'), findsOneWidget);
   });
 
-  testWidgets('unknown corrected area does not inherit original area', (tester) async {
-    await mount(tester, report(cityId: 'amman', areaId: 'old',
-      officialLatitude: 31.97, officialLongitude: 35.94));
+  testWidgets('unknown corrected area does not inherit original area', (
+    tester,
+  ) async {
+    await mount(
+      tester,
+      report(
+        cityId: 'amman',
+        areaId: 'old',
+        officialLatitude: 31.97,
+        officialLongitude: 35.94,
+      ),
+    );
     expect(find.text('Corrected area not assigned'), findsOneWidget);
     expect(find.text('Original area:'), findsOneWidget);
   });
 
-  testWidgets('incomplete correction is not presented as official GPS', (tester) async {
+  testWidgets('incomplete correction is not presented as official GPS', (
+    tester,
+  ) async {
     await mount(tester, report(cityId: 'amman', officialLatitude: 31.97));
     expect(find.text('Official GPS'), findsNothing);
     expect(find.text('Original GPS'), findsOneWidget);
   });
 
-
   testWidgets('shows stored city and area names', (tester) async {
-    await mount(tester, report(cityId: 'amman', cityName: 'Amman',
-      areaId: 'jubaiha', areaName: 'Jubaiha'));
+    await mount(
+      tester,
+      report(
+        cityId: 'amman',
+        cityName: 'Amman',
+        areaId: 'jubaiha',
+        areaName: 'Jubaiha',
+      ),
+    );
     expect(find.text('Amman'), findsOneWidget);
     expect(find.text('Jubaiha'), findsOneWidget);
   });
 
   testWidgets('uses IDs for display when names are absent', (tester) async {
     await mount(tester, report(cityId: 'amman', areaId: 'jubaiha'));
-    expect(find.text('amman'), findsOneWidget);
+    expect(find.text('Amman'), findsOneWidget);
     expect(find.text('jubaiha'), findsOneWidget);
   });
 
@@ -84,7 +116,9 @@ void main() {
     expect(find.text('Area not assigned'), findsOneWidget);
   });
 
-  testWidgets('legacy municipality is not shown as city assignment', (tester) async {
+  testWidgets('legacy municipality is not shown as city assignment', (
+    tester,
+  ) async {
     await mount(tester, report(municipalityId: 'legacy-amman'));
     expect(find.text('City not assigned'), findsOneWidget);
     expect(find.text('Area not assigned'), findsOneWidget);
@@ -92,7 +126,10 @@ void main() {
   });
 
   testWidgets('names alone do not imply verified assignment', (tester) async {
-    await mount(tester, report(cityName: 'Amman', areaId: 'jubaiha', areaName: 'Jubaiha'));
+    await mount(
+      tester,
+      report(cityName: 'Amman', areaId: 'jubaiha', areaName: 'Jubaiha'),
+    );
     expect(find.text('City not assigned'), findsOneWidget);
     expect(find.text('Area not assigned'), findsOneWidget);
     expect(find.text('Amman'), findsNothing);

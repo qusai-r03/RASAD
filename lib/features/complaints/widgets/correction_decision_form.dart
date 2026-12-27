@@ -1,3 +1,5 @@
+import '../../../core/l10n/ui_language.dart';
+
 import 'package:flutter/material.dart';
 
 import '../logic/correction_review_logic.dart';
@@ -49,16 +51,16 @@ class _CorrectionDecisionFormState extends State<CorrectionDecisionForm> {
   String _reasonLabel(CorrectionReason reason) {
     switch (reason) {
       case CorrectionReason.incorrectCategory:
-        return 'التصنيف غير صحيح';
+        return context.bi('التصنيف غير صحيح', 'Incorrect category');
 
       case CorrectionReason.incorrectStatus:
-        return 'حالة البلاغ غير صحيحة';
+        return context.bi('حالة البلاغ غير صحيحة', 'Incorrect report status');
 
       case CorrectionReason.incorrectLocation:
-        return 'الموقع غير صحيح';
+        return context.bi('الموقع غير صحيح', 'Incorrect location');
 
       case CorrectionReason.other:
-        return 'سبب آخر';
+        return context.bi('سبب آخر', 'Other reason');
     }
   }
 
@@ -66,16 +68,16 @@ class _CorrectionDecisionFormState extends State<CorrectionDecisionForm> {
   String _requestStatusLabel(String status) {
     switch (status.trim().toLowerCase()) {
       case 'pending':
-        return 'قيد الانتظار';
+        return context.bi('قيد الانتظار', 'Pending');
 
       case 'accepted':
-        return 'تم القبول';
+        return context.bi('تم القبول', 'Accepted');
 
       case 'rejected':
-        return 'تم الرفض';
+        return context.bi('تم الرفض', 'Rejected');
 
       default:
-        return 'حالة غير معروفة';
+        return context.bi('حالة غير معروفة', 'Unknown status');
     }
   }
 
@@ -83,17 +85,17 @@ class _CorrectionDecisionFormState extends State<CorrectionDecisionForm> {
   String _reviewStatusLabel(String status) {
     switch (status.trim().toLowerCase()) {
       case 'approved':
-        return 'تم الاعتماد';
+        return context.bi('تم الاعتماد', 'Approved');
 
       case 'awaiting_review':
       case 'pending':
-        return 'بانتظار المراجعة';
+        return context.bi('بانتظار المراجعة', 'Awaiting review');
 
       case 'rejected':
-        return 'مرفوض';
+        return context.bi('مرفوض', 'Rejected');
 
       default:
-        return 'حالة غير معروفة';
+        return context.bi('حالة غير معروفة', 'Unknown status');
     }
   }
 
@@ -101,19 +103,19 @@ class _CorrectionDecisionFormState extends State<CorrectionDecisionForm> {
   String _complaintStatusLabel(String status) {
     switch (status.trim().toLowerCase()) {
       case 'pending':
-        return 'قيد الانتظار';
+        return context.bi('قيد الانتظار', 'Pending');
 
       case 'in_progress':
-        return 'قيد المعالجة';
+        return context.bi('قيد الإصلاح', 'In progress');
 
       case 'resolved':
-        return 'تم الحل';
+        return context.bi('تم الحل', 'Resolved');
 
       case 'rejected':
-        return 'مرفوض';
+        return context.bi('مرفوض', 'Rejected');
 
       default:
-        return 'حالة غير معروفة';
+        return context.bi('حالة غير معروفة', 'Unknown status');
     }
   }
 
@@ -178,15 +180,24 @@ class _CorrectionDecisionFormState extends State<CorrectionDecisionForm> {
         SnackBar(
           content: Text(
             widget.isPreview
-                ? 'تم تسجيل القرار محلياً في الوضع التجريبي.'
-                : 'تم حفظ القرار بنجاح.',
+                ? context.bi(
+                    'تم تسجيل القرار محلياً في الوضع التجريبي.',
+                    'Decision recorded locally in preview mode.',
+                  )
+                : context.bi(
+                    'تم حفظ القرار بنجاح.',
+                    'Decision saved successfully.',
+                  ),
           ),
         ),
       );
     } catch (_) {
       if (mounted) {
         setState(() {
-          _error = 'تعذر حفظ القرار. تحقق من الاتصال والصلاحيات.';
+          _error = context.bi(
+            'تعذر حفظ القرار. تحقق من الاتصال والصلاحيات.',
+            'Unable to save the decision. Check connection and permissions.',
+          );
         });
       }
     } finally {
@@ -227,38 +238,52 @@ class _CorrectionDecisionFormState extends State<CorrectionDecisionForm> {
     final enabled = !_busy && _canReview;
 
     return Directionality(
-      textDirection: TextDirection.rtl,
+      textDirection: Directionality.of(context),
       child: Card(
         child: Padding(
           padding: const EdgeInsets.all(16),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Text(
-                'مراجعة طلب التصحيح',
-                style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+              Text(
+                context.bi('مراجعة طلب التصحيح', 'Review correction request'),
+                style: const TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.bold,
+                ),
               ),
 
               const SizedBox(height: 8),
 
               if (widget.isPreview)
-                const Text('وضع تجريبي دون حفظ في قاعدة البيانات.'),
+                Text(
+                  context.bi(
+                    'وضع تجريبي دون حفظ في قاعدة البيانات.',
+                    'Preview mode without database writes.',
+                  ),
+                ),
 
-              _infoRow('رقم الطلب', widget.requestId),
+              _infoRow(context.bi('رقم الطلب', 'Request ID'), widget.requestId),
 
-              _infoRow('رقم البلاغ', widget.reportId),
-
-              _infoRow('نوع الخطأ', _reasonLabel(widget.reasonType)),
-
-              _infoRow('حالة الطلب', _requestStatusLabel(widget.requestStatus)),
+              _infoRow(context.bi('رقم البلاغ', 'Report ID'), widget.reportId),
 
               _infoRow(
-                'حالة مراجعة البلاغ',
+                context.bi('نوع الخطأ', 'Issue type'),
+                _reasonLabel(widget.reasonType),
+              ),
+
+              _infoRow(
+                context.bi('حالة الطلب', 'Request status'),
+                _requestStatusLabel(widget.requestStatus),
+              ),
+
+              _infoRow(
+                context.bi('حالة مراجعة البلاغ', 'Report review status'),
                 _reviewStatusLabel(widget.complaintReviewStatus),
               ),
 
               _infoRow(
-                'حالة البلاغ',
+                context.bi('حالة البلاغ', 'Report status'),
                 _complaintStatusLabel(widget.complaintStatus),
               ),
 
@@ -266,8 +291,18 @@ class _CorrectionDecisionFormState extends State<CorrectionDecisionForm> {
                 CheckboxListTile(
                   key: const Key('reopen-complaint'),
                   contentPadding: EdgeInsets.zero,
-                  title: const Text('إعادة فتح البلاغ عند قبول الطلب'),
-                  subtitle: const Text('الحالة المقترحة: قيد المعالجة'),
+                  title: Text(
+                    context.bi(
+                      'إعادة فتح البلاغ عند قبول الطلب',
+                      'Reopen report upon acceptance',
+                    ),
+                  ),
+                  subtitle: Text(
+                    context.bi(
+                      'الحالة المقترحة: قيد الإصلاح',
+                      'Proposed status: In progress',
+                    ),
+                  ),
                   value: _reopen,
                   onChanged: enabled
                       ? (value) {
@@ -285,14 +320,22 @@ class _CorrectionDecisionFormState extends State<CorrectionDecisionForm> {
                   style: TextStyle(color: Theme.of(context).colorScheme.error),
                 ),
 
-              if (!_canReview) const Text('تم اتخاذ قرار بشأن هذا الطلب.'),
+              if (!_canReview)
+                Text(
+                  context.bi(
+                    'تم اتخاذ قرار بشأن هذا الطلب.',
+                    'A decision has already been made.',
+                  ),
+                ),
 
               ElevatedButton(
                 key: const Key('accept-correction'),
                 onPressed: enabled
                     ? () => _decide(CorrectionDecision.accepted)
                     : null,
-                child: const Text('قبول طلب التصحيح'),
+                child: Text(
+                  context.bi('قبول طلب التصحيح', 'Accept correction request'),
+                ),
               ),
 
               OutlinedButton(
@@ -300,7 +343,9 @@ class _CorrectionDecisionFormState extends State<CorrectionDecisionForm> {
                 onPressed: enabled
                     ? () => _decide(CorrectionDecision.rejected)
                     : null,
-                child: const Text('رفض طلب التصحيح'),
+                child: Text(
+                  context.bi('رفض طلب التصحيح', 'Reject correction request'),
+                ),
               ),
 
               if (_saving) const LinearProgressIndicator(),
@@ -337,11 +382,15 @@ class _DecisionDialogState extends State<_DecisionDialog> {
     final rejecting = widget.decision == CorrectionDecision.rejected;
 
     return Directionality(
-      textDirection: TextDirection.rtl,
+      textDirection: Directionality.of(context),
       child: AlertDialog(
         scrollable: true,
 
-        title: Text(rejecting ? 'تأكيد الرفض' : 'تأكيد القبول'),
+        title: Text(
+          rejecting
+              ? context.bi('تأكيد الرفض', 'Confirm rejection')
+              : context.bi('تأكيد القبول', 'Confirm acceptance'),
+        ),
 
         content: Form(
           key: _form,
@@ -351,8 +400,14 @@ class _DecisionDialogState extends State<_DecisionDialog> {
             children: [
               Text(
                 widget.reopen
-                    ? 'سيتم إعادة فتح البلاغ عند تأكيد القرار بنجاح.'
-                    : 'ستبقى حالة معالجة البلاغ دون تغيير.',
+                    ? context.bi(
+                        'سيتم إعادة فتح البلاغ عند تأكيد القرار بنجاح.',
+                        'The report will reopen after the decision is confirmed.',
+                      )
+                    : context.bi(
+                        'ستبقى حالة معالجة البلاغ دون تغيير.',
+                        'The report status will remain unchanged.',
+                      ),
               ),
 
               const SizedBox(height: 16),
@@ -366,8 +421,14 @@ class _DecisionDialogState extends State<_DecisionDialog> {
 
                 decoration: InputDecoration(
                   labelText: rejecting
-                      ? 'سبب الرفض (إجباري)'
-                      : 'ملاحظة القرار (اختيارية)',
+                      ? context.bi(
+                          'سبب الرفض (إجباري)',
+                          'Rejection reason (required)',
+                        )
+                      : context.bi(
+                          'ملاحظة القرار (اختيارية)',
+                          'Decision note (optional)',
+                        ),
 
                   alignLabelWithHint: true,
 
@@ -378,11 +439,17 @@ class _DecisionDialogState extends State<_DecisionDialog> {
                   final text = value?.trim() ?? '';
 
                   if (rejecting && text.isEmpty) {
-                    return 'يرجى إدخال سبب الرفض.';
+                    return context.bi(
+                      'يرجى إدخال سبب الرفض.',
+                      'Please enter a rejection reason.',
+                    );
                   }
 
                   if (text.runes.length > 500) {
-                    return 'يجب ألا يتجاوز النص 500 حرف.';
+                    return context.bi(
+                      'يجب ألا يتجاوز النص 500 حرف.',
+                      'Text must not exceed 500 characters.',
+                    );
                   }
 
                   return null;
@@ -395,7 +462,7 @@ class _DecisionDialogState extends State<_DecisionDialog> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
-            child: const Text('إلغاء'),
+            child: Text(context.bi('إلغاء', 'Cancel')),
           ),
 
           ElevatedButton(
@@ -405,7 +472,7 @@ class _DecisionDialogState extends State<_DecisionDialog> {
                 Navigator.pop(context, _reason.text.trim());
               }
             },
-            child: const Text('تأكيد'),
+            child: Text(context.bi('تأكيد', 'Confirm')),
           ),
         ],
       ),

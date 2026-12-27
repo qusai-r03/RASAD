@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:city_issue_reporter/features/complaints/widgets/correction_evidence_panel.dart';
@@ -14,6 +15,10 @@ void main() {
 
   Widget buildPanel({ImageProvider<Object>? image}) {
     return MaterialApp(
+      locale: const Locale('ar'),
+      supportedLocales: const [Locale('ar'), Locale('en')],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
+
       home: Scaffold(
         body: SingleChildScrollView(
           child: CorrectionEvidencePanel(image: image),

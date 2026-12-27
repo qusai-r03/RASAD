@@ -1,3 +1,5 @@
+import '../../../core/l10n/ui_language.dart';
+
 import 'package:flutter/material.dart';
 
 import '../../../models/report_categories.dart';
@@ -18,7 +20,7 @@ class ReportCategoryComparison extends StatelessWidget {
     this.legacyCategory,
   });
 
-  String? get _confidenceLabel {
+  String? _confidenceLabel(BuildContext context) {
     final confidence = aiConfidence;
     final prediction = aiPrediction?.trim();
 
@@ -32,10 +34,14 @@ class ReportCategoryComparison extends StatelessWidget {
       return null;
     }
 
-    return 'AI confidence: ${(confidence * 100).round()}%';
+    return context.bi(
+      'نسبة الثقة: ${(confidence * 100).round()}%',
+      'AI confidence: ${(confidence * 100).round()}%',
+    );
   }
 
   Widget _buildCategoryRow({
+    required BuildContext context,
     required String title,
     required String? value,
     required IconData icon,
@@ -64,7 +70,9 @@ class ReportCategoryComparison extends StatelessWidget {
                 const SizedBox(height: 4),
 
                 Text(
-                  hasValue ? ReportCategories.label(value) : 'Not available',
+                  hasValue
+                      ? context.categoryLabel(value)
+                      : context.bi('غير متوفر', 'Not available'),
                   style: TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.w600,
@@ -74,7 +82,10 @@ class ReportCategoryComparison extends StatelessWidget {
                 if (detail != null) ...[
                   const SizedBox(height: 4),
                   Tooltip(
-                    message: 'Model confidence, not measured accuracy.',
+                    message: context.bi(
+                      'ثقة النموذج وليست الدقة المقاسة.',
+                      'Model confidence, not measured accuracy.',
+                    ),
                     child: Text(
                       detail,
                       style: TextStyle(fontSize: 13, color: color),
@@ -97,9 +108,9 @@ class ReportCategoryComparison extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text(
-              'Report Classification',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+            Text(
+              context.bi('تصنيف البلاغ', 'Report Classification'),
+              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
             ),
 
             const SizedBox(height: 12),
@@ -108,7 +119,11 @@ class ReportCategoryComparison extends StatelessWidget {
                 (citizenSelection == null ||
                     citizenSelection!.trim().isEmpty)) ...[
               _buildCategoryRow(
-                title: 'Stored category (unverified source)',
+                context: context,
+                title: context.bi(
+                  'التصنيف المسجل (مصدر غير مؤكد)',
+                  'Stored category (unverified source)',
+                ),
                 value: legacyCategory,
                 icon: Icons.info_outline,
                 color: Colors.grey,
@@ -117,9 +132,10 @@ class ReportCategoryComparison extends StatelessWidget {
             ],
 
             _buildCategoryRow(
-              title: 'AI Prediction',
+              context: context,
+              title: context.bi('توقع الذكاء الاصطناعي', 'AI Prediction'),
               value: aiPrediction,
-              detail: _confidenceLabel,
+              detail: _confidenceLabel(context),
               icon: Icons.smart_toy_outlined,
               color: Colors.purple,
             ),
@@ -127,7 +143,8 @@ class ReportCategoryComparison extends StatelessWidget {
             const Divider(),
 
             _buildCategoryRow(
-              title: 'Citizen Selection',
+              context: context,
+              title: context.bi('اختيار المواطن', 'Citizen Selection'),
               value: citizenSelection,
               icon: Icons.person_outline,
               color: Colors.blue,
@@ -136,7 +153,8 @@ class ReportCategoryComparison extends StatelessWidget {
             const Divider(),
 
             _buildCategoryRow(
-              title: 'Official Category',
+              context: context,
+              title: context.bi('التصنيف الرسمي', 'Official Category'),
               value: officialCategory,
               icon: Icons.verified_outlined,
               color: Colors.green,

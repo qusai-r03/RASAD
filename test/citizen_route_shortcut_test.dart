@@ -3,6 +3,7 @@ import 'package:city_issue_reporter/features/home/citizen_home_screen.dart';
 import 'package:city_issue_reporter/features/map/route_check.dart';
 import 'package:city_issue_reporter/features/map/route_check_screen.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:latlong2/latlong.dart';
@@ -40,10 +41,17 @@ void main() {
         ),
       ],
     );
-    await tester.pumpWidget(MaterialApp.router(routerConfig: router));
+    await tester.pumpWidget(
+      MaterialApp.router(
+        locale: const Locale('ar'),
+        supportedLocales: const [Locale('ar'), Locale('en')],
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        routerConfig: router,
+      ),
+    );
     await tester.pumpAndSettle();
 
-    final shortcut = find.widgetWithText(FilledButton, 'فحص الطريق');
+    final shortcut = find.text('فحص الطريق');
     await tester.scrollUntilVisible(shortcut, 150);
     await tester.tap(shortcut);
     await tester.pumpAndSettle();

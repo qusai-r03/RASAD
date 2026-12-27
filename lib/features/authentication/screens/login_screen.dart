@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+
+import '../../../core/l10n/ui_language.dart';
+
 import 'package:flutter/services.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:go_router/go_router.dart';
@@ -17,6 +20,10 @@ class LoginScreen extends StatefulWidget {
 }
 
 class _LoginScreenState extends State<LoginScreen> {
+  String _t(String arabic, String english) {
+    return mounted ? context.bi(arabic, english) : arabic;
+  }
+
   final idController = TextEditingController();
   final passwordController = TextEditingController();
 
@@ -47,17 +54,26 @@ class _LoginScreenState extends State<LoginScreen> {
 
     // Keep Ghazal's input validation.
     if (id.isEmpty) {
-      showMessage('الرجاء إدخال الرقم الوطني');
+      showMessage(
+        _t('الرجاء إدخال الرقم الوطني', 'Please enter your national ID.'),
+      );
       return;
     }
 
     if (!RegExp(r'^[0-9]{10}$').hasMatch(id)) {
-      showMessage('الرقم الوطني يجب أن يتكون من 10 أرقام بالضبط');
+      showMessage(
+        _t(
+          'الرقم الوطني يجب أن يتكون من 10 أرقام بالضبط',
+          'National ID must contain exactly 10 digits.',
+        ),
+      );
       return;
     }
 
     if (password.isEmpty) {
-      showMessage('الرجاء إدخال كلمة المرور');
+      showMessage(
+        _t('الرجاء إدخال كلمة المرور', 'Please enter your password.'),
+      );
       return;
     }
 
@@ -90,23 +106,38 @@ class _LoginScreenState extends State<LoginScreen> {
       if (error.code == 'invalid-credential' ||
           error.code == 'wrong-password' ||
           error.code == 'user-not-found') {
-        showMessage('الرقم الوطني أو كلمة المرور غير صحيحة');
+        showMessage(
+          _t(
+            'الرقم الوطني أو كلمة المرور غير صحيحة',
+            'Incorrect national ID or password.',
+          ),
+        );
       } else {
-        showMessage('تعذر تسجيل الدخول. يرجى المحاولة مرة أخرى');
+        showMessage(
+          _t(
+            'تعذر تسجيل الدخول. يرجى المحاولة مرة أخرى',
+            'Unable to sign in. Please try again.',
+          ),
+        );
       }
     } catch (error, stackTrace) {
       debugPrint('RASD LOGIN ERROR: $error');
       debugPrintStack(stackTrace: stackTrace);
 
       if (!mounted) return;
-      showMessage('تعذر تسجيل الدخول. تحقق من حالة الحساب');
+      showMessage(
+        _t(
+          'تعذر تسجيل الدخول. تحقق من حالة الحساب',
+          'Unable to sign in. Check your account status.',
+        ),
+      );
     }
   }
 
   @override
   Widget build(BuildContext context) {
     return Directionality(
-      textDirection: TextDirection.rtl,
+      textDirection: Directionality.of(context),
       child: AnnotatedRegion<SystemUiOverlayStyle>(
         value: const SystemUiOverlayStyle(
           statusBarColor: Colors.transparent,
@@ -162,10 +193,13 @@ class _LoginScreenState extends State<LoginScreen> {
 
                             const SizedBox(height: 5),
 
-                            const Text(
-                              'منصة رصد البلدية',
+                            Text(
+                              _t(
+                                'منصة رصد البلدية',
+                                'RASD Municipality Platform',
+                              ),
                               textAlign: TextAlign.center,
-                              style: TextStyle(
+                              style: const TextStyle(
                                 color: Colors.white,
                                 fontSize: 18,
                                 fontWeight: FontWeight.bold,
@@ -198,10 +232,10 @@ class _LoginScreenState extends State<LoginScreen> {
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.stretch,
                                 children: [
-                                  const Text(
-                                    'تسجيل الدخول',
+                                  Text(
+                                    _t('تسجيل الدخول', 'Sign in'),
                                     textAlign: TextAlign.center,
-                                    style: TextStyle(
+                                    style: const TextStyle(
                                       fontSize: 27,
                                       fontWeight: FontWeight.bold,
                                       color: navy,
@@ -210,10 +244,13 @@ class _LoginScreenState extends State<LoginScreen> {
 
                                   const SizedBox(height: 12),
 
-                                  const Text(
-                                    'ادخل إلى حسابك لمتابعة البلاغات والمشكلات في مدينتك',
+                                  Text(
+                                    _t(
+                                      'ادخل إلى حسابك لمتابعة البلاغات والمشكلات في مدينتك',
+                                      'Sign in to track reports and issues in your city.',
+                                    ),
                                     textAlign: TextAlign.center,
-                                    style: TextStyle(
+                                    style: const TextStyle(
                                       fontSize: 14,
                                       color: Colors.grey,
                                       height: 1.5,
@@ -223,9 +260,9 @@ class _LoginScreenState extends State<LoginScreen> {
                                   const SizedBox(height: 25),
 
                                   // ID field
-                                  const Text(
-                                    'رقم الحساب (ID)',
-                                    style: TextStyle(
+                                  Text(
+                                    _t('رقم الحساب (ID)', 'Account ID'),
+                                    style: const TextStyle(
                                       fontSize: 16,
                                       fontWeight: FontWeight.bold,
                                       color: navy,
@@ -238,7 +275,9 @@ class _LoginScreenState extends State<LoginScreen> {
                                     controller: idController,
                                     keyboardType: TextInputType.number,
                                     textDirection: TextDirection.ltr,
-                                    textAlign: TextAlign.right,
+                                    textAlign: context.isArabic
+                                        ? TextAlign.right
+                                        : TextAlign.left,
                                     textInputAction: TextInputAction.next,
                                     autocorrect: false,
                                     inputFormatters: [
@@ -246,7 +285,10 @@ class _LoginScreenState extends State<LoginScreen> {
                                       LengthLimitingTextInputFormatter(10),
                                     ],
                                     decoration: InputDecoration(
-                                      hintText: '10-digit ID',
+                                      hintText: context.bi(
+                                        'رقم وطني من 10 أرقام',
+                                        '10-digit ID',
+                                      ),
                                       prefixIcon: const Icon(
                                         Icons.badge_outlined,
                                       ),
@@ -266,9 +308,9 @@ class _LoginScreenState extends State<LoginScreen> {
                                   const SizedBox(height: 18),
 
                                   // Password field
-                                  const Text(
-                                    'كلمة المرور',
-                                    style: TextStyle(
+                                  Text(
+                                    _t('كلمة المرور', 'Password'),
+                                    style: const TextStyle(
                                       fontSize: 16,
                                       fontWeight: FontWeight.bold,
                                       color: navy,
@@ -285,7 +327,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                     textInputAction: TextInputAction.done,
                                     onSubmitted: (_) => validateLogin(),
                                     decoration: InputDecoration(
-                                      hintText: 'كلمة المرور',
+                                      hintText: _t('كلمة المرور', 'Password'),
                                       prefixIcon: const Icon(
                                         Icons.lock_outline,
                                       ),
@@ -312,7 +354,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
                                   // Forgot password
                                   Align(
-                                    alignment: Alignment.centerLeft,
+                                    alignment: AlignmentDirectional.centerEnd,
                                     child: TextButton(
                                       onPressed: () {
                                         Navigator.push(
@@ -323,9 +365,12 @@ class _LoginScreenState extends State<LoginScreen> {
                                           ),
                                         );
                                       },
-                                      child: const Text(
-                                        'نسيت كلمة المرور؟',
-                                        style: TextStyle(color: blue),
+                                      child: Text(
+                                        _t(
+                                          'نسيت كلمة المرور؟',
+                                          'Forgot password?',
+                                        ),
+                                        style: const TextStyle(color: blue),
                                       ),
                                     ),
                                   ),
@@ -346,9 +391,9 @@ class _LoginScreenState extends State<LoginScreen> {
                                           ),
                                         ),
                                       ),
-                                      child: const Text(
-                                        'تسجيل الدخول',
-                                        style: TextStyle(
+                                      child: Text(
+                                        _t('تسجيل الدخول', 'Sign in'),
+                                        style: const TextStyle(
                                           fontSize: 18,
                                           fontWeight: FontWeight.bold,
                                         ),
@@ -383,9 +428,9 @@ class _LoginScreenState extends State<LoginScreen> {
                                           ),
                                         ),
                                       ),
-                                      child: const Text(
-                                        'إنشاء حساب',
-                                        style: TextStyle(
+                                      child: Text(
+                                        _t('إنشاء حساب', 'Create account'),
+                                        style: const TextStyle(
                                           fontSize: 18,
                                           fontWeight: FontWeight.bold,
                                         ),

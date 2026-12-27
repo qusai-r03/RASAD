@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:city_issue_reporter/core/services/correction_request_api_service.dart';
@@ -109,6 +110,10 @@ void main() {
     ImageProvider<Object>? localImage,
   }) {
     return MaterialApp(
+      locale: const Locale('ar'),
+      supportedLocales: const [Locale('ar'), Locale('en')],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
+
       home: Scaffold(
         body: SingleChildScrollView(
           child: CorrectionRemoteEvidence(
@@ -151,7 +156,14 @@ void main() {
   }
 
   Future<void> disposePanel(WidgetTester tester) async {
-    await tester.pumpWidget(const MaterialApp(home: Scaffold()));
+    await tester.pumpWidget(
+      const MaterialApp(
+        locale: Locale('ar'),
+        supportedLocales: [Locale('ar'), Locale('en')],
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        home: Scaffold(),
+      ),
+    );
 
     await tester.pump();
   }

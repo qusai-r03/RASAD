@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:city_issue_reporter/models/report_model.dart';
@@ -341,6 +342,10 @@ void main() {
 
       await tester.pumpWidget(
         MaterialApp(
+          locale: const Locale('ar'),
+          supportedLocales: const [Locale('ar'), Locale('en')],
+          localizationsDelegates: GlobalMaterialLocalizations.delegates,
+
           home: Scaffold(body: SingleChildScrollView(child: section)),
         ),
       );
@@ -360,35 +365,44 @@ void main() {
     });
 
     // T14
-    testWidgets('Displays four area status counters and hides rejected counter', (tester) async {
-      final reports = [
-        makeReport('r1', 'pothole', reviewStatus: 'awaiting_review'),
-        makeReport('r2', 'pothole', status: 'pending'),
-        makeReport('r3', 'pothole', status: 'in_progress'),
-        makeReport('r4', 'pothole', status: 'resolved'),
-        makeReport('r5', 'garbage', reviewStatus: 'rejected'),
-      ];
+    testWidgets(
+      'Displays four area status counters and hides rejected counter',
+      (tester) async {
+        final reports = [
+          makeReport('r1', 'pothole', reviewStatus: 'awaiting_review'),
+          makeReport('r2', 'pothole', status: 'pending'),
+          makeReport('r3', 'pothole', status: 'in_progress'),
+          makeReport('r4', 'pothole', status: 'resolved'),
+          makeReport('r5', 'garbage', reviewStatus: 'rejected'),
+        ];
 
-      final section = AreaStatisticsSection.fromHomeData(makeHomeData(reports));
+        final section = AreaStatisticsSection.fromHomeData(
+          makeHomeData(reports),
+        );
 
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(body: SingleChildScrollView(child: section)),
-        ),
-      );
+        await tester.pumpWidget(
+          MaterialApp(
+            locale: const Locale('ar'),
+            supportedLocales: const [Locale('ar'), Locale('en')],
+            localizationsDelegates: GlobalMaterialLocalizations.delegates,
 
-      expect(find.text('بانتظار المراجعة: 1'), findsOneWidget);
+            home: Scaffold(body: SingleChildScrollView(child: section)),
+          ),
+        );
 
-      expect(find.text('قيد الانتظار: 1'), findsOneWidget);
+        expect(find.text('بانتظار المراجعة: 1'), findsOneWidget);
 
-      expect(find.text('قيد المعالجة: 1'), findsOneWidget);
+        expect(find.text('قيد الانتظار: 1'), findsOneWidget);
 
-      expect(find.text('تم الحل: 1'), findsOneWidget);
+        expect(find.text('قيد الإصلاح: 1'), findsOneWidget);
 
-      expect(find.text('مرفوضة: 1'), findsNothing);
+        expect(find.text('تم الحل: 1'), findsOneWidget);
 
-      expect(tester.takeException(), isNull);
-    });
+        expect(find.text('مرفوضة: 1'), findsNothing);
+
+        expect(tester.takeException(), isNull);
+      },
+    );
 
     // T15
     testWidgets('Displays message when no official categories exist', (
@@ -403,6 +417,10 @@ void main() {
 
       await tester.pumpWidget(
         MaterialApp(
+          locale: const Locale('ar'),
+          supportedLocales: const [Locale('ar'), Locale('en')],
+          localizationsDelegates: GlobalMaterialLocalizations.delegates,
+
           home: Scaffold(body: SingleChildScrollView(child: section)),
         ),
       );

@@ -1,3 +1,5 @@
+import '../../../core/l10n/ui_language.dart';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 
@@ -61,7 +63,7 @@ class _CorrectionRequestDetailsScreenState
     'accepted': 'تم القبول',
     'rejected': 'تم الرفض',
 
-    'in_progress': 'قيد المعالجة',
+    'in_progress': 'قيد الإصلاح',
     'resolved': 'تم الحل',
 
     'approved': 'تم الاعتماد',
@@ -71,7 +73,11 @@ class _CorrectionRequestDetailsScreenState
   String _label(String value) {
     final normalized = value.trim().toLowerCase().replaceAll(' ', '_');
 
-    return _labels[normalized] ?? 'غير معروف';
+    return localizedCorrectionLabel(
+      context,
+      normalized,
+      _labels[normalized] ?? 'غير معروف',
+    );
   }
 
   @override
@@ -141,7 +147,7 @@ class _CorrectionRequestDetailsScreenState
 
   String _dateLabel(dynamic value) {
     if (value is! Timestamp) {
-      return 'غير متوفر';
+      return context.bi('غير متوفر', 'Unavailable');
     }
 
     final date = value.toDate();
@@ -170,61 +176,82 @@ class _CorrectionRequestDetailsScreenState
 
       children: [
         // Linked complaint information.
-        _section('معلومات البلاغ المرتبط', [
-          _detail('رقم البلاغ', widget.report.reportId),
+        _section(
+          context.bi('معلومات البلاغ المرتبط', 'Linked report information'),
+          [
+            _detail(
+              context.bi('رقم البلاغ', 'Report ID'),
+              widget.report.reportId,
+            ),
 
-          _detail('التصنيف', correctionReportCategory(widget.report)),
+            _detail(
+              context.bi('التصنيف', 'Category'),
+              localizedCorrectionReportCategory(context, widget.report),
+            ),
 
-          _detail(
-            'حالة البلاغ عند تحميل البيانات',
-            _label(widget.report.status),
-          ),
+            _detail(
+              context.bi(
+                'حالة البلاغ عند تحميل البيانات',
+                'Report status when loaded',
+              ),
+              _label(widget.report.status),
+            ),
 
-          _detail(
-            'حالة مراجعة البلاغ',
-            _label(widget.report.reviewStatus ?? 'awaiting_review'),
-          ),
+            _detail(
+              context.bi('حالة مراجعة البلاغ', 'Report review status'),
+              _label(widget.report.reviewStatus ?? 'awaiting_review'),
+            ),
 
-          _detail(
-            'الوصف',
-            widget.report.description.trim().isEmpty
-                ? 'لا يوجد وصف'
-                : widget.report.description,
-          ),
-        ]),
+            _detail(
+              context.bi('الوصف', 'Description'),
+              widget.report.description.trim().isEmpty
+                  ? context.bi('لا يوجد وصف', 'No description')
+                  : widget.report.description,
+            ),
+          ],
+        ),
 
         // Correction request information.
-        _section('معلومات طلب التصحيح', [
-          _detail('رقم الطلب', widget.requestId),
+        _section(
+          context.bi('معلومات طلب التصحيح', 'Correction request information'),
+          [
+            _detail(context.bi('رقم الطلب', 'Request ID'), widget.requestId),
 
-          _detail('نوع الخطأ', _label(reasonType)),
+            _detail(context.bi('نوع الخطأ', 'Issue type'), _label(reasonType)),
 
-          _detail('شرح المواطن', data['reason']?.toString() ?? ''),
+            _detail(
+              context.bi('شرح المواطن', 'Citizen explanation'),
+              data['reason']?.toString() ?? '',
+            ),
 
-          _detail('تاريخ الإرسال', _dateLabel(data['createdAt'])),
+            _detail(
+              context.bi('تاريخ الإرسال', 'Submission date'),
+              _dateLabel(data['createdAt']),
+            ),
 
-          const SizedBox(height: 8),
+            const SizedBox(height: 8),
 
-          const Text(
-            'حالة طلب التصحيح',
-            style: TextStyle(fontWeight: FontWeight.bold),
-          ),
+            Text(
+              context.bi('حالة طلب التصحيح', 'Correction request status'),
+              style: const TextStyle(fontWeight: FontWeight.bold),
+            ),
 
-          const SizedBox(height: 5),
+            const SizedBox(height: 5),
 
-          Align(
-            alignment: AlignmentDirectional.centerStart,
+            Align(
+              alignment: AlignmentDirectional.centerStart,
 
-            child: Chip(
-              avatar: Icon(Icons.info_outline, color: _statusColor(status)),
+              child: Chip(
+                avatar: Icon(Icons.info_outline, color: _statusColor(status)),
 
-              label: Text(
-                _label(status),
-                style: TextStyle(color: _statusColor(status)),
+                label: Text(
+                  _label(status),
+                  style: TextStyle(color: _statusColor(status)),
+                ),
               ),
             ),
-          ),
-        ]),
+          ],
+        ),
 
         // Retrieve protected correction evidence.
         CorrectionRemoteEvidence(
@@ -247,18 +274,23 @@ class _CorrectionRequestDetailsScreenState
 
         // Display the employee's completed decision.
         if (status == 'accepted' || status == 'rejected')
-          _section('قرار الموظف', [
-            _detail('القرار', _label(status)),
+          _section(context.bi('قرار الموظف', 'Employee decision'), [
+            _detail(context.bi('القرار', 'Decision'), _label(status)),
 
             _detail(
-              status == 'rejected' ? 'سبب الرفض' : 'ملاحظة الموظف',
+              status == 'rejected'
+                  ? context.bi('سبب الرفض', 'Rejection reason')
+                  : context.bi('ملاحظة الموظف', 'Employee note'),
 
               decisionReason == null || decisionReason.isEmpty
-                  ? 'لا توجد ملاحظات'
+                  ? context.bi('لا توجد ملاحظات', 'No notes')
                   : decisionReason,
             ),
 
-            _detail('تاريخ القرار', _dateLabel(data['decidedAt'])),
+            _detail(
+              context.bi('تاريخ القرار', 'Decision date'),
+              _dateLabel(data['decidedAt']),
+            ),
 
             if (data['reopened'] == true)
               Container(
@@ -281,7 +313,10 @@ class _CorrectionRequestDetailsScreenState
 
                     Expanded(
                       child: Text(
-                        'تمت إعادة فتح البلاغ',
+                        context.bi(
+                          'تمت إعادة فتح البلاغ',
+                          'The report has been reopened',
+                        ),
 
                         style: TextStyle(
                           color: Colors.green.shade700,
@@ -330,8 +365,13 @@ class _CorrectionRequestDetailsScreenState
           ),
 
         if (status == 'pending' && type == null)
-          _section('تنبيه', [
-            const Text('لا يمكن مراجعة هذا الطلب لأن نوع الخطأ غير معروف.'),
+          _section(context.bi('تنبيه', 'Notice'), [
+            Text(
+              context.bi(
+                'لا يمكن مراجعة هذا الطلب لأن نوع الخطأ غير معروف.',
+                'This request cannot be reviewed because the issue type is unknown.',
+              ),
+            ),
           ]),
       ],
     );
@@ -340,10 +380,14 @@ class _CorrectionRequestDetailsScreenState
   @override
   Widget build(BuildContext context) {
     return Directionality(
-      textDirection: TextDirection.rtl,
+      textDirection: Directionality.of(context),
 
       child: Scaffold(
-        appBar: AppBar(title: const Text('تفاصيل طلب التصحيح')),
+        appBar: AppBar(
+          title: Text(
+            context.bi('تفاصيل طلب التصحيح', 'Correction request details'),
+          ),
+        ),
 
         body: SafeArea(
           child:
@@ -353,21 +397,23 @@ class _CorrectionRequestDetailsScreenState
                 builder: (context, snapshot) {
                   // Error state.
                   if (snapshot.hasError) {
-                    return const Center(
+                    return Center(
                       child: Padding(
-                        padding: EdgeInsets.all(24),
+                        padding: const EdgeInsets.all(24),
 
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
 
                           children: [
-                            Icon(Icons.error_outline, size: 48),
+                            const Icon(Icons.error_outline, size: 48),
 
-                            SizedBox(height: 12),
+                            const SizedBox(height: 12),
 
                             Text(
-                              'تعذر تحميل تفاصيل الطلب.\n'
-                              'تحقق من الاتصال والصلاحيات.',
+                              context.bi(
+                                'تعذر تحميل تفاصيل الطلب.\nتحقق من الاتصال والصلاحيات.',
+                                'Unable to load request details.\nCheck connection and permissions.',
+                              ),
 
                               textAlign: TextAlign.center,
                             ),
@@ -390,16 +436,21 @@ class _CorrectionRequestDetailsScreenState
                   }
 
                   // Request not found.
-                  return const Center(
+                  return Center(
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
 
                       children: [
-                        Icon(Icons.inbox_outlined, size: 48),
+                        const Icon(Icons.inbox_outlined, size: 48),
 
-                        SizedBox(height: 12),
+                        const SizedBox(height: 12),
 
-                        Text('طلب التصحيح غير متوفر'),
+                        Text(
+                          context.bi(
+                            'طلب التصحيح غير متوفر',
+                            'Correction request unavailable',
+                          ),
+                        ),
                       ],
                     ),
                   );

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:city_issue_reporter/features/map/map_screen.dart';
 import 'package:city_issue_reporter/features/map/shared_map.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 const row = {
@@ -78,9 +79,17 @@ void main() {
   testWidgets('target opens the exact approved pin even when pins overlap', (
     tester,
   ) async {
-    final other = MapPin.parse({...row, 'reportId': 'other', 'areaName': 'أخرى'})!;
+    final other = MapPin.parse({
+      ...row,
+      'reportId': 'other',
+      'areaName': 'أخرى',
+    })!;
     await tester.pumpWidget(
       MaterialApp(
+        locale: const Locale('ar'),
+        supportedLocales: const [Locale('ar'), Locale('en')],
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
+
         home: MapScreen(
           viewerId: 'u',
           targetReportId: 'r',
@@ -103,6 +112,10 @@ void main() {
     var attempts = 0;
     await tester.pumpWidget(
       MaterialApp(
+        locale: const Locale('ar'),
+        supportedLocales: const [Locale('ar'), Locale('en')],
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
+
         home: MapScreen(
           viewerId: 'u',
           targetReportId: 'r',
@@ -126,6 +139,10 @@ void main() {
   ) async {
     await tester.pumpWidget(
       MaterialApp(
+        locale: const Locale('ar'),
+        supportedLocales: const [Locale('ar'), Locale('en')],
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
+
         home: MapScreen(
           viewerId: 'u',
           targetReportId: 'not-approved',
@@ -150,6 +167,10 @@ void main() {
     final pending = Completer<List<MapPin>>();
     await tester.pumpWidget(
       MaterialApp(
+        locale: const Locale('ar'),
+        supportedLocales: const [Locale('ar'), Locale('en')],
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
+
         home: MapScreen(
           viewerId: 'u',
           showTiles: false,

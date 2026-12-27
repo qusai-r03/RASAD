@@ -14,6 +14,9 @@ import '../../../core/services/registration_otp_service.dart';
 import '../../../models/user_role.dart';
 
 import 'package:flutter/material.dart';
+
+import '../../../core/l10n/ui_language.dart';
+
 import 'package:flutter/services.dart';
 
 import 'otp_verification_screen.dart';
@@ -37,6 +40,10 @@ class SignupScreen extends StatefulWidget {
 }
 
 class _SignupScreenState extends State<SignupScreen> {
+  String _t(String arabic, String english) {
+    return mounted ? context.bi(arabic, english) : arabic;
+  }
+
   final _formKey = GlobalKey<FormState>();
 
   final firstNameController = TextEditingController();
@@ -77,9 +84,9 @@ class _SignupScreenState extends State<SignupScreen> {
       initialDate: DateTime(now.year - 18),
       firstDate: DateTime(1900),
       lastDate: now,
-      helpText: 'اختر تاريخ الميلاد',
-      cancelText: 'إلغاء',
-      confirmText: 'تأكيد',
+      helpText: _t('اختر تاريخ الميلاد', 'Select date of birth'),
+      cancelText: _t('إلغاء', 'Cancel'),
+      confirmText: _t('تأكيد', 'Confirm'),
     );
 
     if (date != null && mounted) {
@@ -96,19 +103,28 @@ class _SignupScreenState extends State<SignupScreen> {
 
   String? validatePassword(String? value) {
     if (value == null || value.isEmpty) {
-      return 'الرجاء إدخال كلمة المرور';
+      return _t('الرجاء إدخال كلمة المرور', 'Please enter your password.');
     }
 
     if (value.length < 8) {
-      return 'كلمة المرور يجب أن تكون 8 أحرف على الأقل';
+      return _t(
+        'كلمة المرور يجب أن تكون 8 أحرف على الأقل',
+        'Password must contain at least 8 characters.',
+      );
     }
 
     if (!RegExp(r'[0-9]').hasMatch(value)) {
-      return 'كلمة المرور يجب أن تحتوي على رقم واحد على الأقل';
+      return _t(
+        'كلمة المرور يجب أن تحتوي على رقم واحد على الأقل',
+        'Password must contain at least one number.',
+      );
     }
 
     if (!RegExp(r'[^a-zA-Z0-9\s]').hasMatch(value)) {
-      return 'كلمة المرور يجب أن تحتوي على رمز خاص واحد على الأقل';
+      return _t(
+        'كلمة المرور يجب أن تحتوي على رمز خاص واحد على الأقل',
+        'Password must contain at least one special character.',
+      );
     }
 
     return null;
@@ -142,46 +158,91 @@ class _SignupScreenState extends State<SignupScreen> {
 
     switch (code) {
       case 'identity_rejected':
-        return 'تعذر التحقق من البيانات المدخلة. يرجى مراجعتها.';
+        return _t(
+          'تعذر التحقق من البيانات المدخلة. يرجى مراجعتها.',
+          'Unable to verify your information. Please review it.',
+        );
       case 'invalid_name':
-        return 'يرجى إدخال الاسم الأول واسم العائلة.';
+        return _t(
+          'يرجى إدخال الاسم الأول واسم العائلة.',
+          'Please enter your first and last names.',
+        );
       case 'invalid_birth_date':
-        return 'يرجى التأكد من تاريخ الميلاد.';
+        return _t(
+          'يرجى التأكد من تاريخ الميلاد.',
+          'Please check your date of birth.',
+        );
       case 'invalid_national_id':
-        return 'الرقم الوطني يجب أن يتكون من 10 أرقام.';
+        return _t(
+          'الرقم الوطني يجب أن يتكون من 10 أرقام.',
+          'National ID must contain 10 digits.',
+        );
       case 'invalid_phone':
-        return 'يرجى إدخال رقم هاتف صحيح.';
+        return _t(
+          'يرجى إدخال رقم هاتف صحيح.',
+          'Please enter a valid phone number.',
+        );
       case 'invalid_password':
-        return 'كلمة المرور غير صالحة.';
+        return _t('كلمة المرور غير صالحة.', 'Invalid password.');
       case 'password_mismatch':
-        return 'كلمتا المرور غير متطابقتين.';
+        return _t('كلمتا المرور غير متطابقتين.', 'Passwords do not match.');
       case 'incorrect_code':
       case 'invalid_code':
-        return 'رمز التحقق غير صحيح.';
+        return _t('رمز التحقق غير صحيح.', 'Incorrect verification code.');
       case 'expired_code':
-        return 'انتهت صلاحية الرمز. يرجى طلب رمز جديد.';
+        return _t(
+          'انتهت صلاحية الرمز. يرجى طلب رمز جديد.',
+          'The code expired. Request a new code.',
+        );
       case 'existing_account':
       case 'registration_conflict':
       case 'phone_in_use':
-        return 'تعذر إنشاء الحساب. يرجى مراجعة البيانات أو تسجيل الدخول.';
+        return _t(
+          'تعذر إنشاء الحساب. يرجى مراجعة البيانات أو تسجيل الدخول.',
+          'Unable to create the account. Review your details or sign in.',
+        );
       case 'resend_cooldown':
-        return 'يرجى الانتظار قبل إعادة إرسال الرمز.';
+        return _t(
+          'يرجى الانتظار قبل إعادة إرسال الرمز.',
+          'Please wait before resending the code.',
+        );
       case 'rate_limited':
-        return 'محاولات كثيرة. يرجى المحاولة لاحقاً.';
+        return _t(
+          'محاولات كثيرة. يرجى المحاولة لاحقاً.',
+          'Too many attempts. Please try again later.',
+        );
       case 'network_error':
       case 'timeout':
-        return 'تعذر الاتصال بالخادم. تحقق من اتصال الإنترنت.';
+        return _t(
+          'تعذر الاتصال بالخادم. تحقق من اتصال الإنترنت.',
+          'Unable to connect to the server. Check your internet connection.',
+        );
       case 'configuration':
-        return 'التسجيل غير مفعّل في إعدادات هذه النسخة.';
+        return _t(
+          'التسجيل غير مفعّل في إعدادات هذه النسخة.',
+          'Registration is not enabled in this build.',
+        );
       case 'app_configuration':
       case 'phone_auth_disabled':
-        return 'تحقق من إعدادات التحقق بالهاتف في Firebase.';
+        return _t(
+          'تحقق من إعدادات التحقق بالهاتف في Firebase.',
+          'Check Firebase phone authentication settings.',
+        );
       case 'quota_exceeded':
-        return 'تم بلوغ حد رسائل التحقق. يرجى المحاولة لاحقاً.';
+        return _t(
+          'تم بلوغ حد رسائل التحقق. يرجى المحاولة لاحقاً.',
+          'Verification message limit reached. Try again later.',
+        );
       case 'service_unavailable':
-        return 'خدمة التسجيل غير متاحة حالياً.';
+        return _t(
+          'خدمة التسجيل غير متاحة حالياً.',
+          'Registration is currently unavailable.',
+        );
       default:
-        return 'تعذر إتمام التسجيل. يرجى المحاولة لاحقاً.';
+        return _t(
+          'تعذر إتمام التسجيل. يرجى المحاولة لاحقاً.',
+          'Unable to complete registration. Please retry later.',
+        );
     }
   }
 
@@ -311,7 +372,12 @@ class _SignupScreenState extends State<SignupScreen> {
           } catch (_) {
             if (!mounted) return;
 
-            _registrationMessage('تم إنشاء الحساب. يرجى تسجيل الدخول.');
+            _registrationMessage(
+              _t(
+                'تم إنشاء الحساب. يرجى تسجيل الدخول.',
+                'Account created. Please sign in.',
+              ),
+            );
 
             Navigator.of(context).popUntil((route) => route.isFirst);
           }
@@ -425,7 +491,10 @@ class _SignupScreenState extends State<SignupScreen> {
         onAutoRetrievalTimeout: () {
           if (!opened && !_finishing) {
             _registrationMessage(
-              'تعذر إرسال رمز التحقق. يرجى المحاولة مرة أخرى.',
+              _t(
+                'تعذر إرسال رمز التحقق. يرجى المحاولة مرة أخرى.',
+                'Unable to send verification code. Please try again.',
+              ),
             );
             endFlow();
           }
@@ -437,7 +506,10 @@ class _SignupScreenState extends State<SignupScreen> {
           if (!opened && !_finishing) {
             if (mounted) {
               _registrationMessage(
-                'انتهت مهلة الاتصال. يرجى المحاولة مرة أخرى.',
+                _t(
+                  'انتهت مهلة الاتصال. يرجى المحاولة مرة أخرى.',
+                  'Connection timed out. Please try again.',
+                ),
               );
             }
             endFlow();
@@ -552,7 +624,7 @@ class _SignupScreenState extends State<SignupScreen> {
   @override
   Widget build(BuildContext context) {
     return Directionality(
-      textDirection: TextDirection.rtl,
+      textDirection: Directionality.of(context),
       child: AnnotatedRegion<SystemUiOverlayStyle>(
         value: const SystemUiOverlayStyle(
           statusBarColor: Colors.transparent,
@@ -604,10 +676,10 @@ class _SignupScreenState extends State<SignupScreen> {
 
                       const SizedBox(height: 5),
 
-                      const Text(
-                        'منصة رصد البلدية',
+                      Text(
+                        _t('منصة رصد البلدية', 'RASD Municipality Platform'),
                         textAlign: TextAlign.center,
-                        style: TextStyle(
+                        style: const TextStyle(
                           color: Colors.white,
                           fontSize: 18,
                           fontWeight: FontWeight.bold,
@@ -637,10 +709,10 @@ class _SignupScreenState extends State<SignupScreen> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
-                              const Text(
-                                'إنشاء حساب',
+                              Text(
+                                _t('إنشاء حساب', 'Create account'),
                                 textAlign: TextAlign.center,
-                                style: TextStyle(
+                                style: const TextStyle(
                                   fontSize: 27,
                                   fontWeight: FontWeight.bold,
                                   color: navy,
@@ -649,10 +721,13 @@ class _SignupScreenState extends State<SignupScreen> {
 
                               const SizedBox(height: 12),
 
-                              const Text(
-                                'أنشئ حسابًا جديدًا للمساهمة في رصد المشكلات البلدية في مدينتك',
+                              Text(
+                                _t(
+                                  'أنشئ حسابًا جديدًا للمساهمة في رصد المشكلات البلدية في مدينتك',
+                                  'Create an account to help report municipal issues in your city.',
+                                ),
                                 textAlign: TextAlign.center,
-                                style: TextStyle(
+                                style: const TextStyle(
                                   fontSize: 14,
                                   height: 1.5,
                                   color: Colors.grey,
@@ -663,13 +738,16 @@ class _SignupScreenState extends State<SignupScreen> {
 
                               // 1. First Name
                               buildField(
-                                label: 'الاسم الأول',
+                                label: _t('الاسم الأول', 'First name'),
                                 controller: firstNameController,
                                 icon: Icons.person_outline,
                                 hint: 'First Name',
                                 validator: (value) {
                                   if (value == null || value.trim().isEmpty) {
-                                    return 'الرجاء إدخال الاسم الأول';
+                                    return _t(
+                                      'الرجاء إدخال الاسم الأول',
+                                      'Please enter your first name.',
+                                    );
                                   }
                                   return null;
                                 },
@@ -677,13 +755,16 @@ class _SignupScreenState extends State<SignupScreen> {
 
                               // 2. Last Name
                               buildField(
-                                label: 'اسم العائلة',
+                                label: _t('اسم العائلة', 'Last name'),
                                 controller: lastNameController,
                                 icon: Icons.person_outline,
                                 hint: 'Last Name',
                                 validator: (value) {
                                   if (value == null || value.trim().isEmpty) {
-                                    return 'الرجاء إدخال اسم العائلة';
+                                    return _t(
+                                      'الرجاء إدخال اسم العائلة',
+                                      'Please enter your last name.',
+                                    );
                                   }
                                   return null;
                                 },
@@ -691,7 +772,7 @@ class _SignupScreenState extends State<SignupScreen> {
 
                               // 3. Date of Birth
                               buildField(
-                                label: 'تاريخ الميلاد',
+                                label: _t('تاريخ الميلاد', 'Date of birth'),
                                 controller: dobController,
                                 icon: Icons.calendar_month_outlined,
                                 hint: 'YYYY-MM-DD',
@@ -699,7 +780,10 @@ class _SignupScreenState extends State<SignupScreen> {
                                 onTap: selectDateOfBirth,
                                 validator: (_) {
                                   if (selectedDate == null) {
-                                    return 'الرجاء اختيار تاريخ الميلاد';
+                                    return _t(
+                                      'الرجاء اختيار تاريخ الميلاد',
+                                      'Please select your date of birth.',
+                                    );
                                   }
                                   return null;
                                 },
@@ -707,7 +791,7 @@ class _SignupScreenState extends State<SignupScreen> {
 
                               // 4. Phone Number
                               buildField(
-                                label: 'رقم الهاتف',
+                                label: _t('رقم الهاتف', 'Phone number'),
                                 controller: phoneController,
                                 icon: Icons.phone_outlined,
                                 hint: '07XXXXXXXX',
@@ -718,12 +802,18 @@ class _SignupScreenState extends State<SignupScreen> {
                                 ],
                                 validator: (value) {
                                   if (value == null || value.trim().isEmpty) {
-                                    return 'الرجاء إدخال رقم الهاتف';
+                                    return _t(
+                                      'الرجاء إدخال رقم الهاتف',
+                                      'Please enter your phone number.',
+                                    );
                                   }
 
                                   if (!RegExp(r'^07[789][0-9]{7}$')
                                       .hasMatch(value.trim())) {
-                                    return 'أدخل رقم هاتف أردني صحيحًا من 10 أرقام';
+                                    return _t(
+                                      'أدخل رقم هاتف أردني صحيحًا من 10 أرقام',
+                                      'Enter a valid 10-digit Jordanian phone number.',
+                                    );
                                   }
 
                                   return null;
@@ -732,10 +822,13 @@ class _SignupScreenState extends State<SignupScreen> {
 
                               // 5. ID
                               buildField(
-                                label: 'الرقم الوطني',
+                                label: _t('الرقم الوطني', 'National ID'),
                                 controller: idController,
                                 icon: Icons.badge_outlined,
-                                hint: 'الرقم الوطني المكون من 10 أرقام',
+                                hint: _t(
+                                  'الرقم الوطني المكون من 10 أرقام',
+                                  '10-digit national ID',
+                                ),
                                 keyboardType: TextInputType.number,
                                 inputFormatters: [
                                   FilteringTextInputFormatter.digitsOnly,
@@ -745,11 +838,17 @@ class _SignupScreenState extends State<SignupScreen> {
                                   final id = value?.trim() ?? '';
 
                                   if (id.isEmpty) {
-                                    return 'الرجاء إدخال الرقم الوطني';
+                                    return _t(
+                                      'الرجاء إدخال الرقم الوطني',
+                                      'Please enter your national ID.',
+                                    );
                                   }
 
                                   if (!RegExp(r'^[0-9]{10}$').hasMatch(id)) {
-                                    return 'الرقم الوطني يجب أن يتكون من 10 أرقام بالضبط';
+                                    return _t(
+                                      'الرقم الوطني يجب أن يتكون من 10 أرقام بالضبط',
+                                      'National ID must contain exactly 10 digits.',
+                                    );
                                   }
 
                                   return null;
@@ -758,7 +857,7 @@ class _SignupScreenState extends State<SignupScreen> {
 
                               // 6. Password
                               buildField(
-                                label: 'كلمة المرور',
+                                label: _t('كلمة المرور', 'Password'),
                                 controller: passwordController,
                                 icon: Icons.lock_outline,
                                 hint: 'Password',
@@ -780,7 +879,10 @@ class _SignupScreenState extends State<SignupScreen> {
 
                               // 7. Confirm Password
                               buildField(
-                                label: 'تأكيد كلمة المرور',
+                                label: _t(
+                                  'تأكيد كلمة المرور',
+                                  'Confirm password',
+                                ),
                                 controller: confirmPasswordController,
                                 icon: Icons.lock_reset_outlined,
                                 hint: 'Confirm Password',
@@ -800,11 +902,17 @@ class _SignupScreenState extends State<SignupScreen> {
                                 ),
                                 validator: (value) {
                                   if (value == null || value.isEmpty) {
-                                    return 'الرجاء تأكيد كلمة المرور';
+                                    return _t(
+                                      'الرجاء تأكيد كلمة المرور',
+                                      'Please confirm your password.',
+                                    );
                                   }
 
                                   if (value != passwordController.text) {
-                                    return 'كلمتا المرور غير متطابقتين';
+                                    return _t(
+                                      'كلمتا المرور غير متطابقتين',
+                                      'Passwords do not match.',
+                                    );
                                   }
 
                                   return null;
@@ -820,17 +928,20 @@ class _SignupScreenState extends State<SignupScreen> {
                                   color: const Color(0xFFE5F4E5),
                                   borderRadius: BorderRadius.circular(12),
                                 ),
-                                child: const Row(
+                                child: Row(
                                   children: [
-                                    Icon(
+                                    const Icon(
                                       Icons.sms_outlined,
                                       color: Color(0xFF245B33),
                                     ),
-                                    SizedBox(width: 10),
+                                    const SizedBox(width: 10),
                                     Expanded(
                                       child: Text(
-                                        'بعد مطابقة بياناتك، أدخل رمز التحقق الخاص برقم هاتفك.',
-                                        style: TextStyle(
+                                        _t(
+                                          'بعد مطابقة بياناتك، أدخل رمز التحقق الخاص برقم هاتفك.',
+                                          'After matching your information, enter the verification code for your phone number.',
+                                        ),
+                                        style: const TextStyle(
                                           fontSize: 13,
                                           height: 1.5,
                                           color: Color(0xFF245B33),
@@ -857,9 +968,9 @@ class _SignupScreenState extends State<SignupScreen> {
                                       borderRadius: BorderRadius.circular(14),
                                     ),
                                   ),
-                                  child: const Text(
-                                    'إنشاء حساب',
-                                    style: TextStyle(
+                                  child: Text(
+                                    _t('إنشاء حساب', 'Create account'),
+                                    style: const TextStyle(
                                       fontSize: 18,
                                       fontWeight: FontWeight.bold,
                                     ),
@@ -874,9 +985,15 @@ class _SignupScreenState extends State<SignupScreen> {
                                 onPressed: () {
                                   Navigator.pop(context);
                                 },
-                                child: const Text(
-                                  'لديك حساب بالفعل؟ تسجيل الدخول',
-                                  style: TextStyle(fontSize: 15, color: blue),
+                                child: Text(
+                                  _t(
+                                    'لديك حساب بالفعل؟ تسجيل الدخول',
+                                    'Already have an account? Sign in',
+                                  ),
+                                  style: const TextStyle(
+                                    fontSize: 15,
+                                    color: blue,
+                                  ),
                                 ),
                               ),
                             ],

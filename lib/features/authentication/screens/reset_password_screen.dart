@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/l10n/ui_language.dart';
+
 class ResetPasswordScreen extends StatefulWidget {
   final Future<void> Function(String) onReset;
   const ResetPasswordScreen({super.key, required this.onReset});
@@ -9,6 +11,10 @@ class ResetPasswordScreen extends StatefulWidget {
 }
 
 class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
+  String _t(String arabic, String english) {
+    return mounted ? context.bi(arabic, english) : arabic;
+  }
+
   final _formKey = GlobalKey<FormState>();
 
   final passwordController = TextEditingController();
@@ -33,19 +39,28 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
   // 3. At least one special character
   String? validatePassword(String? value) {
     if (value == null || value.isEmpty) {
-      return 'الرجاء إدخال كلمة المرور';
+      return _t('الرجاء إدخال كلمة المرور', 'Please enter your password.');
     }
 
     if (value.length < 8) {
-      return 'كلمة المرور يجب أن تكون 8 أحرف على الأقل';
+      return _t(
+        'كلمة المرور يجب أن تكون 8 أحرف على الأقل',
+        'Password must contain at least 8 characters.',
+      );
     }
 
     if (!RegExp(r'[0-9]').hasMatch(value)) {
-      return 'كلمة المرور يجب أن تحتوي على رقم واحد على الأقل';
+      return _t(
+        'كلمة المرور يجب أن تحتوي على رقم واحد على الأقل',
+        'Password must contain at least one number.',
+      );
     }
 
     if (!RegExp(r'[!@#$%^&*()_+\-=\[\]{};:"\\|,.<>/?~`]').hasMatch(value)) {
-      return 'كلمة المرور يجب أن تحتوي على رمز خاص واحد على الأقل';
+      return _t(
+        'كلمة المرور يجب أن تحتوي على رمز خاص واحد على الأقل',
+        'Password must contain at least one special character.',
+      );
     }
 
     return null;
@@ -61,13 +76,27 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
       await widget.onReset(passwordController.text);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('تم تغيير كلمة المرور. سجّل الدخول بكلمة المرور الجديدة.')),
+        SnackBar(
+          content: Text(
+            _t(
+              'تم تغيير كلمة المرور. سجّل الدخول بكلمة المرور الجديدة.',
+              'Password changed. Sign in using your new password.',
+            ),
+          ),
+        ),
       );
       Navigator.of(context).popUntil((route) => route.isFirst);
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('تعذر تأكيد تغيير كلمة المرور. تحقق من الاتصال أو اطلب رمزًا جديدًا.')),
+          SnackBar(
+            content: Text(
+              _t(
+                'تعذر تأكيد تغيير كلمة المرور. تحقق من الاتصال أو اطلب رمزًا جديدًا.',
+                'Unable to confirm password change. Check your connection or request a new code.',
+              ),
+            ),
+          ),
         );
       }
     } finally {
@@ -78,7 +107,7 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
   @override
   Widget build(BuildContext context) {
     return Directionality(
-      textDirection: TextDirection.rtl,
+      textDirection: Directionality.of(context),
       child: Scaffold(
         backgroundColor: navy,
         body: Stack(
@@ -119,9 +148,9 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
 
                     const SizedBox(height: 5),
 
-                    const Text(
-                      'منصة رصد البلدية',
-                      style: TextStyle(
+                    Text(
+                      _t('منصة رصد البلدية', 'RASD Municipality Platform'),
+                      style: const TextStyle(
                         color: Colors.white,
                         fontSize: 18,
                         fontWeight: FontWeight.bold,
@@ -159,10 +188,10 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
 
                             const SizedBox(height: 15),
 
-                            const Text(
-                              'تعيين كلمة مرور جديدة',
+                            Text(
+                              _t('تعيين كلمة مرور جديدة', 'Set a new password'),
                               textAlign: TextAlign.center,
-                              style: TextStyle(
+                              style: const TextStyle(
                                 color: navy,
                                 fontSize: 25,
                                 fontWeight: FontWeight.bold,
@@ -171,10 +200,13 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
 
                             const SizedBox(height: 12),
 
-                            const Text(
-                              'أدخل كلمة المرور الجديدة ثم أكدها',
+                            Text(
+                              _t(
+                                'أدخل كلمة المرور الجديدة ثم أكدها',
+                                'Enter and confirm your new password.',
+                              ),
                               textAlign: TextAlign.center,
-                              style: TextStyle(
+                              style: const TextStyle(
                                 color: Colors.grey,
                                 fontSize: 14,
                               ),
@@ -189,12 +221,12 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
                                 color: const Color(0xFFEAF3FF),
                                 borderRadius: BorderRadius.circular(12),
                               ),
-                              child: const Text(
-                                'يجب أن تحتوي كلمة المرور على:\n'
-                                '• 8 أحرف على الأقل\n'
-                                '• رقم واحد على الأقل\n'
-                                '• رمز خاص واحد على الأقل مثل @ أو # أو !',
-                                style: TextStyle(
+                              child: Text(
+                                _t(
+                                  'يجب أن تحتوي كلمة المرور على:\n• 8 أحرف على الأقل\n• رقم واحد على الأقل\n• رمز خاص واحد على الأقل مثل @ أو # أو !',
+                                  'Password requirements:\n• At least 8 characters\n• At least one number\n• At least one special character such as @, # or !',
+                                ),
+                                style: const TextStyle(
                                   color: navy,
                                   fontSize: 13,
                                   height: 1.7,
@@ -205,9 +237,9 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
                             const SizedBox(height: 25),
 
                             // New password
-                            const Text(
-                              'كلمة المرور الجديدة',
-                              style: TextStyle(
+                            Text(
+                              _t('كلمة المرور الجديدة', 'New password'),
+                              style: const TextStyle(
                                 color: navy,
                                 fontWeight: FontWeight.bold,
                               ),
@@ -221,7 +253,7 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
                               autocorrect: false,
                               enableSuggestions: false,
                               decoration: InputDecoration(
-                                hintText: 'Password',
+                                hintText: context.bi('كلمة المرور', 'Password'),
                                 prefixIcon: const Icon(Icons.lock_outline),
                                 suffixIcon: IconButton(
                                   onPressed: () {
@@ -247,9 +279,9 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
                             const SizedBox(height: 18),
 
                             // Confirm password
-                            const Text(
-                              'تأكيد كلمة المرور',
-                              style: TextStyle(
+                            Text(
+                              _t('تأكيد كلمة المرور', 'Confirm password'),
+                              style: const TextStyle(
                                 color: navy,
                                 fontWeight: FontWeight.bold,
                               ),
@@ -263,7 +295,10 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
                               autocorrect: false,
                               enableSuggestions: false,
                               decoration: InputDecoration(
-                                hintText: 'Confirm Password',
+                                hintText: context.bi(
+                                  'تأكيد كلمة المرور',
+                                  'Confirm Password',
+                                ),
                                 prefixIcon: const Icon(
                                   Icons.lock_reset_outlined,
                                 ),
@@ -287,11 +322,17 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
 
                               validator: (value) {
                                 if (value == null || value.isEmpty) {
-                                  return 'الرجاء تأكيد كلمة المرور';
+                                  return _t(
+                                    'الرجاء تأكيد كلمة المرور',
+                                    'Please confirm your password.',
+                                  );
                                 }
 
                                 if (value != passwordController.text) {
-                                  return 'كلمتا المرور غير متطابقتين';
+                                  return _t(
+                                    'كلمتا المرور غير متطابقتين',
+                                    'Passwords do not match.',
+                                  );
                                 }
 
                                 return null;
@@ -300,10 +341,13 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
 
                             const SizedBox(height: 15),
 
-                            const Text(
-                              'اختر كلمة مرور جديدة خلال خمس دقائق من التحقق.',
+                            Text(
+                              _t(
+                                'اختر كلمة مرور جديدة خلال خمس دقائق من التحقق.',
+                                'Choose a new password within five minutes of verification.',
+                              ),
                               textAlign: TextAlign.center,
-                              style: TextStyle(
+                              style: const TextStyle(
                                 color: Colors.deepOrange,
                                 fontSize: 12,
                               ),
@@ -323,9 +367,12 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
                                     borderRadius: BorderRadius.circular(14),
                                   ),
                                 ),
-                                child: const Text(
-                                  'تأكيد كلمة المرور الجديدة',
-                                  style: TextStyle(
+                                child: Text(
+                                  _t(
+                                    'تأكيد كلمة المرور الجديدة',
+                                    'Confirm new password',
+                                  ),
+                                  style: const TextStyle(
                                     fontSize: 16,
                                     fontWeight: FontWeight.bold,
                                   ),
@@ -341,9 +388,12 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
                                 Navigator.of(context)
                                     .popUntil((route) => route.isFirst);
                               },
-                              child: const Text(
-                                'العودة إلى تسجيل الدخول',
-                                style: TextStyle(color: blue),
+                              child: Text(
+                                _t(
+                                  'العودة إلى تسجيل الدخول',
+                                  'Back to sign in',
+                                ),
+                                style: const TextStyle(color: blue),
                               ),
                             ),
                           ],

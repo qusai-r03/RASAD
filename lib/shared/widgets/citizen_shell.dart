@@ -1,3 +1,5 @@
+import '../../core/l10n/ui_language.dart';
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
@@ -43,8 +45,15 @@ class CitizenShell extends StatelessWidget {
   }
 
   void _comingSoon(BuildContext context) {
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(const SnackBar(content: Text('هذه الميزة ستتوفر قريباً')));
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          context.bi(
+            'هذه الميزة ستتوفر قريباً',
+            'This feature will be available soon',
+          ),
+        ),
+      ),
+    );
   }
 }

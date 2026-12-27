@@ -1,3 +1,5 @@
+import '../../../core/l10n/ui_language.dart';
+
 import 'package:flutter/material.dart';
 
 class EmployeeReportReviewPanel extends StatefulWidget {
@@ -54,13 +56,13 @@ class _EmployeeReportReviewPanelState extends State<EmployeeReportReviewPanel> {
   String _statusLabel() {
     switch (_reviewStatus) {
       case 'approved':
-        return 'Approved';
+        return context.bi('معتمد', 'Approved');
 
       case 'rejected':
-        return 'Rejected';
+        return context.bi('مرفوض', 'Rejected');
 
       default:
-        return 'Awaiting Review';
+        return context.bi('بانتظار المراجعة', 'Awaiting Review');
     }
   }
 
@@ -73,20 +75,27 @@ class _EmployeeReportReviewPanelState extends State<EmployeeReportReviewPanel> {
       context: context,
       builder: (dialogContext) {
         return AlertDialog(
-          title: const Text('Confirm Review'),
-          content: Text('Are you sure you want to $action this report?'),
+          title: Text(context.bi('تأكيد المراجعة', 'Confirm Review')),
+          content: Text(
+            context.bi(
+              newStatus == 'approved'
+                  ? 'هل أنت متأكد من اعتماد البلاغ؟'
+                  : 'هل أنت متأكد من رفض البلاغ؟',
+              'Are you sure you want to $action this report?',
+            ),
+          ),
           actions: [
             TextButton(
               onPressed: () {
                 Navigator.pop(dialogContext, false);
               },
-              child: const Text('Cancel'),
+              child: Text(context.bi('إلغاء', 'Cancel')),
             ),
             ElevatedButton(
               onPressed: () {
                 Navigator.pop(dialogContext, true);
               },
-              child: const Text('Confirm'),
+              child: Text(context.bi('تأكيد', 'Confirm')),
             ),
           ],
         );
@@ -112,10 +121,19 @@ class _EmployeeReportReviewPanelState extends State<EmployeeReportReviewPanel> {
         SnackBar(
           content: Text(
             widget.isPreview
-                ? 'Review decision confirmed locally. Not saved to Firebase.'
+                ? context.bi(
+                    'تم تأكيد القرار محلياً دون حفظه في Firebase.',
+                    'Review decision confirmed locally. Not saved to Firebase.',
+                  )
                 : newStatus == 'approved'
-                ? 'Report approved successfully.'
-                : 'Report rejected successfully.',
+                ? context.bi(
+                    'تم اعتماد البلاغ بنجاح.',
+                    'Report approved successfully.',
+                  )
+                : context.bi(
+                    'تم رفض البلاغ بنجاح.',
+                    'Report rejected successfully.',
+                  ),
           ),
         ),
       );
@@ -123,7 +141,14 @@ class _EmployeeReportReviewPanelState extends State<EmployeeReportReviewPanel> {
       if (!mounted) return;
 
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Unable to update review status.')),
+        SnackBar(
+          content: Text(
+            context.bi(
+              'تعذر تحديث حالة المراجعة.',
+              'Unable to update review status.',
+            ),
+          ),
+        ),
       );
     } finally {
       if (mounted) {
@@ -142,16 +167,16 @@ class _EmployeeReportReviewPanelState extends State<EmployeeReportReviewPanel> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text(
-              'Employee Report Review',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+            Text(
+              context.bi('مراجعة البلاغ من الموظف', 'Employee Report Review'),
+              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
             ),
 
             const SizedBox(height: 16),
 
-            const Text(
-              'Current Review Status',
-              style: TextStyle(fontWeight: FontWeight.w500),
+            Text(
+              context.bi('حالة المراجعة الحالية', 'Current Review Status'),
+              style: const TextStyle(fontWeight: FontWeight.w500),
             ),
 
             const SizedBox(height: 8),
@@ -172,7 +197,7 @@ class _EmployeeReportReviewPanelState extends State<EmployeeReportReviewPanel> {
                         ? null
                         : () => _confirmReview('approved'),
                     icon: const Icon(Icons.check_circle),
-                    label: const Text('Approve'),
+                    label: Text(context.bi('اعتماد', 'Approve')),
                   ),
                 ),
 
@@ -184,7 +209,7 @@ class _EmployeeReportReviewPanelState extends State<EmployeeReportReviewPanel> {
                         ? null
                         : () => _confirmReview('rejected'),
                     icon: const Icon(Icons.cancel),
-                    label: const Text('Reject'),
+                    label: Text(context.bi('رفض', 'Reject')),
                   ),
                 ),
               ],

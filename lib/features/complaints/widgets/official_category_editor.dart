@@ -1,6 +1,6 @@
-import 'package:flutter/material.dart';
+import '../../../core/l10n/ui_language.dart';
 
-import '../../../models/report_categories.dart';
+import 'package:flutter/material.dart';
 
 class OfficialCategoryEditor extends StatefulWidget {
   final String? initialCategory;
@@ -52,7 +52,14 @@ class _OfficialCategoryEditorState extends State<OfficialCategoryEditor> {
 
     if (category == null || !widget.categories.contains(category)) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please select a valid category.')),
+        SnackBar(
+          content: Text(
+            context.bi(
+              'يرجى اختيار تصنيف صحيح.',
+              'Please select a valid category.',
+            ),
+          ),
+        ),
       );
 
       return;
@@ -60,7 +67,14 @@ class _OfficialCategoryEditorState extends State<OfficialCategoryEditor> {
 
     if (category == widget.initialCategory) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('The category has not changed.')),
+        SnackBar(
+          content: Text(
+            context.bi(
+              'لم يتم تغيير التصنيف.',
+              'The category has not changed.',
+            ),
+          ),
+        ),
       );
 
       return;
@@ -69,16 +83,23 @@ class _OfficialCategoryEditorState extends State<OfficialCategoryEditor> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('Confirm Official Category'),
-        content: Text('Set the official category to "${ReportCategories.label(category)}"?'),
+        title: Text(
+          context.bi('تأكيد التصنيف الرسمي', 'Confirm Official Category'),
+        ),
+        content: Text(
+          context.bi(
+            'هل تريد اعتماد التصنيف "${context.categoryLabel(category)}"؟',
+            'Set the official category to "${context.categoryLabel(category)}"?',
+          ),
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('Cancel'),
+            child: Text(context.bi('إلغاء', 'Cancel')),
           ),
           ElevatedButton(
             onPressed: () => Navigator.pop(dialogContext, true),
-            child: const Text('Confirm'),
+            child: Text(context.bi('تأكيد', 'Confirm')),
           ),
         ],
       ),
@@ -101,8 +122,14 @@ class _OfficialCategoryEditorState extends State<OfficialCategoryEditor> {
         SnackBar(
           content: Text(
             widget.isPreview
-                ? 'Category confirmed locally.'
-                : 'Official category updated successfully.',
+                ? context.bi(
+                    'تم تأكيد التصنيف محلياً.',
+                    'Category confirmed locally.',
+                  )
+                : context.bi(
+                    'تم تحديث التصنيف الرسمي بنجاح.',
+                    'Official category updated successfully.',
+                  ),
           ),
         ),
       );
@@ -110,8 +137,13 @@ class _OfficialCategoryEditorState extends State<OfficialCategoryEditor> {
       if (!mounted) return;
 
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('تعذّر تحديث التصنيف الرسمي. تحقق من الصلاحيات والاتصال.'),
+        SnackBar(
+          content: Text(
+            context.bi(
+              'تعذّر تحديث التصنيف الرسمي. تحقق من الصلاحيات والاتصال.',
+              'Unable to update the official category. Check permissions and connection.',
+            ),
+          ),
         ),
       );
     } finally {
@@ -131,17 +163,23 @@ class _OfficialCategoryEditorState extends State<OfficialCategoryEditor> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text(
-              'Official Category Correction',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+            Text(
+              context.bi(
+                'تصحيح التصنيف الرسمي',
+                'Official Category Correction',
+              ),
+              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
             ),
 
             if (widget.isPreview) ...[
               const SizedBox(height: 8),
 
-              const Text(
-                'Preview only - no Firebase updates.',
-                style: TextStyle(color: Colors.orange),
+              Text(
+                context.bi(
+                  'معاينة فقط دون تحديث Firebase.',
+                  'Preview only - no Firebase updates.',
+                ),
+                style: const TextStyle(color: Colors.orange),
               ),
             ],
 
@@ -151,12 +189,18 @@ class _OfficialCategoryEditorState extends State<OfficialCategoryEditor> {
               key: ValueKey(widget.initialCategory),
               isExpanded: true,
               initialValue: _selectedCategory,
-              decoration: const InputDecoration(
-                labelText: 'Select Official Category',
-                border: OutlineInputBorder(),
+              decoration: InputDecoration(
+                labelText: context.bi(
+                  'اختر التصنيف الرسمي',
+                  'Select Official Category',
+                ),
+                border: const OutlineInputBorder(),
               ),
               items: widget.categories.map((category) {
-                return DropdownMenuItem(value: category, child: Text(ReportCategories.label(category)));
+                return DropdownMenuItem(
+                  value: category,
+                  child: Text(context.categoryLabel(category)),
+                );
               }).toList(),
               onChanged: _isSaving
                   ? null
@@ -180,7 +224,11 @@ class _OfficialCategoryEditorState extends State<OfficialCategoryEditor> {
                         child: CircularProgressIndicator(strokeWidth: 2),
                       )
                     : const Icon(Icons.check_circle_outline),
-                label: Text(_isSaving ? 'Saving...' : 'Confirm Category'),
+                label: Text(
+                  _isSaving
+                      ? context.bi('جاري الحفظ...', 'Saving...')
+                      : context.bi('تأكيد التصنيف', 'Confirm Category'),
+                ),
               ),
             ),
           ],

@@ -101,15 +101,15 @@ void main() {
     (t) async {
       await mount(t, DetailStore());
       expect(find.text('صورة غير واضحة'), findsOneWidget);
-      expect(find.text('لا توجد صورة مرفقة'), findsOneWidget);
+      expect(find.text('No image attached'), findsOneWidget);
       await t.scrollUntilVisible(
-        find.text('المراجعة والتصنيف'),
+        find.text('Review and classification'),
         150,
         scrollable: find.byType(Scrollable).first,
       );
-      await t.tap(find.text('المراجعة والتصنيف'));
+      await t.tap(find.text('Review and classification'));
       await t.pumpAndSettle();
-      expect(find.text('الكلاب الضالة'), findsOneWidget);
+      expect(find.text('Stray dogs'), findsOneWidget);
       expect(find.text('Official Category'), findsOneWidget);
       expect(find.byType(EmployeeReportEditingPanel), findsNothing);
       roleService.setAuthenticatedUser(uid: 'other', role: UserRole.citizen);
@@ -124,7 +124,7 @@ void main() {
     await mount(t, store);
     expect(find.textContaining('private diagnostic'), findsNothing);
     store.deny = false;
-    await t.tap(find.text('إعادة المحاولة'));
+    await t.tap(find.text('Retry'));
     await t.pumpAndSettle();
     expect(store.reads, 2);
     expect(find.text('صورة غير واضحة'), findsOneWidget);
@@ -135,7 +135,7 @@ void main() {
       DetailStore()..image = 'https://example.invalid/missing.jpg',
     );
     await t.pumpAndSettle();
-    expect(find.textContaining('تعذّر تحميل الصورة'), findsOneWidget);
+    expect(find.textContaining('Unable to load the image'), findsOneWidget);
     expect(find.text('بلاغ تجريبي'), findsOneWidget);
   });
 
@@ -152,11 +152,11 @@ void main() {
     );
     await t.pumpAndSettle();
     await t.scrollUntilVisible(
-      find.text('المراجعة والتصنيف'),
+      find.text('Review and classification'),
       150,
       scrollable: find.byType(Scrollable).first,
     );
-    await t.tap(find.text('المراجعة والتصنيف'));
+    await t.tap(find.text('Review and classification'));
     await t.pumpAndSettle();
     final save = find.text('Save Changes');
     await t.ensureVisible(save);

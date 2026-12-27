@@ -1,6 +1,9 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+
+import '../../../core/l10n/ui_language.dart';
+
 import 'package:flutter/services.dart';
 
 class OtpVerificationScreen extends StatefulWidget {
@@ -34,6 +37,10 @@ class OtpVerificationScreen extends StatefulWidget {
 }
 
 class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
+  String _t(String arabic, String english) {
+    return mounted ? context.bi(arabic, english) : arabic;
+  }
+
   final _formKey = GlobalKey<FormState>();
   final _otpController = TextEditingController();
 
@@ -127,15 +134,22 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
         widget.onDemoVerified!();
       } else {
         _showMessage(
-          'وضع تجريبي: تم إدخال 6 أرقام، '
-          'لكن لم يتم التحقق من الرمز عبر Firebase.',
+          _t(
+            'وضع تجريبي: تم إدخال 6 أرقام، لكن لم يتم التحقق من الرمز عبر Firebase.',
+            'Demo mode: Six digits entered, but Firebase verification was not performed.',
+          ),
         );
       }
       return;
     }
 
     if (widget.onVerify == null) {
-      _showMessage('خدمة التحقق غير مربوطة بعد.');
+      _showMessage(
+        _t(
+          'خدمة التحقق غير مربوطة بعد.',
+          'Verification service is not connected yet.',
+        ),
+      );
       return;
     }
 
@@ -146,7 +160,12 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
     try {
       await widget.onVerify!(_otpController.text.trim());
     } catch (_) {
-      _showMessage('تعذر التحقق من الرمز. يرجى المحاولة مرة أخرى.');
+      _showMessage(
+        _t(
+          'تعذر التحقق من الرمز. يرجى المحاولة مرة أخرى.',
+          'Unable to verify the code. Please try again.',
+        ),
+      );
     } finally {
       if (mounted) {
         setState(() {
@@ -170,14 +189,21 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
       });
 
       _showMessage(
-        'وضع تجريبي: لم يتم إرسال SMS. '
-        'تمت إعادة تشغيل المؤقت.',
+        _t(
+          'وضع تجريبي: لم يتم إرسال SMS. تمت إعادة تشغيل المؤقت.',
+          'Demo mode: No SMS was sent. The timer was restarted.',
+        ),
       );
       return;
     }
 
     if (widget.onResend == null) {
-      _showMessage('خدمة إعادة الإرسال غير مربوطة بعد.');
+      _showMessage(
+        _t(
+          'خدمة إعادة الإرسال غير مربوطة بعد.',
+          'Resend service is not connected yet.',
+        ),
+      );
       return;
     }
 
@@ -196,10 +222,15 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
           _startTimer();
         });
       } else {
-        _showMessage('تعذر إرسال رمز جديد.');
+        _showMessage(_t('تعذر إرسال رمز جديد.', 'Unable to send a new code.'));
       }
     } catch (_) {
-      _showMessage('حدث خطأ أثناء طلب رمز جديد.');
+      _showMessage(
+        _t(
+          'حدث خطأ أثناء طلب رمز جديد.',
+          'An error occurred while requesting a new code.',
+        ),
+      );
     } finally {
       if (mounted) {
         setState(() {
@@ -219,7 +250,7 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
   @override
   Widget build(BuildContext context) {
     return Directionality(
-      textDirection: TextDirection.rtl,
+      textDirection: Directionality.of(context),
       child: AnnotatedRegion<SystemUiOverlayStyle>(
         value: const SystemUiOverlayStyle(
           statusBarColor: Colors.transparent,
@@ -268,10 +299,10 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
 
                       const SizedBox(height: 8),
 
-                      const Text(
-                        'منصة رصد البلدية',
+                      Text(
+                        _t('منصة رصد البلدية', 'RASD Municipality Platform'),
                         textAlign: TextAlign.center,
-                        style: TextStyle(
+                        style: const TextStyle(
                           color: Colors.white,
                           fontSize: 18,
                           fontWeight: FontWeight.bold,
@@ -310,10 +341,13 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
 
                               const SizedBox(height: 15),
 
-                              const Text(
-                                'التحقق من رقم الهاتف',
+                              Text(
+                                _t(
+                                  'التحقق من رقم الهاتف',
+                                  'Phone verification',
+                                ),
                                 textAlign: TextAlign.center,
-                                style: TextStyle(
+                                style: const TextStyle(
                                   color: navy,
                                   fontSize: 25,
                                   fontWeight: FontWeight.bold,
@@ -323,8 +357,10 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
                               const SizedBox(height: 12),
 
                               Text(
-                                'أدخل رمز التحقق المكوّن من 6 أرقام\n'
-                                'لرقم الهاتف $maskedPhone',
+                                _t(
+                                  'أدخل رمز التحقق المكوّن من 6 أرقام\nلرقم الهاتف $maskedPhone',
+                                  'Enter the 6-digit verification code\nfor phone number $maskedPhone',
+                                ),
                                 textAlign: TextAlign.center,
                                 style: const TextStyle(
                                   color: Colors.grey,
@@ -335,10 +371,13 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
 
                               if (widget.demoMode) ...[
                                 const SizedBox(height: 12),
-                                const Text(
-                                  'وضع تجريبي: لم يتم إرسال رسالة SMS.',
+                                Text(
+                                  _t(
+                                    'وضع تجريبي: لم يتم إرسال رسالة SMS.',
+                                    'Demo mode: No SMS was sent.',
+                                  ),
                                   textAlign: TextAlign.center,
-                                  style: TextStyle(
+                                  style: const TextStyle(
                                     color: Colors.deepOrange,
                                     fontSize: 12,
                                   ),
@@ -378,7 +417,10 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
                                 validator: (value) {
                                   if (value == null ||
                                       !RegExp(r'^[0-9]{6}$').hasMatch(value)) {
-                                    return 'الرجاء إدخال رمز مكوّن من 6 أرقام';
+                                    return _t(
+                                      'الرجاء إدخال رمز مكوّن من 6 أرقام',
+                                      'Enter a 6-digit verification code.',
+                                    );
                                   }
                                   return null;
                                 },
@@ -386,10 +428,16 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
 
                               const SizedBox(height: 25),
 
-                              const Text(
-                                'يمكنك طلب رمز جديد بعد',
+                              Text(
+                                _t(
+                                  'يمكنك طلب رمز جديد بعد',
+                                  'You can request a new code after',
+                                ),
                                 textAlign: TextAlign.center,
-                                style: TextStyle(color: navy, fontSize: 15),
+                                style: const TextStyle(
+                                  color: navy,
+                                  fontSize: 15,
+                                ),
                               ),
 
                               const SizedBox(height: 10),
@@ -418,8 +466,11 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
                                     : null,
                                 child: Text(
                                   _isResending
-                                      ? 'جارٍ طلب الرمز...'
-                                      : 'إعادة إرسال الرمز',
+                                      ? _t(
+                                          'جارٍ طلب الرمز...',
+                                          'Requesting code...',
+                                        )
+                                      : _t('إعادة إرسال الرمز', 'Resend code'),
                                   style: const TextStyle(
                                     fontSize: 16,
                                     fontWeight: FontWeight.bold,
@@ -443,8 +494,8 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
                                   ),
                                   child: Text(
                                     _isVerifying
-                                        ? 'جارٍ التحقق...'
-                                        : 'التحقق من الرمز',
+                                        ? _t('جارٍ التحقق...', 'Verifying...')
+                                        : _t('التحقق من الرمز', 'Verify code'),
                                     style: const TextStyle(
                                       fontSize: 18,
                                       fontWeight: FontWeight.bold,
@@ -460,9 +511,12 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
                                 onPressed: () {
                                   Navigator.of(context).maybePop();
                                 },
-                                child: const Text(
-                                  'العودة',
-                                  style: TextStyle(color: blue, fontSize: 15),
+                                child: Text(
+                                  _t('العودة', 'Back'),
+                                  style: const TextStyle(
+                                    color: blue,
+                                    fontSize: 15,
+                                  ),
                                 ),
                               ),
                             ],

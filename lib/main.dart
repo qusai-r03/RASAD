@@ -6,6 +6,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 
 import 'app/app.dart';
 import 'core/config/city_runtime.dart';
+import 'core/l10n/app_language.dart';
 import 'firebase_options.dart';
 
 const bool useFirebaseEmulators = CityRuntime.useEmulators;
@@ -13,9 +14,8 @@ const bool useFirebaseEmulators = CityRuntime.useEmulators;
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  // Use a demo project identity only for the explicit city preview.
-  // The normal production and legacy emulator configuration stay unchanged.
   const cityPreview = useFirebaseEmulators && CityRuntime.city;
+
   await Firebase.initializeApp(
     options: cityPreview
         ? const FirebaseOptions(
@@ -41,12 +41,15 @@ Future<void> main() async {
         : '127.0.0.1';
 
     await FirebaseAuth.instance.useAuthEmulator(host, 9099);
+
     FirebaseFirestore.instance.useFirestoreEmulator(host, 8080);
 
     FirebaseFirestore.instance.settings = const Settings(
       persistenceEnabled: false,
     );
   }
+
+  await AppLanguage.restore();
 
   runApp(const RasdApp());
 }

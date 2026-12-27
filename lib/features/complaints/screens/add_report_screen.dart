@@ -2,6 +2,9 @@ import 'dart:typed_data';
 
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+
+import '../../../core/l10n/ui_language.dart';
+
 import 'package:image_picker/image_picker.dart';
 
 import '../../../core/config/city_runtime.dart';
@@ -35,6 +38,10 @@ class AddReportScreen extends StatefulWidget {
 }
 
 class _AddReportScreenState extends State<AddReportScreen> {
+  String _t(String arabic, String english) {
+    return mounted ? context.bi(arabic, english) : arabic;
+  }
+
   static const Color primaryBlue = Color(0xFF123B5D);
   static const Color buttonBlue = Color(0xFF0057C8);
 
@@ -76,7 +83,8 @@ class _AddReportScreenState extends State<AddReportScreen> {
         : FirebaseAuth.instance.currentUser?.uid;
     if (owner == null || owner.isEmpty) return null;
 
-    final predictor = widget.predictor ??
+    final predictor =
+        widget.predictor ??
         ({required Uint8List imageBytes, required String mimeType}) =>
             AiPredictionService(
               baseUrl: CityRuntime.apiBaseUrl,
@@ -155,7 +163,12 @@ class _AddReportScreenState extends State<AddReportScreen> {
       if (!mounted) return;
 
       if (length <= 0 || length > maxImageBytes) {
-        _showMessage('الصورة غير صالحة أو يتجاوز حجمها 5 ميغابايت.');
+        _showMessage(
+          _t(
+            'الصورة غير صالحة أو يتجاوز حجمها 5 ميغابايت.',
+            'Invalid image or image exceeds 5 MB.',
+          ),
+        );
 
         return;
       }
@@ -165,7 +178,12 @@ class _AddReportScreenState extends State<AddReportScreen> {
       if (!mounted) return;
 
       if (bytes.isEmpty || bytes.length > maxImageBytes) {
-        _showMessage('تعذر قراءة الصورة أو أن حجمها غير صالح.');
+        _showMessage(
+          _t(
+            'تعذر قراءة الصورة أو أن حجمها غير صالح.',
+            'Unable to read the image or invalid image size.',
+          ),
+        );
 
         return;
       }
@@ -178,13 +196,15 @@ class _AddReportScreenState extends State<AddReportScreen> {
         previewBytes = Uint8List.fromList(bytes);
       });
 
-      _showMessage('تم اختيار الصورة بنجاح');
+      _showMessage(_t('تم اختيار الصورة بنجاح', 'Image selected successfully'));
     } catch (_) {
       if (!mounted) return;
 
       _showMessage(
-        'تعذر فتح الكاميرا أو اختيار الصورة. '
-        'حاولي مرة أخرى.',
+        _t(
+          'تعذر فتح الكاميرا أو اختيار الصورة. حاولي مرة أخرى.',
+          'Unable to open the camera or select an image. Please retry.',
+        ),
       );
     } finally {
       if (mounted) {
@@ -203,7 +223,12 @@ class _AddReportScreenState extends State<AddReportScreen> {
         selectedImage = null;
         previewBytes = null;
       });
-      _showMessage('تغيرت جلسة المستخدم. يرجى اختيار الصورة من جديد.');
+      _showMessage(
+        _t(
+          'تغيرت جلسة المستخدم. يرجى اختيار الصورة من جديد.',
+          'Your session changed. Please select the image again.',
+        ),
+      );
       return;
     }
 
@@ -211,7 +236,12 @@ class _AddReportScreenState extends State<AddReportScreen> {
     final bytes = previewBytes;
 
     if (image == null || bytes == null || bytes.isEmpty) {
-      _showMessage('يرجى التقاط صورة قبل المتابعة');
+      _showMessage(
+        _t(
+          'يرجى التقاط صورة قبل المتابعة',
+          'Please capture an image before continuing',
+        ),
+      );
 
       return;
     }
@@ -280,25 +310,32 @@ class _AddReportScreenState extends State<AddReportScreen> {
         ],
       ),
       child: previewBytes == null
-          ? const Padding(
-              padding: EdgeInsets.all(16),
+          ? Padding(
+              padding: const EdgeInsets.all(16),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Icon(Icons.camera_alt_outlined, size: 75, color: primaryBlue),
-                  SizedBox(height: 15),
-                  Text(
-                    'لم يتم التقاط صورة بعد',
-                    key: Key('report-image-empty'),
-                    textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 16, color: Colors.grey),
+                  const Icon(
+                    Icons.camera_alt_outlined,
+                    size: 75,
+                    color: primaryBlue,
                   ),
-                  SizedBox(height: 8),
+                  const SizedBox(height: 15),
                   Text(
-                    'اضغطي على زر الكاميرا لالتقاط صورة',
+                    _t('لم يتم التقاط صورة بعد', 'No photo captured yet'),
+                    key: const Key('report-image-empty'),
                     textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 13, color: Colors.grey),
+                    style: const TextStyle(fontSize: 16, color: Colors.grey),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    _t(
+                      'اضغطي على زر الكاميرا لالتقاط صورة',
+                      'Tap the camera button to capture a photo',
+                    ),
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(fontSize: 13, color: Colors.grey),
                   ),
                 ],
               ),
@@ -310,9 +347,13 @@ class _AddReportScreenState extends State<AddReportScreen> {
               height: 250,
               fit: BoxFit.cover,
               errorBuilder: (context, error, stackTrace) {
-                return const SizedBox(
+                return SizedBox(
                   height: 250,
-                  child: Center(child: Text('تعذر عرض الصورة')),
+                  child: Center(
+                    child: Text(
+                      _t('تعذر عرض الصورة', 'Unable to display image'),
+                    ),
+                  ),
                 );
               },
             ),
@@ -338,10 +379,10 @@ class _AddReportScreenState extends State<AddReportScreen> {
             : const Icon(Icons.camera_alt),
         label: Text(
           isTakingPhoto
-              ? 'جاري اختيار الصورة...'
+              ? _t('جاري اختيار الصورة...', 'Selecting image...')
               : selectedImage == null
-              ? 'التقاط صورة'
-              : 'إعادة التقاط الصورة',
+              ? _t('التقاط صورة', 'Take photo')
+              : _t('إعادة التقاط الصورة', 'Retake photo'),
           textAlign: TextAlign.center,
           style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
         ),
@@ -364,7 +405,10 @@ class _AddReportScreenState extends State<AddReportScreen> {
       maxLines: 4,
       maxLength: 500,
       decoration: InputDecoration(
-        hintText: 'اكتبي تفاصيل إضافية عن المشكلة...',
+        hintText: _t(
+          'اكتبي تفاصيل إضافية عن المشكلة...',
+          'Enter additional details about the issue...',
+        ),
         hintStyle: const TextStyle(color: Colors.grey),
         filled: true,
         fillColor: Colors.white,
@@ -385,11 +429,11 @@ class _AddReportScreenState extends State<AddReportScreen> {
   @override
   Widget build(BuildContext context) {
     return Directionality(
-      textDirection: TextDirection.rtl,
+      textDirection: Directionality.of(context),
       child: Scaffold(
         backgroundColor: const Color(0xFFF5F7FA),
         appBar: AppBar(
-          title: const Text('إضافة بلاغ جديد'),
+          title: Text(_t('إضافة بلاغ جديد', 'Add new report')),
           centerTitle: true,
           backgroundColor: primaryBlue,
           foregroundColor: Colors.white,
@@ -403,9 +447,9 @@ class _AddReportScreenState extends State<AddReportScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    const Text(
-                      'تصوير المشكلة',
-                      style: TextStyle(
+                    Text(
+                      _t('تصوير المشكلة', 'Capture the issue'),
+                      style: const TextStyle(
                         fontSize: 24,
                         fontWeight: FontWeight.bold,
                         color: primaryBlue,
@@ -414,25 +458,33 @@ class _AddReportScreenState extends State<AddReportScreen> {
 
                     const SizedBox(height: 10),
 
-                    const Text(
-                      'التقطي صورة واضحة للمشكلة '
-                      'التي تريدين الإبلاغ عنها.',
-                      style: TextStyle(fontSize: 15, color: Colors.grey),
+                    Text(
+                      _t(
+                        'التقطي صورة واضحة للمشكلة التي تريدين الإبلاغ عنها.',
+                        'Capture a clear photo of the issue you want to report.',
+                      ),
+                      style: const TextStyle(fontSize: 15, color: Colors.grey),
                     ),
 
-                    if (!widget.isPreview && CityRuntime.aiPredictionEnabled) ...[
+                    if (!widget.isPreview &&
+                        CityRuntime.aiPredictionEnabled) ...[
                       const SizedBox(height: 10),
-                      const Text(
-                        'عند المتابعة تُرسل الصورة إلى خادم راصد لتحليلها عبر Gemini. '
-                        'تجنب تصوير الأشخاص أو المعلومات الشخصية.',
-                        style: TextStyle(color: Colors.grey),
+                      Text(
+                        _t(
+                          'عند المتابعة تُرسل الصورة إلى خادم راصد لتحليلها عبر Gemini. تجنب تصوير الأشخاص أو المعلومات الشخصية.',
+                          'Continuing sends the image to the RASD server for Gemini analysis. Avoid photographing people or personal information.',
+                        ),
+                        style: const TextStyle(color: Colors.grey),
                       ),
                     ],
                     if (widget.isPreview) ...[
                       const SizedBox(height: 10),
-                      const Text(
-                        'وضع اختبار معزول دون إرسال بلاغ.',
-                        style: TextStyle(
+                      Text(
+                        _t(
+                          'وضع اختبار معزول دون إرسال بلاغ.',
+                          'Isolated test mode without report submission.',
+                        ),
+                        style: const TextStyle(
                           color: buttonBlue,
                           fontWeight: FontWeight.bold,
                         ),
@@ -455,8 +507,8 @@ class _AddReportScreenState extends State<AddReportScreen> {
                           ? null
                           : () => _takePhoto(ImageSource.gallery),
                       icon: const Icon(Icons.photo_library_outlined),
-                      label: const Text(
-                        'اختيار صورة من الجهاز',
+                      label: Text(
+                        _t('اختيار صورة من الجهاز', 'Choose image from device'),
                         textAlign: TextAlign.center,
                       ),
                       style: OutlinedButton.styleFrom(
@@ -469,9 +521,12 @@ class _AddReportScreenState extends State<AddReportScreen> {
 
                     const SizedBox(height: 35),
 
-                    const Text(
-                      'وصف المشكلة (اختياري)',
-                      style: TextStyle(
+                    Text(
+                      _t(
+                        'وصف المشكلة (اختياري)',
+                        'Issue description (optional)',
+                      ),
+                      style: const TextStyle(
                         fontSize: 19,
                         fontWeight: FontWeight.bold,
                         color: primaryBlue,
@@ -502,8 +557,11 @@ class _AddReportScreenState extends State<AddReportScreen> {
                         ),
                         child: Text(
                           !widget.isPreview && CityRuntime.aiPredictionEnabled
-                              ? 'التالي — تحليل الصورة'
-                              : 'التالي',
+                              ? _t(
+                                  'التالي — تحليل الصورة',
+                                  'Next - Analyze image',
+                                )
+                              : _t('التالي', 'Next'),
                           textAlign: TextAlign.center,
                           style: const TextStyle(
                             fontSize: 18,
@@ -515,16 +573,25 @@ class _AddReportScreenState extends State<AddReportScreen> {
 
                     if (!widget.isPreview && CityRuntime.aiPredictionEnabled)
                       TextButton(
-                        onPressed: _busy ? null : () => _nextStep(analyze: false),
-                        child: const Text('متابعة بدون تحليل AI'),
+                        onPressed: _busy
+                            ? null
+                            : () => _nextStep(analyze: false),
+                        child: Text(
+                          _t(
+                            'متابعة بدون تحليل AI',
+                            'Continue without AI analysis',
+                          ),
+                        ),
                       ),
                     const SizedBox(height: 15),
 
-                    const Text(
-                      'سيتم تحديد موقع البلاغ تلقائياً '
-                      'باستخدام GPS في خطوة التأكيد.',
+                    Text(
+                      _t(
+                        'سيتم تحديد موقع البلاغ تلقائياً باستخدام GPS في خطوة التأكيد.',
+                        'Your report location will be obtained using GPS during confirmation.',
+                      ),
                       textAlign: TextAlign.center,
-                      style: TextStyle(fontSize: 13, color: Colors.grey),
+                      style: const TextStyle(fontSize: 13, color: Colors.grey),
                     ),
                   ],
                 ),

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../core/theme/app_theme.dart';
+import '../../core/l10n/app_strings.dart';
 
 class EmployeeBottomBar extends StatelessWidget {
   final int selectedIndex;
@@ -38,12 +39,17 @@ class EmployeeBottomBar extends StatelessWidget {
           ],
         ),
         child: Row(
-          textDirection: TextDirection.rtl,
+          textDirection: Directionality.of(context),
           children: [
-            _item(Icons.home_rounded, 'الرئيسية', 0, onHome),
-            _item(Icons.assignment_outlined, 'البلاغات', 1, onReports),
-            _item(Icons.map_outlined, 'الخريطة', 2, onMap),
-            _item(Icons.person_outline, 'الملف الشخصي', 3, onProfile),
+            _item(Icons.home_rounded, context.tr('navHome'), 0, onHome),
+            _item(
+              Icons.assignment_outlined,
+              context.tr('reportsNav'),
+              1,
+              onReports,
+            ),
+            _item(Icons.map_outlined, context.tr('navMap'), 2, onMap),
+            _item(Icons.person_outline, context.tr('navProfile'), 3, onProfile),
           ],
         ),
       ),

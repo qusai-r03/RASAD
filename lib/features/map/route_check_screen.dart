@@ -1,3 +1,5 @@
+import '../../core/l10n/ui_language.dart';
+
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -89,7 +91,12 @@ class _RouteCheckScreenState extends State<RouteCheckScreen> {
     if (_busy || _points.length < 2) return;
     final points = List<LatLng>.of(_points);
     if (points.first == points.last && (_drive || points.length == 2)) {
-      setState(() => _error = 'اختر وجهة مختلفة عن نقطة الانطلاق.');
+      setState(
+        () => _error = context.bi(
+          'اختر وجهة مختلفة عن نقطة الانطلاق.',
+          'Choose a destination different from the starting point.',
+        ),
+      );
       return;
     }
     setState(() {
@@ -98,36 +105,50 @@ class _RouteCheckScreenState extends State<RouteCheckScreen> {
       _results = [];
       _index = 0;
     });
-    var failure = 'تعذّر تحديث البلاغات. تحقّق من الاتصال وأعد الفحص.';
+    var failure = context.bi(
+      'تعذّر تحديث البلاغات. تحقّق من الاتصال وأعد الفحص.',
+      'Unable to refresh reports. Check your connection and try again.',
+    );
     try {
       final pins =
           await (widget.loader?.call() ?? loadMap(widget.viewerId, _client));
       if (!mounted) return;
       var paths = [points];
       if (_drive) {
-        failure = 'تعذّر حساب مسار القيادة. جرّب نقطتين قرب الطريق أو ارسم المسار يدويًا.';
+        failure = context.bi(
+          'تعذّر حساب مسار القيادة. جرّب نقطتين قرب الطريق أو ارسم المسار يدويًا.',
+          'Unable to calculate a driving route. Try two points near a road or draw a manual route.',
+        );
         final endpoint = _hosted
             ? _hostedEndpoint
             : routingUri(widget.baseUrl, points.first, points.last);
         final consent = await showDialog<bool>(
           context: context,
           builder: (ctx) => Directionality(
-            textDirection: TextDirection.rtl,
+            textDirection: Directionality.of(context),
             child: AlertDialog(
-              title: const Text('حساب مسار القيادة'),
+              title: Text(
+                context.bi('حساب مسار القيادة', 'Calculate driving route'),
+              ),
               content: Text(
                 _hosted
-                    ? 'سيُرسل رصد نقطتي الانطلاق والوجهة إلى LocationIQ لحساب المسار. لن يُرسل إلى LocationIQ حسابك أو بيانات البلاغات.'
-                    : 'سيُرسل موقع الانطلاق والوجهة إلى ${endpoint.host} لحساب المسار. لن تُرسل بيانات البلاغات أو حسابك.',
+                    ? context.bi(
+                        'سيُرسل رصد نقطتي الانطلاق والوجهة إلى LocationIQ لحساب المسار. لن يُرسل إلى LocationIQ حسابك أو بيانات البلاغات.',
+                        'RASD will send your starting point and destination to LocationIQ to calculate the route. Your account and report data will not be sent to LocationIQ.',
+                      )
+                    : context.bi(
+                        'سيُرسل موقع الانطلاق والوجهة إلى ${endpoint.host} لحساب المسار. لن تُرسل بيانات البلاغات أو حسابك.',
+                        'Your starting point and destination will be sent to ${endpoint.host} to calculate the route. Your report and account data will not be sent.',
+                      ),
               ),
               actions: [
                 TextButton(
                   onPressed: () => Navigator.pop(ctx, false),
-                  child: const Text('إلغاء'),
+                  child: Text(context.bi('إلغاء', 'Cancel')),
                 ),
                 FilledButton(
                   onPressed: () => Navigator.pop(ctx, true),
-                  child: const Text('إرسال النقطتين'),
+                  child: Text(context.bi('إرسال النقطتين', 'Send both points')),
                 ),
               ],
             ),
@@ -140,11 +161,16 @@ class _RouteCheckScreenState extends State<RouteCheckScreen> {
             throw StateError('Session changed');
           }
           final token = await user.getIdToken();
-          if (token == null || FirebaseAuth.instance.currentUser?.uid != widget.viewerId) {
+          if (token == null ||
+              FirebaseAuth.instance.currentUser?.uid != widget.viewerId) {
             throw StateError('Session changed');
           }
           paths = await hostedDrivingRoutes(
-            _client, endpoint, token, points.first, points.last,
+            _client,
+            endpoint,
+            token,
+            points.first,
+            points.last,
           );
           if (FirebaseAuth.instance.currentUser?.uid != widget.viewerId) {
             throw StateError('Session changed');
@@ -154,7 +180,10 @@ class _RouteCheckScreenState extends State<RouteCheckScreen> {
         }
       }
       if (!mounted) return;
-      failure = 'تعذّر فحص المسار. تحقّق من النقاط وحاول مجددًا.';
+      failure = context.bi(
+        'تعذّر فحص المسار. تحقّق من النقاط وحاول مجددًا.',
+        'Unable to check the route. Check the points and try again.',
+      );
       final input = (routes: paths, pins: pins);
       final pairs = paths.fold<int>(
         0,
@@ -169,7 +198,14 @@ class _RouteCheckScreenState extends State<RouteCheckScreen> {
         if (mounted) _fit();
       });
     } on RoutingQuotaException {
-      if (mounted) setState(() => _error = 'بلغت خدمة التوجيه حد الطلبات. انتظر أو ارسم المسار يدويًا.');
+      if (mounted) {
+        setState(
+          () => _error = context.bi(
+            'بلغت خدمة التوجيه حد الطلبات. انتظر أو ارسم المسار يدويًا.',
+            'Routing request limit reached. Wait or draw a manual route.',
+          ),
+        );
+      }
     } catch (_) {
       if (mounted) setState(() => _error = failure);
     } finally {
@@ -182,7 +218,7 @@ class _RouteCheckScreenState extends State<RouteCheckScreen> {
       context: context,
       useSafeArea: true,
       builder: (ctx) => Directionality(
-        textDirection: TextDirection.rtl,
+        textDirection: Directionality.of(context),
         child: SafeArea(
           child: ListView.builder(
             shrinkWrap: true,
@@ -191,12 +227,15 @@ class _RouteCheckScreenState extends State<RouteCheckScreen> {
               final hit = route.issues[i], p = hit.pin;
               return ListTile(
                 leading: Icon(ReportCategories.icon(p.category)),
-                title: Text(ReportCategories.label(p.category)),
+                title: Text(context.categoryLabel(p.category)),
                 subtitle: Text(
                   [
-                    statusLabels[p.status]!,
+                    localizedMapStatus(context, p.status),
                     p.area,
-                    '${hit.metres.round()} م عن المسار',
+                    context.bi(
+                      '${hit.metres.round()} م عن المسار',
+                      '${hit.metres.round()} m from the route',
+                    ),
                   ].where((s) => s.isNotEmpty).join(' • '),
                 ),
                 onTap: () {
@@ -212,13 +251,24 @@ class _RouteCheckScreenState extends State<RouteCheckScreen> {
   }
 
   String get _hint {
-    if (_points.isEmpty) return 'اضغط على الخريطة لتحديد نقطة الانطلاق';
+    if (_points.isEmpty) {
+      return context.bi(
+        'اضغط على الخريطة لتحديد نقطة الانطلاق',
+        'Tap the map to select the starting point',
+      );
+    }
     if (_points.length == 1) {
-      return 'اضغط لتحديد ${_drive ? 'الوجهة' : 'النقطة التالية أو الوجهة'}';
+      return context.bi(
+        'اضغط لتحديد ${_drive ? 'الوجهة' : 'النقطة التالية أو الوجهة'}',
+        'Tap to select ${_drive ? 'the destination' : 'the next point or destination'}',
+      );
     }
     return _drive
-        ? 'اضغط لتغيير الوجهة'
-        : 'آخر نقطة هي الوجهة. أضف نقاطًا لتتبّع منعطفات الطريق.';
+        ? context.bi('اضغط لتغيير الوجهة', 'Tap to change the destination')
+        : context.bi(
+            'آخر نقطة هي الوجهة. أضف نقاطًا لتتبّع منعطفات الطريق.',
+            'The last point is the destination. Add points to follow the turns of the route.',
+          );
   }
 
   Widget _summary(CheckedRoute route) {
@@ -228,7 +278,12 @@ class _RouteCheckScreenState extends State<RouteCheckScreen> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (_drive && _results.length == 1)
-          const Text('لم تُرجع خدمة التوجيه طريقًا بديلًا.'),
+          Text(
+            context.bi(
+              'لم تُرجع خدمة التوجيه طريقًا بديلًا.',
+              'The routing service returned no alternative route.',
+            ),
+          ),
         if (_results.length > 1)
           Wrap(
             spacing: 8,
@@ -236,7 +291,10 @@ class _RouteCheckScreenState extends State<RouteCheckScreen> {
               for (var i = 0; i < _results.length; i++)
                 ChoiceChip(
                   label: Text(
-                    '${i == 0 ? 'الرئيسي' : 'البديل'} • ${(_results[i].length / 1000).toStringAsFixed(1)} كم • ${_results[i].issues.length} بلاغ',
+                    context.bi(
+                      '${i == 0 ? 'الرئيسي' : 'البديل'} • ${(_results[i].length / 1000).toStringAsFixed(1)} كم • ${_results[i].issues.length} بلاغ',
+                      '${i == 0 ? 'Primary' : 'Alternative'} • ${(_results[i].length / 1000).toStringAsFixed(1)} km • ${_results[i].issues.length} reports',
+                    ),
                   ),
                   selected: i == _index,
                   onSelected: (_) {
@@ -257,13 +315,25 @@ class _RouteCheckScreenState extends State<RouteCheckScreen> {
             ),
             title: Text(
               n == 0
-                  ? 'لا توجد بلاغات نشطة ضمن 50 م'
-                  : 'انتبه قبل الخروج • $n بلاغ ضمن 50 م',
+                  ? context.bi(
+                      'لا توجد بلاغات نشطة ضمن 50 م',
+                      'No active reports within 50 m',
+                    )
+                  : context.bi(
+                      'انتبه قبل الخروج • $n بلاغ ضمن 50 م',
+                      'Use caution • $n reports within 50 m',
+                    ),
             ),
             subtitle: Text(
               n == 0
-                  ? 'قد توجد عوائق لم يُبلّغ عنها.'
-                  : 'اضغط للاطّلاع على البلاغات. قد تكون في شارع مجاور.',
+                  ? context.bi(
+                      'قد توجد عوائق لم يُبلّغ عنها.',
+                      'Unreported hazards may still exist.',
+                    )
+                  : context.bi(
+                      'اضغط للاطّلاع على البلاغات. قد تكون في شارع مجاور.',
+                      'Tap to view reports. They may be on a nearby street.',
+                    ),
             ),
             onTap: n == 0 ? null : () => _list(route),
           ),
@@ -277,23 +347,26 @@ class _RouteCheckScreenState extends State<RouteCheckScreen> {
     final route = _results.isEmpty ? null : _results[_index];
     final line = route?.points ?? (_drive ? const <LatLng>[] : _points);
     return Directionality(
-      textDirection: TextDirection.rtl,
+      textDirection: Directionality.of(context),
       child: Scaffold(
         appBar: AppBar(
-          title: const Text(
-            'افحص طريقك قبل الخروج',
-            style: TextStyle(fontSize: 17),
+          title: Text(
+            context.bi(
+              'افحص طريقك قبل الخروج',
+              'Check your route before leaving',
+            ),
+            style: const TextStyle(fontSize: 17),
           ),
           actions: [
             IconButton(
-              tooltip: 'تراجع',
+              tooltip: context.bi('تراجع', 'Undo'),
               onPressed: _busy || _points.isEmpty
                   ? null
                   : () => _edit(_points.removeLast),
               icon: const Icon(Icons.undo),
             ),
             IconButton(
-              tooltip: 'مسح المسار',
+              tooltip: context.bi('مسح المسار', 'Clear route'),
               onPressed: _busy || _points.isEmpty
                   ? null
                   : () => _edit(_points.clear),
@@ -347,7 +420,7 @@ class _RouteCheckScreenState extends State<RouteCheckScreen> {
                                       height: 36,
                                       child: IconButton(
                                         padding: EdgeInsets.zero,
-                                        tooltip: ReportCategories.label(
+                                        tooltip: context.categoryLabel(
                                           issue.pin.category,
                                         ),
                                         onPressed: () => _list(route),
@@ -415,7 +488,7 @@ class _RouteCheckScreenState extends State<RouteCheckScreen> {
                           child: Material(
                             shape: const CircleBorder(),
                             child: IconButton(
-                              tooltip: 'عرض المسار',
+                              tooltip: context.bi('عرض المسار', 'Show route'),
                               onPressed: _fit,
                               icon: const Icon(Icons.fit_screen),
                             ),
@@ -435,7 +508,12 @@ class _RouteCheckScreenState extends State<RouteCheckScreen> {
                           SwitchListTile.adaptive(
                             contentPadding: EdgeInsets.zero,
                             dense: true,
-                            title: const Text('حساب طريق قيادة'),
+                            title: Text(
+                              context.bi(
+                                'حساب طريق قيادة',
+                                'Calculate driving route',
+                              ),
+                            ),
                             value: _drive,
                             onChanged: _busy
                                 ? null
@@ -450,16 +528,25 @@ class _RouteCheckScreenState extends State<RouteCheckScreen> {
                                   }),
                           ),
                         if (_drive && _hosted)
-                          const Text('التوجيه بواسطة LocationIQ.com', style: TextStyle(fontSize: 12)),
+                          Text(
+                            context.bi(
+                              'التوجيه بواسطة LocationIQ.com',
+                              'Routing by LocationIQ.com',
+                            ),
+                            style: const TextStyle(fontSize: 12),
+                          ),
                         if (route == null)
                           Text(
                             _hint,
                             style: const TextStyle(fontWeight: FontWeight.bold),
                           ),
                         if (!_drive)
-                          const Text(
-                            'مسار يدوي تقريبي، لا يتبع الشوارع تلقائيًا.',
-                            style: TextStyle(fontSize: 12),
+                          Text(
+                            context.bi(
+                              'مسار يدوي تقريبي، لا يتبع الشوارع تلقائيًا.',
+                              'Approximate manual route; it does not automatically follow streets.',
+                            ),
+                            style: const TextStyle(fontSize: 12),
                           ),
                         if (_points.isEmpty && widget.location != null)
                           TextButton.icon(
@@ -468,7 +555,12 @@ class _RouteCheckScreenState extends State<RouteCheckScreen> {
                               _controller.move(widget.location!, 15);
                             },
                             icon: const Icon(Icons.my_location),
-                            label: const Text('ابدأ من موقعي'),
+                            label: Text(
+                              context.bi(
+                                'ابدأ من موقعي',
+                                'Start from my location',
+                              ),
+                            ),
                           ),
                         if (_error != null)
                           Text(
@@ -493,10 +585,13 @@ class _RouteCheckScreenState extends State<RouteCheckScreen> {
                               : const Icon(Icons.route),
                           label: Text(
                             _busy
-                                ? 'جارٍ الفحص…'
+                                ? context.bi('جارٍ الفحص…', 'Checking…')
                                 : route == null
-                                ? 'فحص الطريق'
-                                : 'تحديث الفحص',
+                                ? context.bi('فحص الطريق', 'Check route')
+                                : context.bi(
+                                    'تحديث الفحص',
+                                    'Refresh route check',
+                                  ),
                           ),
                         ),
                       ],

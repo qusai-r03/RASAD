@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+
+import '../../../core/l10n/ui_language.dart';
+
 import 'package:flutter/services.dart';
 
 import '../../../core/services/password_recovery_service.dart';
@@ -9,11 +12,14 @@ class ForgotPasswordScreen extends StatefulWidget {
   const ForgotPasswordScreen({super.key});
 
   @override
-  State<ForgotPasswordScreen> createState() =>
-      _ForgotPasswordScreenState();
+  State<ForgotPasswordScreen> createState() => _ForgotPasswordScreenState();
 }
 
 class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
+  String _t(String arabic, String english) {
+    return mounted ? context.bi(arabic, english) : arabic;
+  }
+
   final _formKey = GlobalKey<FormState>();
   final phoneController = TextEditingController();
 
@@ -50,7 +56,8 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
             onResend: () => recovery.send(phone),
             onVerify: (code) async {
               await recovery.verify(code);
-              if (otpContext.mounted && ModalRoute.of(otpContext)?.isCurrent == true) {
+              if (otpContext.mounted &&
+                  ModalRoute.of(otpContext)?.isCurrent == true) {
                 Navigator.pop(otpContext, true);
               }
             },
@@ -60,12 +67,21 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
       if (verified != true || !mounted) return;
       await Navigator.push<void>(
         context,
-        MaterialPageRoute(builder: (_) => ResetPasswordScreen(onReset: recovery.reset)),
+        MaterialPageRoute(
+          builder: (_) => ResetPasswordScreen(onReset: recovery.reset),
+        ),
       );
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('تعذر إرسال الرمز. تحقق من الرقم وحاول مرة أخرى.')),
+          SnackBar(
+            content: Text(
+              _t(
+                'تعذر إرسال الرمز. تحقق من الرقم وحاول مرة أخرى.',
+                'Unable to send the code. Check the number and retry.',
+              ),
+            ),
+          ),
         );
       }
     } finally {
@@ -78,7 +94,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
   @override
   Widget build(BuildContext context) {
     return Directionality(
-      textDirection: TextDirection.rtl,
+      textDirection: Directionality.of(context),
       child: Scaffold(
         backgroundColor: navy,
         body: Stack(
@@ -95,11 +111,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                 ),
               ),
             ),
-            Positioned.fill(
-              child: Container(
-                color: const Color(0x26091F38),
-              ),
-            ),
+            Positioned.fill(child: Container(color: const Color(0x26091F38))),
             SafeArea(
               child: SingleChildScrollView(
                 padding: const EdgeInsets.symmetric(
@@ -117,9 +129,9 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                       ),
                     ),
                     const SizedBox(height: 5),
-                    const Text(
-                      'منصة رصد البلدية',
-                      style: TextStyle(
+                    Text(
+                      _t('منصة رصد البلدية', 'RASD Municipality Platform'),
+                      style: const TextStyle(
                         color: Colors.white,
                         fontSize: 18,
                         fontWeight: FontWeight.bold,
@@ -144,38 +156,36 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                       child: Form(
                         key: _formKey,
                         child: Column(
-                          crossAxisAlignment:
-                              CrossAxisAlignment.stretch,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            const Icon(
-                              Icons.lock_reset,
-                              color: blue,
-                              size: 55,
-                            ),
+                            const Icon(Icons.lock_reset, color: blue, size: 55),
                             const SizedBox(height: 15),
-                            const Text(
-                              'نسيت كلمة المرور؟',
+                            Text(
+                              _t('نسيت كلمة المرور؟', 'Forgot password?'),
                               textAlign: TextAlign.center,
-                              style: TextStyle(
+                              style: const TextStyle(
                                 color: navy,
                                 fontSize: 27,
                                 fontWeight: FontWeight.bold,
                               ),
                             ),
                             const SizedBox(height: 12),
-                            const Text(
-                              'أدخل رقم هاتفك المسجل للانتقال إلى صفحة التحقق',
+                            Text(
+                              _t(
+                                'أدخل رقم هاتفك المسجل للانتقال إلى صفحة التحقق',
+                                'Enter your registered phone number to continue.',
+                              ),
                               textAlign: TextAlign.center,
-                              style: TextStyle(
+                              style: const TextStyle(
                                 color: Colors.grey,
                                 fontSize: 14,
                                 height: 1.5,
                               ),
                             ),
                             const SizedBox(height: 25),
-                            const Text(
-                              'رقم الهاتف',
-                              style: TextStyle(
+                            Text(
+                              _t('رقم الهاتف', 'Phone number'),
+                              style: const TextStyle(
                                 color: navy,
                                 fontWeight: FontWeight.bold,
                               ),
@@ -190,15 +200,12 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                               ],
                               decoration: InputDecoration(
                                 hintText: '07XXXXXXXX',
-                                prefixIcon:
-                                    const Icon(Icons.phone_outlined),
+                                prefixIcon: const Icon(Icons.phone_outlined),
                                 border: OutlineInputBorder(
-                                  borderRadius:
-                                      BorderRadius.circular(14),
+                                  borderRadius: BorderRadius.circular(14),
                                 ),
                                 focusedBorder: OutlineInputBorder(
-                                  borderRadius:
-                                      BorderRadius.circular(14),
+                                  borderRadius: BorderRadius.circular(14),
                                   borderSide: const BorderSide(
                                     color: blue,
                                     width: 2,
@@ -207,20 +214,29 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                               ),
                               validator: (value) {
                                 if (value == null || value.isEmpty) {
-                                  return 'الرجاء إدخال رقم الهاتف';
+                                  return _t(
+                                    'الرجاء إدخال رقم الهاتف',
+                                    'Please enter your phone number.',
+                                  );
                                 }
                                 if (!RegExp(r'^07[789][0-9]{7}$')
                                     .hasMatch(value)) {
-                                  return 'أدخل رقم هاتف أردني صحيحًا';
+                                  return _t(
+                                    'أدخل رقم هاتف أردني صحيحًا',
+                                    'Enter a valid Jordanian phone number.',
+                                  );
                                 }
                                 return null;
                               },
                             ),
                             const SizedBox(height: 20),
-                            const Text(
-                              'استخدم رقم الهاتف الموثّق المرتبط بحسابك.',
+                            Text(
+                              _t(
+                                'استخدم رقم الهاتف الموثّق المرتبط بحسابك.',
+                                'Use the verified phone number linked to your account.',
+                              ),
                               textAlign: TextAlign.center,
-                              style: TextStyle(
+                              style: const TextStyle(
                                 color: Colors.deepOrange,
                                 fontSize: 13,
                               ),
@@ -234,13 +250,12 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                                   backgroundColor: blue,
                                   foregroundColor: Colors.white,
                                   shape: RoundedRectangleBorder(
-                                    borderRadius:
-                                        BorderRadius.circular(14),
+                                    borderRadius: BorderRadius.circular(14),
                                   ),
                                 ),
-                                child: const Text(
-                                  'متابعة',
-                                  style: TextStyle(
+                                child: Text(
+                                  _t('متابعة', 'Continue'),
+                                  style: const TextStyle(
                                     fontSize: 18,
                                     fontWeight: FontWeight.bold,
                                   ),
@@ -252,9 +267,12 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                               onPressed: () {
                                 Navigator.pop(context);
                               },
-                              child: const Text(
-                                'العودة إلى تسجيل الدخول',
-                                style: TextStyle(color: blue),
+                              child: Text(
+                                _t(
+                                  'العودة إلى تسجيل الدخول',
+                                  'Back to sign in',
+                                ),
+                                style: const TextStyle(color: blue),
                               ),
                             ),
                           ],

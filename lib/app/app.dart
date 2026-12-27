@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 
+import '../core/l10n/app_language.dart';
 import '../core/services/auth_service.dart';
 import '../models/app_user.dart';
 import '../models/user_role.dart';
@@ -47,7 +49,7 @@ class _RasdAppState extends State<RasdApp> {
       }
 
       roleService.completeSessionRestore(AppUser(id: result.uid, role: role));
-    } catch (error) {
+    } catch (_) {
       if (!mounted) return;
 
       setState(() {
@@ -63,34 +65,51 @@ class _RasdAppState extends State<RasdApp> {
       useMaterial3: true,
     );
 
-    if (hasRestoreError) {
-      return MaterialApp(
-        title: 'RASD',
-        debugShowCheckedModeBanner: false,
-        theme: theme,
-        home: Scaffold(
-          body: Center(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Text('Unable to verify your session.'),
-                const SizedBox(height: 16),
-                ElevatedButton(
-                  onPressed: restoreUserSession,
-                  child: const Text('Retry'),
-                ),
-              ],
-            ),
-          ),
-        ),
-      );
-    }
+    return ValueListenableBuilder<Locale>(
+      valueListenable: AppLanguage.locale,
+      builder: (context, locale, child) {
+        final isArabic = locale.languageCode == 'ar';
 
-    return MaterialApp.router(
-      title: 'RASD',
-      debugShowCheckedModeBanner: false,
-      routerConfig: appRouter,
-      theme: theme,
+        if (hasRestoreError) {
+          return MaterialApp(
+            title: 'RASD',
+            debugShowCheckedModeBanner: false,
+            theme: theme,
+            locale: locale,
+            supportedLocales: AppLanguage.supportedLocales,
+            localizationsDelegates: GlobalMaterialLocalizations.delegates,
+            home: Scaffold(
+              body: Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      isArabic
+                          ? 'تعذر التحقق من جلسة تسجيل الدخول.'
+                          : 'Unable to verify your session.',
+                    ),
+                    const SizedBox(height: 16),
+                    ElevatedButton(
+                      onPressed: restoreUserSession,
+                      child: Text(isArabic ? 'إعادة المحاولة' : 'Retry'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        }
+
+        return MaterialApp.router(
+          title: 'RASD',
+          debugShowCheckedModeBanner: false,
+          routerConfig: appRouter,
+          theme: theme,
+          locale: locale,
+          supportedLocales: AppLanguage.supportedLocales,
+          localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        );
+      },
     );
   }
 }

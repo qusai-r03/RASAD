@@ -1,3 +1,5 @@
+import '../../core/l10n/ui_language.dart';
+
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -152,7 +154,7 @@ class _MapScreenState extends State<MapScreen> {
       isScrollControlled: true,
       useSafeArea: true,
       builder: (ctx) => Directionality(
-        textDirection: TextDirection.rtl,
+        textDirection: Directionality.of(context),
         child: StatefulBuilder(
           builder: (ctx, update) {
             Widget chips(Map<String, String> labels, Set<String> selected) =>
@@ -180,13 +182,16 @@ class _MapScreenState extends State<MapScreen> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Text(
-                      'حالة البلاغ',
+                      context.bi('حالة البلاغ', 'Report status'),
                       style: Theme.of(ctx).textTheme.titleMedium,
                     ),
-                    chips(statusLabels, statuses),
+                    chips(localizedMapStatusLabels(context), statuses),
                     const SizedBox(height: 12),
                     Text(
-                      'التصنيف الرسمي • اتركه فارغًا لعرض الكل',
+                      context.bi(
+                        'التصنيف الرسمي • اتركه فارغًا لعرض الكل',
+                        'Official category • Leave empty to show all',
+                      ),
                       style: Theme.of(ctx).textTheme.titleSmall,
                     ),
                     chips({
@@ -194,18 +199,23 @@ class _MapScreenState extends State<MapScreen> {
                         ...ReportCategories.current,
                         ..._pins.map((p) => p.category),
                       })
-                        key: ReportCategories.label(key),
+                        key: context.categoryLabel(key),
                     }, categories),
                     FilledButton(
                       onPressed: () => Navigator.pop(ctx, true),
-                      child: const Text('تطبيق'),
+                      child: Text(context.bi('تطبيق', 'Apply')),
                     ),
                     TextButton(
                       onPressed: () => update(() {
                         statuses.addAll(statusLabels.keys);
                         categories.clear();
                       }),
-                      child: const Text('جميع الحالات والتصنيفات'),
+                      child: Text(
+                        context.bi(
+                          'جميع الحالات والتصنيفات',
+                          'All statuses and categories',
+                        ),
+                      ),
                     ),
                   ],
                 ),
@@ -237,9 +247,14 @@ class _MapScreenState extends State<MapScreen> {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              content: const Text('يرجى تفعيل خدمة الموقع'),
+              content: Text(
+                context.bi(
+                  'يرجى تفعيل خدمة الموقع',
+                  'Please enable location services',
+                ),
+              ),
               action: SnackBarAction(
-                label: 'الإعدادات',
+                label: context.bi('الإعدادات', 'Settings'),
                 onPressed: () => Geolocator.openLocationSettings(),
               ),
             ),
@@ -259,12 +274,18 @@ class _MapScreenState extends State<MapScreen> {
             SnackBar(
               content: Text(
                 permission == LocationPermission.deniedForever
-                    ? 'إذن الموقع مرفوض دائمًا. فعّله من إعدادات التطبيق.'
-                    : 'تم رفض إذن الموقع. أعد المحاولة للسماح به.',
+                    ? context.bi(
+                        'إذن الموقع مرفوض دائمًا. فعّله من إعدادات التطبيق.',
+                        'Location permission is permanently denied. Enable it in app settings.',
+                      )
+                    : context.bi(
+                        'تم رفض إذن الموقع. أعد المحاولة للسماح به.',
+                        'Location permission denied. Try again to allow access.',
+                      ),
               ),
               action: permission == LocationPermission.deniedForever
                   ? SnackBarAction(
-                      label: 'الإعدادات',
+                      label: context.bi('الإعدادات', 'Settings'),
                       onPressed: () => Geolocator.openAppSettings(),
                     )
                   : null,
@@ -284,9 +305,16 @@ class _MapScreenState extends State<MapScreen> {
       _mapController.move(point, 16);
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: Text('تعذر الحصول على موقعك')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              context.bi(
+                'تعذر الحصول على موقعك',
+                'Unable to get your location',
+              ),
+            ),
+          ),
+        );
       }
     } finally {
       if (mounted) setState(() => _isLocating = false);
@@ -328,7 +356,11 @@ class _MapScreenState extends State<MapScreen> {
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('لم يتم العثور على الموقع')),
+          SnackBar(
+            content: Text(
+              context.bi('لم يتم العثور على الموقع', 'Location not found'),
+            ),
+          ),
         );
       }
     } finally {
@@ -358,7 +390,7 @@ class _MapScreenState extends State<MapScreen> {
       context: context,
       builder: (ctx) => SafeArea(
         child: Directionality(
-          textDirection: TextDirection.rtl,
+          textDirection: Directionality.of(context),
           child: ListView.builder(
             shrinkWrap: true,
             itemCount: group.length,
@@ -366,10 +398,10 @@ class _MapScreenState extends State<MapScreen> {
               final p = group[i];
               return ListTile(
                 leading: Icon(Icons.location_on, color: statusColors[p.status]),
-                title: Text(ReportCategories.label(p.category)),
+                title: Text(context.categoryLabel(p.category)),
                 subtitle: Text(
                   [
-                    statusLabels[p.status]!,
+                    localizedMapStatus(context, p.status),
                     p.area,
                     p.date,
                   ].where((s) => s.isNotEmpty).join(' • '),
@@ -395,19 +427,19 @@ class _MapScreenState extends State<MapScreen> {
         if (_myLocation != null)
           Marker(
             point: _myLocation!,
-            child: const Icon(
+            child: Icon(
               Icons.my_location,
               color: Colors.blue,
-              semanticLabel: 'موقعي',
+              semanticLabel: context.bi('موقعي', 'My location'),
             ),
           ),
         if (_searchedLocation != null)
           Marker(
             point: _searchedLocation!,
-            child: const Icon(
+            child: Icon(
               Icons.flag,
               color: Colors.deepPurple,
-              semanticLabel: 'نتيجة البحث',
+              semanticLabel: context.bi('نتيجة البحث', 'Search result'),
             ),
           ),
         for (final group in groups.values) _marker(group),
@@ -425,7 +457,7 @@ class _MapScreenState extends State<MapScreen> {
       height: 50,
       child: Semantics(
         label:
-            '${ReportCategories.label(p.category)}، ${statusLabels[p.status]}',
+            '${context.categoryLabel(p.category)}، ${localizedMapStatus(context, p.status)}',
         button: true,
         selected: active,
         child: GestureDetector(
@@ -473,21 +505,26 @@ class _MapScreenState extends State<MapScreen> {
       child: ListTile(
         leading: Icon(ReportCategories.icon(pin.category)),
         title: Text(
-          '${ReportCategories.label(pin.category)} • ${statusLabels[pin.status]}',
+          '${context.categoryLabel(pin.category)} • ${localizedMapStatus(context, pin.status)}',
         ),
         subtitle: Text(
           [
-            pin.city,
-            pin.area.isEmpty ? 'منطقة غير محددة' : pin.area,
+            context.cityLabel(pin.city),
+            pin.area.isEmpty
+                ? context.bi('منطقة غير محددة', 'Area not specified')
+                : pin.area,
             pin.date,
             if (distance != null)
               distance < 1000
-                  ? '${distance.round()} م'
-                  : '${(distance / 1000).toStringAsFixed(2)} كم',
+                  ? context.bi('${distance.round()} م', '${distance.round()} m')
+                  : context.bi(
+                      '${(distance / 1000).toStringAsFixed(2)} كم',
+                      '${(distance / 1000).toStringAsFixed(2)} km',
+                    ),
           ].where((s) => s.isNotEmpty).join(' • '),
         ),
         trailing: IconButton(
-          tooltip: 'إغلاق',
+          tooltip: context.bi('إغلاق', 'Close'),
           onPressed: () => setState(() => _selectedId = null),
           icon: const Icon(Icons.close),
         ),
@@ -500,7 +537,7 @@ class _MapScreenState extends State<MapScreen> {
     final shown = _shown;
     final selected = shown.where((p) => p.id == _selectedId).firstOrNull;
     return Directionality(
-      textDirection: TextDirection.rtl,
+      textDirection: Directionality.of(context),
       child: Scaffold(
         resizeToAvoidBottomInset: false,
         appBar: AppBar(
@@ -508,11 +545,14 @@ class _MapScreenState extends State<MapScreen> {
             onPressed: () => context.go('/dashboard'),
             icon: const Icon(Icons.arrow_back),
           ),
-          title: const Text('خريطة البلاغات'),
+          title: Text(context.bi('خريطة البلاغات', 'Reports map')),
           actions: [
             if (routeCheckEnabled)
               IconButton(
-                tooltip: 'افحص طريقك قبل الخروج',
+                tooltip: context.bi(
+                  'افحص طريقك قبل الخروج',
+                  'Check your route before leaving',
+                ),
                 icon: const Icon(Icons.route_outlined),
                 onPressed: () {
                   final screen = RouteCheckScreen(
@@ -527,12 +567,12 @@ class _MapScreenState extends State<MapScreen> {
                 },
               ),
             IconButton(
-              tooltip: 'تحديث',
+              tooltip: context.bi('تحديث', 'Refresh'),
               onPressed: _loading ? null : _reload,
               icon: const Icon(Icons.refresh),
             ),
             IconButton(
-              tooltip: 'تصفية',
+              tooltip: context.bi('تصفية', 'Filter'),
               onPressed: _filters,
               icon: Badge(
                 isLabelVisible: _filtered,
@@ -557,19 +597,28 @@ class _MapScreenState extends State<MapScreen> {
                   },
                   onSubmitted: (_) => _fit(),
                   decoration: InputDecoration(
-                    hintText: 'ابحث بالمنطقة أو التصنيف',
+                    hintText: context.bi(
+                      'ابحث بالمنطقة أو التصنيف',
+                      'Search by area or category',
+                    ),
                     prefixIcon: const Icon(Icons.search),
                     suffixIcon: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         if (_filtered)
                           IconButton(
-                            tooltip: 'مسح البحث والفلاتر',
+                            tooltip: context.bi(
+                              'مسح البحث والفلاتر',
+                              'Clear search and filters',
+                            ),
                             onPressed: _reset,
                             icon: const Icon(Icons.clear),
                           ),
                         IconButton(
-                          tooltip: 'بحث عن مكان في الأردن عبر OpenStreetMap',
+                          tooltip: context.bi(
+                            'بحث عن مكان في الأردن عبر OpenStreetMap',
+                            'Search for a place in Jordan using OpenStreetMap',
+                          ),
                           onPressed: _isSearching ? null : _searchLocation,
                           icon: Icon(
                             _isSearching
@@ -597,7 +646,10 @@ class _MapScreenState extends State<MapScreen> {
                             size: 14,
                           ),
                           const SizedBox(width: 4),
-                          Text(e.value, style: const TextStyle(fontSize: 12)),
+                          Text(
+                            localizedMapStatus(context, e.key),
+                            style: const TextStyle(fontSize: 12),
+                          ),
                         ],
                       ),
                   ],
@@ -607,10 +659,13 @@ class _MapScreenState extends State<MapScreen> {
               if (_targetUnavailable)
                 Material(
                   color: Theme.of(context).colorScheme.surfaceContainerHighest,
-                  child: const Padding(
-                    padding: EdgeInsets.all(8),
+                  child: Padding(
+                    padding: const EdgeInsets.all(8),
                     child: Text(
-                      'البلاغ المطلوب غير متاح على الخريطة',
+                      context.bi(
+                        'البلاغ المطلوب غير متاح على الخريطة',
+                        'The requested report is unavailable on the map',
+                      ),
                       textAlign: TextAlign.center,
                     ),
                   ),
@@ -623,17 +678,30 @@ class _MapScreenState extends State<MapScreen> {
                       Expanded(
                         child: Text(
                           _failed
-                              ? 'تعذّر تحميل البلاغات'
+                              ? context.bi(
+                                  'تعذّر تحميل البلاغات',
+                                  'Unable to load reports',
+                                )
                               : _pins.isEmpty
-                              ? 'لا توجد بلاغات مقبولة للعرض'
-                              : 'لا توجد نتائج مطابقة',
+                              ? context.bi(
+                                  'لا توجد بلاغات مقبولة للعرض',
+                                  'No approved reports to display',
+                                )
+                              : context.bi(
+                                  'لا توجد نتائج مطابقة',
+                                  'No matching results',
+                                ),
                           textAlign: TextAlign.center,
                         ),
                       ),
                       if (_failed || _filtered)
                         TextButton(
                           onPressed: _failed ? _reload : _reset,
-                          child: Text(_failed ? 'إعادة المحاولة' : 'عرض الكل'),
+                          child: Text(
+                            _failed
+                                ? context.bi('إعادة المحاولة', 'Retry')
+                                : context.bi('عرض الكل', 'Show all'),
+                          ),
                         ),
                     ],
                   ),
@@ -676,7 +744,7 @@ class _MapScreenState extends State<MapScreen> {
                           child: Column(
                             children: [
                               IconButton(
-                                tooltip: 'موقعي',
+                                tooltip: context.bi('موقعي', 'My location'),
                                 onPressed: _isLocating ? null : _goToMyLocation,
                                 icon: Icon(
                                   _isLocating
@@ -685,12 +753,18 @@ class _MapScreenState extends State<MapScreen> {
                                 ),
                               ),
                               IconButton(
-                                tooltip: 'تغيير طبقة الخريطة',
+                                tooltip: context.bi(
+                                  'تغيير طبقة الخريطة',
+                                  'Change map layer',
+                                ),
                                 onPressed: () => setState(() => _hot = !_hot),
                                 icon: const Icon(Icons.layers_outlined),
                               ),
                               IconButton(
-                                tooltip: 'عرض النتائج',
+                                tooltip: context.bi(
+                                  'عرض النتائج',
+                                  'Show results',
+                                ),
                                 onPressed: shown.isEmpty
                                     ? null
                                     : () => _choose(shown),
@@ -700,7 +774,10 @@ class _MapScreenState extends State<MapScreen> {
                                 ),
                               ),
                               IconButton(
-                                tooltip: 'إظهار كل العلامات',
+                                tooltip: context.bi(
+                                  'إظهار كل العلامات',
+                                  'Show all markers',
+                                ),
                                 onPressed: _fit,
                                 icon: const Icon(Icons.fit_screen),
                               ),

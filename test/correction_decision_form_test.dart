@@ -1,6 +1,7 @@
 import 'package:city_issue_reporter/features/complaints/logic/correction_review_logic.dart';
 import 'package:city_issue_reporter/features/complaints/widgets/correction_decision_form.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -13,6 +14,10 @@ void main() {
   }) async {
     await tester.pumpWidget(
       MaterialApp(
+        locale: const Locale('ar'),
+        supportedLocales: const [Locale('ar'), Locale('en')],
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
+
         home: Scaffold(
           body: SingleChildScrollView(
             child: CorrectionDecisionForm(

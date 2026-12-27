@@ -1,3 +1,4 @@
+import '../../../core/l10n/ui_language.dart';
 import '../logic/report_time.dart';
 import 'correction_remote_evidence.dart';
 
@@ -84,7 +85,7 @@ class _CityCorrectionRequestsPanelState
     'pending': 'قيد الانتظار',
     'accepted': 'تم القبول',
     'rejected': 'تم الرفض',
-    'in_progress': 'قيد المعالجة',
+    'in_progress': 'قيد الإصلاح',
     'resolved': 'تم الحل',
     'approved': 'تم الاعتماد',
     'awaiting_review': 'بانتظار المراجعة',
@@ -93,7 +94,11 @@ class _CityCorrectionRequestsPanelState
   String _label(String value) {
     final normalized = value.trim().toLowerCase().replaceAll(' ', '_');
 
-    return _labels[normalized] ?? reportLabel(value);
+    return localizedCorrectionLabel(
+      context,
+      normalized,
+      _labels[normalized] ?? reportLabel(value),
+    );
   }
 
   @override
@@ -143,7 +148,10 @@ class _CityCorrectionRequestsPanelState
         if (!mounted) return;
 
         setState(() {
-          _cameraError = 'حجم الصورة غير صالح. الحد الأقصى 5 ميغابايت.';
+          _cameraError = context.bi(
+            'حجم الصورة غير صالح. الحد الأقصى 5 ميغابايت.',
+            'Invalid image size. Maximum size is 5 MB.',
+          );
         });
 
         return;
@@ -155,7 +163,10 @@ class _CityCorrectionRequestsPanelState
 
       if (bytes.isEmpty || bytes.length > _maxImageBytes) {
         setState(() {
-          _cameraError = 'تعذر قراءة الصورة أو أن حجمها كبير.';
+          _cameraError = context.bi(
+            'تعذر قراءة الصورة أو أن حجمها كبير.',
+            'Unable to read the image or its size is too large.',
+          );
         });
 
         return;
@@ -169,8 +180,10 @@ class _CityCorrectionRequestsPanelState
     } catch (_) {
       if (mounted) {
         setState(() {
-          _cameraError =
-              'تعذر التقاط الصورة. تحقق من صلاحيات الكاميرا وحاول مجدداً.';
+          _cameraError = context.bi(
+            'تعذر التقاط الصورة. تحقق من صلاحيات الكاميرا وحاول مجدداً.',
+            'Unable to capture an image. Check camera permissions and try again.',
+          );
         });
       }
     } finally {
@@ -204,14 +217,22 @@ class _CityCorrectionRequestsPanelState
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Text(
-              'صورة توضيحية للمشكلة (اختياري)',
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+            Text(
+              context.bi(
+                'صورة توضيحية للمشكلة (اختياري)',
+                'Supporting image (optional)',
+              ),
+              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
             ),
 
             const SizedBox(height: 8),
 
-            const Text('يمكنك التقاط صورة جديدة لتوضيح المشكلة للموظف.'),
+            Text(
+              context.bi(
+                'يمكنك التقاط صورة جديدة لتوضيح المشكلة للموظف.',
+                'Capture a new image to explain the issue to the employee.',
+              ),
+            ),
 
             const SizedBox(height: 12),
 
@@ -224,9 +245,16 @@ class _CityCorrectionRequestsPanelState
                   width: double.infinity,
                   fit: BoxFit.cover,
                   errorBuilder: (context, error, stackTrace) {
-                    return const SizedBox(
+                    return SizedBox(
                       height: 150,
-                      child: Center(child: Text('تعذر عرض الصورة')),
+                      child: Center(
+                        child: Text(
+                          context.bi(
+                            'تعذر عرض الصورة',
+                            'Unable to display image',
+                          ),
+                        ),
+                      ),
                     );
                   },
                 ),
@@ -235,8 +263,10 @@ class _CityCorrectionRequestsPanelState
               const SizedBox(height: 8),
 
               Text(
-                'حجم الصورة: '
-                '${(_evidenceBytes!.length / 1024 / 1024).toStringAsFixed(2)} MB',
+                context.bi(
+                  'حجم الصورة: ${(_evidenceBytes!.length / 1024 / 1024).toStringAsFixed(2)} MB',
+                  'Image size: ${(_evidenceBytes!.length / 1024 / 1024).toStringAsFixed(2)} MB',
+                ),
                 style: Theme.of(context).textTheme.bodySmall,
               ),
 
@@ -246,23 +276,28 @@ class _CityCorrectionRequestsPanelState
                 key: const Key('retake-correction-evidence'),
                 onPressed: _busy || _cameraBusy ? null : _captureEvidence,
                 icon: const Icon(Icons.camera_alt_outlined),
-                label: const Text('إعادة التقاط الصورة'),
+                label: Text(context.bi('إعادة التقاط الصورة', 'Retake image')),
               ),
 
               OutlinedButton.icon(
                 key: const Key('remove-correction-evidence'),
                 onPressed: _busy || _cameraBusy ? null : _removeEvidence,
                 icon: const Icon(Icons.delete_outline),
-                label: const Text('حذف الصورة'),
+                label: Text(context.bi('حذف الصورة', 'Remove image')),
               ),
 
               const SizedBox(height: 8),
 
               Text(
                 widget.useCorrectionApi
-                    ? 'سيتم إرفاق الصورة بطلب التصحيح عند الإرسال.'
-                    : 'الصورة محفوظة مؤقتاً للمعاينة فقط. '
-                          'إرسال الصور غير متاح حتى اكتمال ربط التخزين.',
+                    ? context.bi(
+                        'سيتم إرفاق الصورة بطلب التصحيح عند الإرسال.',
+                        'The image will be attached when the request is submitted.',
+                      )
+                    : context.bi(
+                        'الصورة محفوظة مؤقتاً للمعاينة فقط. إرسال الصور غير متاح حتى اكتمال ربط التخزين.',
+                        'The image is temporarily saved for preview only. Image submission is unavailable until storage integration is complete.',
+                      ),
                 style: TextStyle(
                   fontSize: 12,
                   color: widget.useCorrectionApi
@@ -276,7 +311,9 @@ class _CityCorrectionRequestsPanelState
                 onPressed: _busy || _cameraBusy ? null : _captureEvidence,
                 icon: const Icon(Icons.camera_alt_outlined),
                 label: Text(
-                  _cameraBusy ? 'جاري فتح الكاميرا...' : 'التقاط صورة',
+                  _cameraBusy
+                      ? context.bi('جاري فتح الكاميرا...', 'Opening camera...')
+                      : context.bi('التقاط صورة', 'Capture image'),
                 ),
               ),
             ],
@@ -312,9 +349,10 @@ class _CityCorrectionRequestsPanelState
     // Preserve the original restriction when the API is disabled.
     if (_evidenceBytes != null && !widget.useCorrectionApi) {
       setState(() {
-        _error =
-            'إرسال الصور غير متاح حالياً. '
-            'احذف الصورة لإرسال الطلب دون مرفق.';
+        _error = context.bi(
+          'إرسال الصور غير متاح حالياً. احذف الصورة لإرسال الطلب دون مرفق.',
+          'Image submission is currently unavailable. Remove the image to submit without an attachment.',
+        );
       });
 
       return;
@@ -362,7 +400,14 @@ class _CityCorrectionRequestsPanelState
       });
 
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('تم إرسال طلب التصحيح بنجاح')),
+        SnackBar(
+          content: Text(
+            context.bi(
+              'تم إرسال طلب التصحيح بنجاح',
+              'Correction request submitted successfully',
+            ),
+          ),
+        ),
       );
     } on CorrectionApiException catch (error) {
       if (mounted) {
@@ -374,9 +419,14 @@ class _CityCorrectionRequestsPanelState
       if (mounted) {
         setState(() {
           _error = widget.useCorrectionApi
-              ? 'تعذر تأكيد إرسال الطلب. '
-                    'تحقق من قائمة طلباتك قبل إعادة الإرسال.'
-              : 'تعذر إرسال الطلب. تحقق من الاتصال والصلاحيات.';
+              ? context.bi(
+                  'تعذر تأكيد إرسال الطلب. تحقق من قائمة طلباتك قبل إعادة الإرسال.',
+                  'Unable to confirm submission. Check your requests before submitting again.',
+                )
+              : context.bi(
+                  'تعذر إرسال الطلب. تحقق من الاتصال والصلاحيات.',
+                  'Unable to submit request. Check connection and permissions.',
+                );
         });
       }
     } finally {
@@ -411,27 +461,48 @@ class _CityCorrectionRequestsPanelState
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text(
-              'معلومات البلاغ المرتبط بالطلب',
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+            Text(
+              context.bi(
+                'معلومات البلاغ المرتبط بالطلب',
+                'Linked report information',
+              ),
+              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
             ),
 
             const SizedBox(height: 12),
 
-            Text('رقم البلاغ: ${widget.reportId}'),
-
-            const SizedBox(height: 6),
-
-            Text('التصنيف: ${correctionReportCategory(widget.report)}'),
-
-            const SizedBox(height: 6),
-
-            Text('الحالة: ${_label(widget.report.status)}'),
+            Text(
+              context.bi(
+                'رقم البلاغ: ${widget.reportId}',
+                'Report ID: ${widget.reportId}',
+              ),
+            ),
 
             const SizedBox(height: 6),
 
             Text(
-              'الوصف: ${widget.report.description.trim().isEmpty ? 'لا يوجد وصف' : widget.report.description}',
+              context.bi(
+                'التصنيف: ${localizedCorrectionReportCategory(context, widget.report)}',
+                'Category: ${localizedCorrectionReportCategory(context, widget.report)}',
+              ),
+            ),
+
+            const SizedBox(height: 6),
+
+            Text(
+              context.bi(
+                'الحالة: ${_label(widget.report.status)}',
+                'Status: ${_label(widget.report.status)}',
+              ),
+            ),
+
+            const SizedBox(height: 6),
+
+            Text(
+              context.bi(
+                'الوصف: ${widget.report.description.trim().isEmpty ? "لا يوجد وصف" : widget.report.description}',
+                'Description: ${widget.report.description.trim().isEmpty ? "No description" : widget.report.description}',
+              ),
             ),
           ],
         ),
@@ -445,16 +516,21 @@ class _CityCorrectionRequestsPanelState
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Text(
-            'الإبلاغ عن معلومات غير صحيحة',
-            style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+          Text(
+            context.bi(
+              'الإبلاغ عن معلومات غير صحيحة',
+              'Report incorrect information',
+            ),
+            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
           ),
 
           const SizedBox(height: 8),
 
-          const Text(
-            'حدد المعلومات غير الصحيحة واشرح المشكلة '
-            'ليتمكن الموظف من مراجعة طلبك.',
+          Text(
+            context.bi(
+              'حدد المعلومات غير الصحيحة واشرح المشكلة ليتمكن الموظف من مراجعة طلبك.',
+              'Identify the incorrect information and explain the issue so an employee can review your request.',
+            ),
           ),
 
           const SizedBox(height: 12),
@@ -466,9 +542,9 @@ class _CityCorrectionRequestsPanelState
           DropdownButtonFormField<String>(
             initialValue: _type,
             isExpanded: true,
-            decoration: const InputDecoration(
-              labelText: 'نوع الخطأ',
-              border: OutlineInputBorder(),
+            decoration: InputDecoration(
+              labelText: context.bi('نوع الخطأ', 'Issue type'),
+              border: const OutlineInputBorder(),
             ),
             items: _types.keys.map((type) {
               return DropdownMenuItem(value: type, child: Text(_label(type)));
@@ -491,19 +567,31 @@ class _CityCorrectionRequestsPanelState
             maxLength: 500,
             maxLines: 4,
             enabled: !_busy && !_cameraBusy,
-            decoration: const InputDecoration(
-              labelText: 'شرح المشكلة (إجباري)',
-              hintText: 'اكتب المعلومات التي تحتاج إلى تصحيح',
-              border: OutlineInputBorder(),
+            decoration: InputDecoration(
+              labelText: context.bi(
+                'شرح المشكلة (إجباري)',
+                'Issue explanation (required)',
+              ),
+              hintText: context.bi(
+                'اكتب المعلومات التي تحتاج إلى تصحيح',
+                'Describe the information that needs correction',
+              ),
+              border: const OutlineInputBorder(),
               alignLabelWithHint: true,
             ),
             validator: (value) {
               if (value == null || value.trim().isEmpty) {
-                return 'يرجى كتابة شرح المشكلة';
+                return context.bi(
+                  'يرجى كتابة شرح المشكلة',
+                  'Please describe the issue',
+                );
               }
 
               if (value.trim().runes.length > 500) {
-                return 'الحد الأقصى 500 حرف';
+                return context.bi(
+                  'الحد الأقصى 500 حرف',
+                  'Maximum 500 characters',
+                );
               }
 
               return null;
@@ -525,7 +613,14 @@ class _CityCorrectionRequestsPanelState
           FilledButton.icon(
             onPressed: _busy || _cameraBusy ? null : _submit,
             icon: const Icon(Icons.send_outlined),
-            label: Text(_busy ? 'جاري إرسال الطلب...' : 'إرسال طلب التصحيح'),
+            label: Text(
+              _busy
+                  ? context.bi('جاري إرسال الطلب...', 'Submitting request...')
+                  : context.bi(
+                      'إرسال طلب التصحيح',
+                      'Submit correction request',
+                    ),
+            ),
           ),
 
           if (_busy) ...[
@@ -579,15 +674,20 @@ class _CityCorrectionRequestsPanelState
 
             const SizedBox(height: 8),
 
-            const Text(
-              'شرح المشكلة:',
-              style: TextStyle(fontWeight: FontWeight.bold),
+            Text(
+              context.bi('شرح المشكلة:', 'Issue explanation:'),
+              style: const TextStyle(fontWeight: FontWeight.bold),
             ),
 
             Text(data['reason']?.toString() ?? ''),
 
             if (created != null)
-              Text('تاريخ الطلب ${arabicReportTime(created)}'),
+              Text(
+                context.bi(
+                  'تاريخ الطلب ${localizedReportTime(created, isArabic: context.isArabic)}',
+                  'Request date ${localizedReportTime(created, isArabic: context.isArabic)}',
+                ),
+              ),
             if (data['hasImage'] == true)
               CorrectionRemoteEvidence(
                 key: ValueKey('evidence-${widget.reportId}-${request.id}'),
@@ -598,14 +698,21 @@ class _CityCorrectionRequestsPanelState
                 enabled: widget.useCorrectionApi,
               ),
             if (status != 'pending' && decided != null)
-              Text('تاريخ القرار ${arabicReportTime(decided)}'),
+              Text(
+                context.bi(
+                  'تاريخ القرار ${localizedReportTime(decided, isArabic: context.isArabic)}',
+                  'Decision date ${localizedReportTime(decided, isArabic: context.isArabic)}',
+                ),
+              ),
             if (decisionReason != null && decisionReason.isNotEmpty) ...[
               const SizedBox(height: 12),
 
               const Divider(),
 
               Text(
-                status == 'rejected' ? 'سبب الرفض:' : 'ملاحظة الموظف:',
+                status == 'rejected'
+                    ? context.bi('سبب الرفض:', 'Rejection reason:')
+                    : context.bi('ملاحظة الموظف:', 'Employee note:'),
                 style: const TextStyle(fontWeight: FontWeight.bold),
               ),
 
@@ -613,9 +720,14 @@ class _CityCorrectionRequestsPanelState
             ],
 
             if (data['reopened'] == true)
-              const Padding(
-                padding: EdgeInsets.only(top: 8),
-                child: Text('تمت إعادة فتح البلاغ'),
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(
+                  context.bi(
+                    'تمت إعادة فتح البلاغ',
+                    'The report has been reopened',
+                  ),
+                ),
               ),
 
             if (widget.isEmployee && type != null && status == 'pending')
@@ -664,10 +776,13 @@ class _CityCorrectionRequestsPanelState
       stream: _requests,
       builder: (context, snapshot) {
         if (snapshot.hasError) {
-          return const Padding(
-            padding: EdgeInsets.all(16),
+          return Padding(
+            padding: const EdgeInsets.all(16),
             child: Text(
-              'تعذر تحميل طلبات التصحيح',
+              context.bi(
+                'تعذر تحميل طلبات التصحيح',
+                'Unable to load correction requests',
+              ),
               textAlign: TextAlign.center,
             ),
           );
@@ -680,10 +795,13 @@ class _CityCorrectionRequestsPanelState
         final requests = snapshot.data!;
 
         if (requests.isEmpty) {
-          return const Padding(
-            padding: EdgeInsets.all(16),
+          return Padding(
+            padding: const EdgeInsets.all(16),
             child: Text(
-              'لا توجد طلبات تصحيح حالياً',
+              context.bi(
+                'لا توجد طلبات تصحيح حالياً',
+                'No correction requests yet',
+              ),
               textAlign: TextAlign.center,
             ),
           );
@@ -700,7 +818,7 @@ class _CityCorrectionRequestsPanelState
   @override
   Widget build(BuildContext context) {
     return Directionality(
-      textDirection: TextDirection.rtl,
+      textDirection: Directionality.of(context),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -712,8 +830,14 @@ class _CityCorrectionRequestsPanelState
 
           Text(
             widget.isEmployee
-                ? 'طلبات التصحيح الواردة'
-                : 'طلبات التصحيح الخاصة بي',
+                ? context.bi(
+                    'طلبات التصحيح الواردة',
+                    'Incoming correction requests',
+                  )
+                : context.bi(
+                    'طلبات التصحيح الخاصة بي',
+                    'My correction requests',
+                  ),
             style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
           ),
 

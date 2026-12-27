@@ -1,4 +1,6 @@
+import '../../../core/l10n/ui_language.dart';
 import '../logic/report_time.dart';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 
@@ -31,8 +33,16 @@ class _LocationProposalsPanelState extends State<LocationProposalsPanel> {
       await action(id);
     } catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('تعذّر تنفيذ إجراء الموقع. تحقق من الصلاحيات وحدّث البلاغ.')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            context.bi(
+              'تعذّر تنفيذ إجراء الموقع. تحقق من الصلاحيات وحدّث البلاغ.',
+              'Unable to complete location action. Check permissions and refresh the report.',
+            ),
+          ),
+        ),
+      );
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -45,18 +55,23 @@ class _LocationProposalsPanelState extends State<LocationProposalsPanel> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Apply official location?'),
-        content: const Text(
-          'The original GPS will be preserved and an audit event recorded.',
+        title: Text(
+          context.bi('اعتماد الموقع الرسمي؟', 'Apply official location?'),
+        ),
+        content: Text(
+          context.bi(
+            'سيتم الاحتفاظ بالموقع الأصلي وتسجيل التعديل في السجل.',
+            'The original GPS will be preserved and an audit event recorded.',
+          ),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
+            child: Text(context.bi('إلغاء', 'Cancel')),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('Apply'),
+            child: Text(context.bi('اعتماد', 'Apply')),
           ),
         ],
       ),
@@ -81,8 +96,10 @@ class _LocationProposalsPanelState extends State<LocationProposalsPanel> {
   }
 
   String _value(Object? value) {
-    if (value is Timestamp) return arabicReportTime(value.toDate());
-    return value?.toString() ?? 'Not available';
+    if (value is Timestamp) {
+      return localizedReportTime(value.toDate(), isArabic: context.isArabic);
+    }
+    return value?.toString() ?? context.bi('غير متوفر', 'Not available');
   }
 
   @override
@@ -93,18 +110,35 @@ class _LocationProposalsPanelState extends State<LocationProposalsPanel> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Text('Location correction proposals'),
-            const Text('Proposals do not change the official or original GPS.'),
+            Text(
+              context.bi(
+                'اقتراحات تصحيح الموقع',
+                'Location correction proposals',
+              ),
+            ),
+            Text(
+              context.bi(
+                'الاقتراحات لا تغير الموقع الرسمي أو الأصلي.',
+                'Proposals do not change the official or original GPS.',
+              ),
+            ),
             StreamBuilder<List<Map<String, dynamic>>>(
               stream: _proposals,
               builder: (context, snapshot) {
                 if (snapshot.hasError) {
                   return Column(
                     children: [
-                      const Text('تعذّر تحميل اقتراحات الموقع.'),
+                      Text(
+                        context.bi(
+                          'تعذّر تحميل اقتراحات الموقع.',
+                          'Unable to load location proposals.',
+                        ),
+                      ),
                       TextButton(
                         onPressed: () => setState(_subscribe),
-                        child: const Text('Retry proposals'),
+                        child: Text(
+                          context.bi('إعادة المحاولة', 'Retry proposals'),
+                        ),
                       ),
                     ],
                   );
@@ -114,7 +148,12 @@ class _LocationProposalsPanelState extends State<LocationProposalsPanel> {
                 }
                 final proposals = snapshot.data!;
                 if (proposals.isEmpty) {
-                  return const Text('No location proposals yet.');
+                  return Text(
+                    context.bi(
+                      'لا توجد اقتراحات لتصحيح الموقع بعد.',
+                      'No location proposals yet.',
+                    ),
+                  );
                 }
                 return Column(
                   children: [
@@ -122,24 +161,49 @@ class _LocationProposalsPanelState extends State<LocationProposalsPanel> {
                       ListTile(
                         title: Text(
                           proposal['status'] == 'pending_geographic_validation'
-                              ? 'Pending geographic validation'
-                              : 'Proposal status: ${_value(proposal['status'])}',
+                              ? context.bi(
+                                  'بانتظار التحقق الجغرافي',
+                                  'Pending geographic validation',
+                                )
+                              : context.bi(
+                                  'حالة الاقتراح: ${_value(proposal['status'])}',
+                                  'Proposal status: ${_value(proposal['status'])}',
+                                ),
                         ),
                         subtitle: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              'Original: ${_value(proposal['originalLatitude'])}, ${_value(proposal['originalLongitude'])}',
+                              context.bi(
+                                'الموقع الأصلي: ${_value(proposal['originalLatitude'])}, ${_value(proposal['originalLongitude'])}',
+                                'Original: ${_value(proposal['originalLatitude'])}, ${_value(proposal['originalLongitude'])}',
+                              ),
                             ),
                             Text(
-                              'Proposed: ${_value(proposal['proposedLatitude'])}, ${_value(proposal['proposedLongitude'])}',
+                              context.bi(
+                                'الموقع المقترح: ${_value(proposal['proposedLatitude'])}, ${_value(proposal['proposedLongitude'])}',
+                                'Proposed: ${_value(proposal['proposedLatitude'])}, ${_value(proposal['proposedLongitude'])}',
+                              ),
                             ),
-                            Text('Reason: ${_value(proposal['reason'])}'),
-                            Text('Actor: ${_value(proposal['actorUid'])}'),
+                            Text(
+                              context.bi(
+                                'السبب: ${_value(proposal['reason'])}',
+                                'Reason: ${_value(proposal['reason'])}',
+                              ),
+                            ),
+                            Text(
+                              context.bi(
+                                'منفذ الإجراء: ${_value(proposal['actorUid'])}',
+                                'Actor: ${_value(proposal['actorUid'])}',
+                              ),
+                            ),
                             Text(_value(proposal['createdAt'])),
                             if (proposal['validationOutcome'] != null)
                               Text(
-                                'Validation: ${_value(proposal['validationOutcome'])}',
+                                context.bi(
+                                  'نتيجة التحقق: ${_value(proposal['validationOutcome'])}',
+                                  'Validation: ${_value(proposal['validationOutcome'])}',
+                                ),
                               ),
                             if (proposal['status'] ==
                                     'pending_geographic_validation' &&
@@ -153,7 +217,12 @@ class _LocationProposalsPanelState extends State<LocationProposalsPanel> {
                                           proposal['proposalId'] as String,
                                           widget.onValidate!,
                                         ),
-                                  child: const Text('Validate location'),
+                                  child: Text(
+                                    context.bi(
+                                      'التحقق من الموقع',
+                                      'Validate location',
+                                    ),
+                                  ),
                                 ),
                               if (proposal['validationOutcome'] ==
                                       'validated_same_city' &&
@@ -164,7 +233,12 @@ class _LocationProposalsPanelState extends State<LocationProposalsPanel> {
                                       : () => _confirmApply(
                                           proposal['proposalId'] as String,
                                         ),
-                                  child: const Text('Apply official location'),
+                                  child: Text(
+                                    context.bi(
+                                      'اعتماد الموقع الرسمي',
+                                      'Apply official location',
+                                    ),
+                                  ),
                                 ),
                             ],
                           ],
@@ -180,4 +254,3 @@ class _LocationProposalsPanelState extends State<LocationProposalsPanel> {
     );
   }
 }
-

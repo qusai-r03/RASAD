@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../core/theme/app_theme.dart';
+import '../../core/l10n/app_strings.dart';
 
 class CitizenBottomBar extends StatelessWidget {
   final VoidCallback onHome;
@@ -48,30 +49,32 @@ class CitizenBottomBar extends StatelessWidget {
                   ],
                 ),
                 child: Row(
-                  textDirection: TextDirection.ltr,
+                  textDirection: Directionality.of(context) == TextDirection.rtl
+                      ? TextDirection.ltr
+                      : TextDirection.rtl,
                   children: [
                     _navItem(
                       Icons.grid_view_outlined,
-                      'المزيد',
+                      context.tr('navMore'),
                       onProfile,
                       selected: selectedIndex == 3,
                     ),
                     _navItem(
                       Icons.assignment_outlined,
-                      'شكاواي',
+                      context.tr('navMine'),
                       onReports,
                       selected: selectedIndex == 2,
                     ),
                     const SizedBox(width: 76),
                     _navItem(
                       Icons.map_outlined,
-                      'الخريطة',
+                      context.tr('navMap'),
                       onMap,
                       selected: selectedIndex == 1,
                     ),
                     _navItem(
                       Icons.home_rounded,
-                      'الرئيسية',
+                      context.tr('navHome'),
                       onHome,
                       selected: selectedIndex == 0,
                     ),

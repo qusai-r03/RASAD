@@ -1,8 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-/// اللغة الحالية (الافتراضي: عربي). التصميم المعتمد عربي فقط حالياً.
-final localeProvider = StateProvider<Locale>((_) => const Locale('ar'));
+import 'english_strings.dart';
 
 const _ar = <String, String>{
   // عام
@@ -13,6 +11,7 @@ const _ar = <String, String>{
 
   // التنقل
   'navHome': 'الرئيسية',
+  'reportsNav': 'البلاغات',
   'navMap': 'الخريطة',
   'navMine': 'شكاواي',
   'navMore': 'المزيد',
@@ -22,7 +21,7 @@ const _ar = <String, String>{
   // حالات
   'statusNew': 'جديدة',
   'statusWaiting': 'قيد الانتظار',
-  'statusProgress': 'قيد المعالجة',
+  'statusProgress': 'قيد الإصلاح',
   'statusDone': 'تم الإنجاز',
 
   // دخول
@@ -54,7 +53,7 @@ const _ar = <String, String>{
   // رئيسية الموظف
   'officerRegion': 'موظف منطقة',
   'newComplaints': 'شكاوى جديدة',
-  'inProgress': 'قيد المعالجة',
+  'inProgress': 'قيد الإصلاح',
   'done': 'تم الإنجاز',
   'viewMap': 'عرض خريطة الشكاوى',
   'latest': 'أحدث الشكاوى',
@@ -63,7 +62,7 @@ const _ar = <String, String>{
   'reportsTitle': 'جميع الشكاوى',
   'tabAll': 'جميع الشكاوى',
   'tabNew': 'جديدة',
-  'tabProgress': 'قيد المعالجة',
+  'tabProgress': 'قيد الإصلاح',
   'tabDone': 'تم الإنجاز',
   'empty': 'لا توجد شكاوى',
   'mapTitle': 'خريطة الشكاوى',
@@ -159,24 +158,39 @@ const _ar = <String, String>{
   'passMismatch': 'كلمتا المرور غير متطابقتين',
   'passChanged': 'تم تغيير كلمة المرور',
   'helpTitle': 'المساعدة والدعم',
+
+  // الأسئلة الشائعة
   'faq1q': 'كيف أقدّم شكوى؟',
   'faq1a': 'اضغط زر ＋ في الشريط السفلي، اختر نوع المشكلة، أضف وصفاً وصورة وموقعاً ثم اضغط «إرسال الشكوى».',
+
   'faq2q': 'كيف أتابع حالة شكواي؟',
-  'faq2a': 'من تبويب «شكاواي» افتح الشكوى لترى حالتها: جديدة، قيد المعالجة، أو تم الإنجاز. وتصلك إشعارات عند كل تحديث.',
+  'faq2a': 'من تبويب «شكاواي» افتح الشكوى لترى حالتها: جديدة، قيد الإصلاح، أو تم الإنجاز. وتصلك إشعارات عند كل تحديث.',
+
   'faq3q': 'ما معنى الأماكن المحفوظة؟',
-  'faq3a': 'أماكن تهمّك (مثل منزلك أو جامعتك). نُنبّهك عند تسجيل شكاوى بالقرب منها.',
+  'faq3a':
+      'أماكن تهمّك (مثل منزلك أو جامعتك). نُنبّهك عند تسجيل شكاوى بالقرب منها.',
+
   'faq4q': 'كم يستغرق حل الشكوى؟',
   'faq4a': 'يعتمد على الأولوية التي يحددها النظام ونوع المشكلة. ستجد التحديثات في صفحة الشكوى.',
 
   // قائمة الموظف
   'menu': 'القائمة',
+
+  // إعدادات اللغة
+  'settings': 'الإعدادات',
+  'language': 'اللغة',
+  'selectLanguage': 'اختر اللغة',
+  'arabic': 'العربية',
+  'english': 'الإنجليزية',
+  'languageChanged': 'تم تغيير اللغة بنجاح',
 };
 
-const _strings = <String, Map<String, String>>{'ar': _ar};
+const _strings = <String, Map<String, String>>{'ar': _ar, 'en': englishStrings};
 
 extension Tr on BuildContext {
   String tr(String key) {
     final lang = Localizations.localeOf(this).languageCode;
+
     return _strings[lang]?[key] ?? _ar[key] ?? key;
   }
 }

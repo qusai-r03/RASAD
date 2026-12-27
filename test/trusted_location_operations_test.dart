@@ -156,7 +156,9 @@ void main() {
     expect(find.text('Validate location'), findsNothing);
   });
 
-  testWidgets('Employee sees a safe message when validation fails', (tester) async {
+  testWidgets('Employee sees a safe message when validation fails', (
+    tester,
+  ) async {
     await showPanel(
       tester,
       proposal(),
@@ -170,7 +172,9 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(
-      find.text('تعذّر تنفيذ إجراء الموقع. تحقق من الصلاحيات وحدّث البلاغ.'),
+      find.text(
+        'Unable to complete location action. Check permissions and refresh the report.',
+      ),
       findsOneWidget,
     );
     expect(find.textContaining('Backend unavailable'), findsNothing);

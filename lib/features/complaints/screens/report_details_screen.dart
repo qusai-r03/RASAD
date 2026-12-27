@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
-import '../../../models/report_categories.dart';
+import '../../../core/l10n/ui_language.dart';
+
 import '../../../core/config/city_runtime.dart';
 
 import '../../../app/router.dart';
@@ -17,6 +18,7 @@ import '../widgets/city_report_operations_panel.dart';
 import '../widgets/city_audit_history_panel.dart';
 import '../widgets/city_correction_requests_panel.dart';
 import '../widgets/report_geographic_details.dart';
+import '../widgets/report_location_preview.dart';
 import '../widgets/report_card.dart';
 import '../widgets/employee_report_editing_panel.dart';
 import '../widgets/official_category_editor.dart';
@@ -205,7 +207,7 @@ class _ReportDetailsScreenState extends State<ReportDetailsScreen> {
         ? report.effectiveDisplayStatus
         : report.normalizedStatus;
     final location = [
-      report.cityName,
+      context.cityLabel(report.cityName),
       report.effectiveAreaName,
     ].whereType<String>().where((name) => name.trim().isNotEmpty).join(', ');
     final theme = Theme.of(context);
@@ -237,14 +239,17 @@ class _ReportDetailsScreenState extends State<ReportDetailsScreen> {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         Text(
-                          ReportCategories.label(report.displayCategory),
+                          context.categoryLabel(report.displayCategory),
                           style: theme.textTheme.headlineSmall?.copyWith(
                             fontWeight: FontWeight.bold,
                           ),
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          'بلاغ رقم ${report.reportId}',
+                          context.bi(
+                            'بلاغ رقم ${report.reportId}',
+                            'Report #${report.reportId}',
+                          ),
                           style: theme.textTheme.bodySmall,
                         ),
                         const SizedBox(height: 10),
@@ -267,28 +272,34 @@ class _ReportDetailsScreenState extends State<ReportDetailsScreen> {
                           ),
                         const SizedBox(height: 6),
                         Text(
-                          'تاريخ التقديم: ${arabicReportTime(report.createdAt)}',
+                          '${context.bi('تاريخ التقديم:', 'Submitted:')} ${localizedReportTime(report.createdAt, isArabic: context.isArabic)}',
                           style: theme.textTheme.bodySmall,
                         ),
                         if (report.reviewedAt != null)
                           Text(
-                            'تاريخ المراجعة: ${arabicReportTime(report.reviewedAt!)}',
+                            '${context.bi('تاريخ المراجعة:', 'Reviewed:')} ${localizedReportTime(report.reviewedAt!, isArabic: context.isArabic)}',
                             style: theme.textTheme.bodySmall,
                           ),
                         if (report.reviewStatus == 'rejected')
                           _detailRow(
-                            'سبب الرفض',
+                            context.bi('سبب الرفض', 'Rejection reason'),
                             report.rejectionReason?.trim().isNotEmpty == true
                                 ? report.rejectionReason!
-                                : 'لم يُسجّل سبب الرفض',
+                                : context.bi(
+                                    'لم يُسجّل سبب الرفض',
+                                    'No rejection reason recorded',
+                                  ),
                           ),
                         const SizedBox(height: 12),
                         Text(
                           report.description.isEmpty
-                              ? 'لا يوجد وصف للبلاغ.'
+                              ? context.bi(
+                                  'لا يوجد وصف للبلاغ.',
+                                  'No report description.',
+                                )
                               : report.description,
                         ),
-                        if (CityRuntime.edits) ...[
+                        if (CityRuntime.edits && !_isEmployee) ...[
                           const SizedBox(height: 12),
                           CityReportOperationsPanel(
                             key: ValueKey('action-${report.reportId}'),
@@ -308,63 +319,80 @@ class _ReportDetailsScreenState extends State<ReportDetailsScreen> {
             ),
 
             if (_isEmployee && report.hasLegacyOperationalStatus)
-              _reportSection('بلاغ سابق', Icons.history, [
-                const Text('الحالة المسجلة محفوظة دون افتراض قرار اعتماد.'),
-                if (report.normalizedStatus == 'resolved' &&
-                    report.resolvedAt == null)
-                  const Text('تاريخ الإنجاز غير متوفر.'),
-              ]),
-            _reportSection('المراجعة والتصنيف', Icons.fact_check_outlined, [
-              ReportCategoryComparison(
-                aiPrediction: report.aiPredictedCategory,
-                aiConfidence: report.aiConfidence,
-                citizenSelection: report.citizenSelectedCategory,
-                officialCategory: report.officialCategory,
-                legacyCategory: report.category,
+              _reportSection(
+                context.bi('بلاغ سابق', 'Legacy report'),
+                Icons.history,
+                [
+                  Text(
+                    context.bi(
+                      'الحالة المسجلة محفوظة دون افتراض قرار اعتماد.',
+                      'The recorded status is preserved without assuming approval.',
+                    ),
+                  ),
+                  if (report.normalizedStatus == 'resolved' &&
+                      report.resolvedAt == null)
+                    Text(
+                      context.bi(
+                        'تاريخ الإنجاز غير متوفر.',
+                        'Resolution date is unavailable.',
+                      ),
+                    ),
+                ],
               ),
+            _reportSection(
+              context.bi('المراجعة والتصنيف', 'Review and classification'),
+              Icons.fact_check_outlined,
+              [
+                ReportCategoryComparison(
+                  aiPrediction: report.aiPredictedCategory,
+                  aiConfidence: report.aiConfidence,
+                  citizenSelection: report.citizenSelectedCategory,
+                  officialCategory: report.officialCategory,
+                  legacyCategory: report.category,
+                ),
 
-              if (_isEmployee && awaitingReview && CityRuntime.review)
-                ComplaintReviewForm(
-                  key: ValueKey('review-${report.reportId}'),
-                  reviewStatus: report.reviewStatus ?? 'awaiting_review',
-                  complaintStatus: report.status,
-                  initialCategory: report.officialCategory,
-                  initialPriority: report.priority,
-                  isPreview: false,
-                  onSubmit: (draft) => _submitDecision(report.reportId, draft),
-                ),
-              if (_isEmployee && awaitingReview && !CityRuntime.review)
-                const Text('حفظ قرارات المراجعة غير مفعّل في هذه النسخة.'),
-              if (_isEmployee &&
-                  !report.hasLegacyOperationalStatus &&
-                  ((!CityRuntime.city && report.reviewStatus != 'rejected') ||
-                      (report.reviewStatus == 'approved' &&
-                          CityRuntime.edits))) ...[
-                Text(
-                  CityRuntime.edits
-                      ? 'تعديل التصنيف أو الأولوية'
-                      : 'تعديل الأولوية',
-                ),
-                EmployeeReportEditingPanel(
-                  key: ValueKey(
-                    'atomic-${report.reportId}-${report.priority}-${report.officialCategory}',
+                if (_isEmployee && awaitingReview && !CityRuntime.review)
+                  Text(
+                    context.bi(
+                      'حفظ قرارات المراجعة غير مفعّل في هذه النسخة.',
+                      'Saving review decisions is unavailable in this version.',
+                    ),
                   ),
-                  initialCategory: report.officialCategory ?? '',
-                  initialPriority: report.priority,
-                  allowCategoryEditing: false,
-                  onSave: _savePriority,
-                ),
-                if (CityRuntime.edits)
-                  OfficialCategoryEditor(
-                    key: ValueKey('atomic-category-${report.reportId}'),
-                    initialCategory: report.officialCategory,
-                    categories: ReportService.allowedCategories.toList(),
-                    isPreview: false,
-                    onCategoryChanged: _saveOfficialCategory,
+                if (_isEmployee &&
+                    !report.hasLegacyOperationalStatus &&
+                    ((!CityRuntime.city && report.reviewStatus != 'rejected') ||
+                        (report.reviewStatus == 'approved' &&
+                            CityRuntime.edits))) ...[
+                  Text(
+                    CityRuntime.edits
+                        ? context.bi(
+                            'تعديل التصنيف أو الأولوية',
+                            'Edit category or priority',
+                          )
+                        : context.bi('تعديل الأولوية', 'Edit priority'),
                   ),
+                  EmployeeReportEditingPanel(
+                    key: ValueKey(
+                      'atomic-${report.reportId}-${report.priority}-${report.officialCategory}',
+                    ),
+                    initialCategory: report.officialCategory ?? '',
+                    initialPriority: report.priority,
+                    allowCategoryEditing: false,
+                    onSave: _savePriority,
+                  ),
+                  if (CityRuntime.edits)
+                    OfficialCategoryEditor(
+                      key: ValueKey('atomic-category-${report.reportId}'),
+                      initialCategory: report.officialCategory,
+                      categories: ReportService.allowedCategories.toList(),
+                      isPreview: false,
+                      onCategoryChanged: _saveOfficialCategory,
+                    ),
+                ],
+                const SizedBox(height: 24),
               ],
-              const SizedBox(height: 24),
-            ], initiallyExpanded: _isEmployee && awaitingReview),
+              initiallyExpanded: _isEmployee && awaitingReview,
+            ),
             if (CityRuntime.edits)
               Card(
                 margin: const EdgeInsets.only(bottom: 12),
@@ -383,9 +411,9 @@ class _ReportDetailsScreenState extends State<ReportDetailsScreen> {
               ),
             if (CityRuntime.corrections)
               Directionality(
-                textDirection: TextDirection.rtl,
+                textDirection: Directionality.of(context),
                 child: _reportSection(
-                  'طلبات التصحيح',
+                  context.bi('طلبات التصحيح', 'Correction requests'),
                   Icons.rate_review_outlined,
                   [
                     CityCorrectionRequestsPanel(
@@ -398,107 +426,191 @@ class _ReportDetailsScreenState extends State<ReportDetailsScreen> {
                     ),
                   ],
                   subtitle: _isEmployee
-                      ? 'مراجعة طلبات المواطنين'
-                      : 'طلب تصحيح المعلومات',
+                      ? context.bi(
+                          'مراجعة طلبات المواطنين',
+                          'Review citizen requests',
+                        )
+                      : context.bi(
+                          'طلب تصحيح المعلومات',
+                          'Request information correction',
+                        ),
                   initiallyExpanded: !_isEmployee,
                 ),
               ),
 
             if (CityRuntime.edits && _isEmployee)
-              _reportSection('ملاحظات الموظفين', Icons.sticky_note_2_outlined, [
-                CityReportOperationsPanel(
-                  key: ValueKey('notes-${report.reportId}'),
-                  reportId: report.reportId,
-                  report: report,
-                  isEmployee: true,
-                  service: _reportService,
-                  onChanged: _refreshReport,
-                  part: ReportOperationsPart.notes,
-                ),
-              ], subtitle: 'ملاحظات داخلية'),
-            _reportSection('تفاصيل الموقع', Icons.location_on_outlined, [
-              ReportGeographicDetails(report: report),
-              if (_isEmployee) ...[
-                if (CityRuntime.location) ...[
-                  if (report.reviewStatus == 'approved' &&
-                      !report.hasOfficialLocation)
-                    LocationCorrectionForm(
-                      key: ValueKey('location-${report.reportId}'),
-                      originalLatitude: report.latitude,
-                      originalLongitude: report.longitude,
-                      isPreview: false,
-                      onSubmit: (draft) => _submitLocationCorrection(
-                        widget.reportId,
-                        report,
-                        draft,
-                      ),
-                    ),
-                  if (report.reviewStatus != 'approved')
-                    const Text('يتطلب اقتراح موقع جديد بلاغًا مقبولًا.'),
-                  if (report.hasOfficialLocation)
-                    const Padding(
-                      padding: EdgeInsets.all(12),
-                      child: Text(
-                        'تم تصحيح الموقع مع الاحتفاظ بالإحداثيات الأصلية.',
-                      ),
-                    ),
-
-                  LocationProposalsPanel(
-                    key: ValueKey('location-proposals-${report.reportId}'),
-                    watch: () =>
-                        _reportService.watchLocationProposals(report.reportId),
-                    onValidate:
-                        _reportService.trustedLocationEnabled &&
-                            !report.hasOfficialLocation &&
-                            report.reviewStatus == 'approved'
-                        ? (proposalId) async {
-                            if (!_isEmployee ||
-                                widget.reportId != report.reportId) {
-                              throw StateError(
-                                'Location operation unavailable.',
-                              );
-                            }
-                            await _performReportUpdate(() async {
-                              await _reportService.validateLocationCorrection(
-                                reportId: report.reportId,
-                                proposalId: proposalId,
-                              );
-                            });
-                          }
-                        : null,
-                    onApply:
-                        _reportService.trustedLocationEnabled &&
-                            !report.hasOfficialLocation &&
-                            report.reviewStatus == 'approved'
-                        ? (proposalId) async {
-                            if (!_isEmployee ||
-                                widget.reportId != report.reportId) {
-                              throw StateError(
-                                'Location operation unavailable.',
-                              );
-                            }
-                            await _performReportUpdate(() async {
-                              await _reportService.applyLocationCorrection(
-                                reportId: report.reportId,
-                                proposalId: proposalId,
-                              );
-                              _refreshReport(report.reportId);
-                            });
-                          }
-                        : null,
+              _reportSection(
+                context.bi('ملاحظات الموظفين', 'Employee notes'),
+                Icons.sticky_note_2_outlined,
+                [
+                  CityReportOperationsPanel(
+                    key: ValueKey('notes-${report.reportId}'),
+                    reportId: report.reportId,
+                    report: report,
+                    isEmployee: true,
+                    service: _reportService,
+                    onChanged: _refreshReport,
+                    part: ReportOperationsPart.notes,
                   ),
-                  const SizedBox(height: 16),
+                ],
+                subtitle: context.bi('ملاحظات داخلية', 'Internal notes'),
+              ),
+            _reportSection(
+              context.bi('تفاصيل الموقع', 'Location details'),
+              Icons.location_on_outlined,
+              [
+                if (_isEmployee)
+                  ReportLocationPreview(report: report)
+                else
+                  ReportGeographicDetails(report: report),
+                if (_isEmployee) ...[
+                  if (CityRuntime.location) ...[
+                    if (report.reviewStatus == 'approved' &&
+                        !report.hasOfficialLocation)
+                      LocationCorrectionForm(
+                        key: ValueKey('location-${report.reportId}'),
+                        originalLatitude: report.latitude,
+                        originalLongitude: report.longitude,
+                        isPreview: false,
+                        onSubmit: (draft) => _submitLocationCorrection(
+                          widget.reportId,
+                          report,
+                          draft,
+                        ),
+                      ),
+                    if (report.reviewStatus != 'approved')
+                      Text(
+                        context.bi(
+                          'يتطلب اقتراح موقع جديد بلاغًا مقبولًا.',
+                          'An approved report is required to propose a new location.',
+                        ),
+                      ),
+                    if (report.hasOfficialLocation)
+                      Padding(
+                        padding: const EdgeInsets.all(12),
+                        child: Text(
+                          context.bi(
+                            'تم تصحيح الموقع مع الاحتفاظ بالإحداثيات الأصلية.',
+                            'The location was corrected and original coordinates preserved.',
+                          ),
+                        ),
+                      ),
+
+                    LocationProposalsPanel(
+                      key: ValueKey('location-proposals-${report.reportId}'),
+                      watch: () => _reportService.watchLocationProposals(
+                        report.reportId,
+                      ),
+                      onValidate:
+                          _reportService.trustedLocationEnabled &&
+                              !report.hasOfficialLocation &&
+                              report.reviewStatus == 'approved'
+                          ? (proposalId) async {
+                              if (!_isEmployee ||
+                                  widget.reportId != report.reportId) {
+                                throw StateError(
+                                  'Location operation unavailable.',
+                                );
+                              }
+                              await _performReportUpdate(() async {
+                                await _reportService.validateLocationCorrection(
+                                  reportId: report.reportId,
+                                  proposalId: proposalId,
+                                );
+                              });
+                            }
+                          : null,
+                      onApply:
+                          _reportService.trustedLocationEnabled &&
+                              !report.hasOfficialLocation &&
+                              report.reviewStatus == 'approved'
+                          ? (proposalId) async {
+                              if (!_isEmployee ||
+                                  widget.reportId != report.reportId) {
+                                throw StateError(
+                                  'Location operation unavailable.',
+                                );
+                              }
+                              await _performReportUpdate(() async {
+                                await _reportService.applyLocationCorrection(
+                                  reportId: report.reportId,
+                                  proposalId: proposalId,
+                                );
+                                _refreshReport(report.reportId);
+                              });
+                            }
+                          : null,
+                    ),
+                    const SizedBox(height: 16),
+                  ],
                 ],
               ],
-            ], subtitle: location.isEmpty ? 'GPS coordinates' : location),
+              subtitle: location.isEmpty
+                  ? context.bi('إحداثيات الموقع', 'GPS coordinates')
+                  : location,
+            ),
             if (CityRuntime.edits && _isEmployee)
-              _reportSection('سجل التعديلات', Icons.history, [
-                CityAuditHistoryPanel(
-                  key: ValueKey('audit-${report.reportId}'),
-                  load: () =>
-                      _reportService.loadReportAuditHistory(report.reportId),
+              _reportSection(
+                context.bi('سجل التعديلات', 'Audit history'),
+                Icons.history,
+                [
+                  CityAuditHistoryPanel(
+                    key: ValueKey('audit-${report.reportId}'),
+                    load: () =>
+                        _reportService.loadReportAuditHistory(report.reportId),
+                  ),
+                ],
+                subtitle: context.bi(
+                  'التغييرات والقرارات المسجّلة',
+                  'Recorded changes and decisions',
                 ),
-              ], subtitle: 'التغييرات والقرارات المسجّلة'),
+              ),
+
+            if (_isEmployee && awaitingReview && CityRuntime.review)
+              Card(
+                key: const Key('employee-review-actions'),
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(
+                        context.bi(
+                          'إجراءات مراجعة البلاغ',
+                          'Report review actions',
+                        ),
+                        style: const TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+
+                      ComplaintReviewForm(
+                        key: ValueKey('review-${report.reportId}'),
+                        reviewStatus: report.reviewStatus ?? 'awaiting_review',
+                        complaintStatus: report.status,
+                        initialCategory: report.officialCategory,
+                        initialPriority: report.priority,
+                        isPreview: false,
+                        onSubmit: (draft) =>
+                            _submitDecision(report.reportId, draft),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+
+            if (_isEmployee && CityRuntime.edits)
+              CityReportOperationsPanel(
+                key: ValueKey('action-${report.reportId}'),
+                reportId: report.reportId,
+                report: report,
+                isEmployee: true,
+                service: _reportService,
+                onChanged: _refreshReport,
+                part: ReportOperationsPart.action,
+              ),
           ],
         ),
       ),
@@ -544,11 +656,11 @@ class _ReportDetailsScreenState extends State<ReportDetailsScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('تفاصيل البلاغ'),
+        title: Text(context.bi('تفاصيل البلاغ', 'Report details')),
         centerTitle: true,
         actions: [
           IconButton(
-            tooltip: 'تحديث البلاغ',
+            tooltip: context.bi('تحديث البلاغ', 'Refresh report'),
             onPressed: _isUpdatingReport
                 ? null
                 : () {
@@ -572,8 +684,11 @@ class _ReportDetailsScreenState extends State<ReportDetailsScreen> {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Text(
-                    'تعذر تحميل تفاصيل البلاغ. تحقق من الاتصال وصلاحية الحساب.',
+                  Text(
+                    context.bi(
+                      'تعذر تحميل تفاصيل البلاغ. تحقق من الاتصال وصلاحية الحساب.',
+                      'Unable to load report details. Check your connection and account permissions.',
+                    ),
                   ),
                   const SizedBox(height: 12),
                   ElevatedButton.icon(
@@ -581,7 +696,7 @@ class _ReportDetailsScreenState extends State<ReportDetailsScreen> {
                       _refreshReport(widget.reportId);
                     },
                     icon: const Icon(Icons.refresh),
-                    label: const Text('إعادة المحاولة'),
+                    label: Text(context.bi('إعادة المحاولة', 'Retry')),
                   ),
                 ],
               ),
@@ -592,7 +707,9 @@ class _ReportDetailsScreenState extends State<ReportDetailsScreen> {
 
           // Empty state.
           if (report == null) {
-            return const Center(child: Text('البلاغ غير موجود.'));
+            return Center(
+              child: Text(context.bi('البلاغ غير موجود.', 'Report not found.')),
+            );
           }
 
           return ListenableBuilder(
@@ -602,8 +719,13 @@ class _ReportDetailsScreenState extends State<ReportDetailsScreen> {
               if (!_sameSession ||
                   viewer == null ||
                   (!_isEmployee && viewer.id != report.citizenId)) {
-                return const Center(
-                  child: Text('ليس لديك صلاحية لعرض البلاغ.'),
+                return Center(
+                  child: Text(
+                    context.bi(
+                      'ليس لديك صلاحية لعرض البلاغ.',
+                      'You do not have permission to view this report.',
+                    ),
+                  ),
                 );
               }
               return AbsorbPointer(
@@ -634,8 +756,11 @@ class _ImageFallback extends StatelessWidget {
         ),
         Text(
           failed
-              ? 'تعذّر تحميل الصورة. حدّث البلاغ لإعادة المحاولة.'
-              : 'لا توجد صورة مرفقة',
+              ? context.bi(
+                  'تعذّر تحميل الصورة. حدّث البلاغ لإعادة المحاولة.',
+                  'Unable to load the image. Refresh the report to retry.',
+                )
+              : context.bi('لا توجد صورة مرفقة', 'No image attached'),
         ),
       ],
     ),
