@@ -20,6 +20,31 @@ const statusColors = {
   'resolved': Colors.green,
 };
 
+// The ID is a Firestore document ID, not a private report-detail route.
+bool _validMapReportId(String id) =>
+    id.isNotEmpty &&
+    id == id.trim() &&
+    id != '.' &&
+    id != '..' &&
+    !id.contains('/') &&
+    utf8.encode(id).length <= 1500;
+
+/// Navigation target for a nearby alert; use only after session restoration.
+String reportMapLocation(String reportId) {
+  if (!_validMapReportId(reportId)) {
+    throw ArgumentError.value(reportId, 'reportId', 'Invalid map report ID');
+  }
+  return Uri(path: '/map', queryParameters: {'reportId': reportId}).toString();
+}
+
+/// Accept one valid target; malformed or duplicate parameters open the map.
+String? mapTargetReportId(Uri uri) {
+  final values = uri.queryParametersAll['reportId'];
+  if (uri.path != '/map' || values == null || values.length != 1) return null;
+  final id = values.single;
+  return _validMapReportId(id) ? id : null;
+}
+
 class MapPin {
   final String id, status, category, city, area, date;
   final LatLng point;
@@ -40,7 +65,7 @@ class MapPin {
         lat = row['latitude'],
         lon = row['longitude'];
     if (id is! String ||
-        id.trim().isEmpty ||
+        !_validMapReportId(id) ||
         status is! String ||
         !statusLabels.containsKey(status) ||
         lat is! num ||

@@ -16,11 +16,13 @@ class MapScreen extends StatefulWidget {
   final String viewerId;
   final Future<List<MapPin>> Function()? loader;
   final bool showTiles;
+  final String? targetReportId;
   const MapScreen({
     super.key,
     required this.viewerId,
     this.loader,
     this.showTiles = true,
+    this.targetReportId,
   });
   @override
   State<MapScreen> createState() => _MapScreenState();
@@ -34,6 +36,8 @@ class _MapScreenState extends State<MapScreen> {
   final _categories = <String>{};
   List<MapPin> _pins = [];
   String? _selectedId;
+  String? _pendingTargetId;
+  bool _targetUnavailable = false;
   LatLng? _myLocation, _searchedLocation;
   bool _loading = false,
       _failed = false,
@@ -57,6 +61,7 @@ class _MapScreenState extends State<MapScreen> {
   @override
   void initState() {
     super.initState();
+    _pendingTargetId = widget.targetReportId;
     _reload();
   }
 
@@ -65,6 +70,7 @@ class _MapScreenState extends State<MapScreen> {
     setState(() {
       _loading = true;
       _failed = false;
+      _targetUnavailable = false;
       _selectedId = null;
       _pins = [];
     });
@@ -72,11 +78,33 @@ class _MapScreenState extends State<MapScreen> {
       final pins =
           await (widget.loader?.call() ?? loadMap(widget.viewerId, _client));
       if (!mounted) return;
+      final targetId = _pendingTargetId;
+      final target = pins.where((p) => p.id == targetId).firstOrNull;
       setState(() {
         _pins = pins;
         _loading = false;
+        _pendingTargetId = null;
+        _targetUnavailable = targetId != null && target == null;
+        if (target != null) {
+          _visible
+            ..clear()
+            ..addAll(statusLabels.keys);
+          _categories.clear();
+          _searchController.clear();
+          _searchedLocation = null;
+          _selectedId = target.id;
+        }
       });
-      _fit();
+      if (target == null) {
+        _fit();
+      } else {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && _selectedId == target.id) {
+            _mapController.move(target.point, 16);
+          }
+        });
+        WidgetsBinding.instance.scheduleFrame();
+      }
     } catch (_) {
       if (mounted) {
         setState(() {
@@ -576,6 +604,17 @@ class _MapScreenState extends State<MapScreen> {
                 ),
               ),
               if (_loading) const LinearProgressIndicator(),
+              if (_targetUnavailable)
+                Material(
+                  color: Theme.of(context).colorScheme.surfaceContainerHighest,
+                  child: const Padding(
+                    padding: EdgeInsets.all(8),
+                    child: Text(
+                      'البلاغ المطلوب غير متاح على الخريطة',
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
+                ),
               if (_failed || (!_loading && shown.isEmpty))
                 Material(
                   color: Theme.of(context).colorScheme.surfaceContainerHighest,

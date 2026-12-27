@@ -2,13 +2,12 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../models/report_categories.dart';
 import '../../app/router.dart';
 import '../../core/config/city_runtime.dart';
 import 'city_employee_home_screen.dart';
 import '../../core/services/employee_home_service.dart';
 import '../../core/theme/app_theme.dart';
-import '../../models/report_model.dart';
+import 'widgets/home_layout.dart';
 
 class EmployeeHomeScreen extends StatefulWidget {
   const EmployeeHomeScreen({super.key});
@@ -63,186 +62,66 @@ class _EmployeeHomeScreenState extends State<EmployeeHomeScreen> {
 
             final data = snapshot.data!;
 
-            return Directionality(
-              textDirection: TextDirection.rtl,
-              child: ListView(
-                padding: const EdgeInsets.all(16),
-                children: [
-                  Row(
-                    children: [
-                      const CircleAvatar(
-                        radius: 22,
-                        backgroundColor: Color(0xFFE3EEF3),
-                        child: Icon(Icons.person, color: Color(0xFF1E4D5C)),
-                      ),
-                      const Spacer(),
-                      IconButton(
-                        onPressed: () => context.go('/profile'),
-                        icon: const Icon(Icons.account_circle_outlined),
-                        tooltip: 'الملف الشخصي',
-                      ),
-                    ],
+            return HomeLayout(
+              children: [
+                HomeHeader(
+                  title: 'لوحة الموظف',
+                  subtitle: 'لوحة موظف البلدية: ${data.municipalityId}',
+                  onProfile: () => context.go('/profile'),
+                ),
+                HomePanel(
+                  title: 'ملخص البلاغات',
+                  actionLabel: 'عرض الكل',
+                  onAction: () => context.go('/reports'),
+                  child: HomeStatGrid(items: [
+                    HomeStat(
+                      value: data.pendingCount, label: 'بلاغات جديدة',
+                      icon: Icons.description_outlined, color: AppColors.newFg,
+                      background: AppColors.newBg,
+                    ),
+                    HomeStat(
+                      value: data.inProgressCount, label: 'قيد المعالجة',
+                      icon: Icons.schedule, color: const Color(0xFF8A5800),
+                      background: AppColors.progressBg,
+                    ),
+                    HomeStat(
+                      value: data.resolvedCount, label: 'مكتملة',
+                      icon: Icons.check_circle_outline, color: const Color(0xFF166534),
+                      background: AppColors.doneBg,
+                    ),
+                  ]),
+                ),
+                HomeColumns(
+                  first: HomePanel(
+                    title: 'أحدث البلاغات',
+                    child: data.latestReports.isEmpty
+                        ? const Text('لا توجد بلاغات لهذه البلدية حالياً')
+                        : Column(
+                            children: [
+                              for (final report in data.latestReports) ...[
+                                HomeReportRow(
+                                  report: report,
+                                  status: report.normalizedStatus,
+                                  onTap: () => context.go('/reports'),
+                                ),
+                                if (report != data.latestReports.last) const SizedBox(height: 8),
+                              ],
+                            ],
+                          ),
                   ),
-                  const SizedBox(height: 12),
-                  const Text(
-                    'مرحباً بك في رصد!',
-                    style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    'لوحة موظف البلدية: ${data.municipalityId}',
-                    style: const TextStyle(
-                      color: AppColors.muted,
-                      fontSize: 14,
+                  second: HomePanel(
+                    title: 'إدارة البلاغات',
+                    child: HomeAction(
+                      title: 'عرض الخريطة',
+                      icon: Icons.map_outlined,
+                      onTap: () => context.go('/map'),
                     ),
                   ),
-                  const SizedBox(height: 22),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: _statCard(
-                          value: data.pendingCount,
-                          label: 'بلاغات جديدة',
-                          icon: Icons.description_outlined,
-                          background: AppColors.newBg,
-                          foreground: AppColors.newFg,
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: _statCard(
-                          value: data.inProgressCount,
-                          label: 'قيد المعالجة',
-                          icon: Icons.schedule,
-                          background: AppColors.progressBg,
-                          foreground: AppColors.progressFg,
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: _statCard(
-                          value: data.resolvedCount,
-                          label: 'مكتملة',
-                          icon: Icons.check_circle_outline,
-                          background: AppColors.doneBg,
-                          foreground: AppColors.doneFg,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 20),
-                  FilledButton.icon(
-                    onPressed: () => context.go('/map'),
-                    icon: const Icon(Icons.map_outlined),
-                    label: const Text('عرض الخريطة'),
-                  ),
-                  const SizedBox(height: 24),
-                  Row(
-                    children: [
-                      const Text(
-                        'أحدث البلاغات',
-                        style: TextStyle(
-                          fontSize: 17,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                      const Spacer(),
-                      TextButton(
-                        onPressed: () => context.go('/reports'),
-                        child: const Text('عرض الكل'),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  if (data.latestReports.isEmpty)
-                    Container(
-                      padding: const EdgeInsets.all(24),
-                      decoration: BoxDecoration(
-                        color: AppColors.primarySoft,
-                        borderRadius: BorderRadius.circular(16),
-                      ),
-                      child: const Center(
-                        child: Text(
-                          'لا توجد بلاغات لهذه البلدية حالياً',
-                          textAlign: TextAlign.center,
-                        ),
-                      ),
-                    )
-                  else
-                    for (final report in data.latestReports)
-                      _reportCard(report),
-                ],
-              ),
+                ),
+              ],
             );
           },
         ),
-      ),
-    );
-  }
-
-  Widget _statCard({
-    required int value,
-    required String label,
-    required IconData icon,
-    required Color background,
-    required Color foreground,
-  }) {
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 18, horizontal: 8),
-      decoration: BoxDecoration(
-        color: background,
-        borderRadius: BorderRadius.circular(16),
-      ),
-      child: Column(
-        children: [
-          Icon(icon, color: foreground, size: 26),
-          const SizedBox(height: 8),
-          Text(
-            '$value',
-            style: TextStyle(
-              fontSize: 25,
-              fontWeight: FontWeight.w800,
-              color: foreground,
-            ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            label,
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.w600,
-              color: foreground,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _reportCard(ReportModel report) {
-    return Card(
-      margin: const EdgeInsets.only(bottom: 10),
-      child: ListTile(
-        leading: Icon(
-          ReportCategories.icon(report.displayCategory),
-          color: AppColors.primary,
-        ),
-        title: Text(
-          ReportCategories.label(report.displayCategory),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-        ),
-        subtitle: Text(
-          report.description,
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-        ),
-        trailing: Text(
-          report.status,
-          style: const TextStyle(color: AppColors.muted, fontSize: 12),
-        ),
-        onTap: () => context.go('/reports'),
       ),
     );
   }

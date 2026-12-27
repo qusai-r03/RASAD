@@ -5,7 +5,7 @@ from typing import get_args
 from backend.ai.schemas import Category
 from backend.reports.categories import VALID_CATEGORIES, READABLE_CATEGORIES
 from backend.reports.proximity import (
-    Point, SavedPlace, distance_m, format_distance, nearby_reports,
+    Point, SavedPlace, distance_m, format_distance, nearby_reports, match_approved_report,
 )
 
 
@@ -92,6 +92,61 @@ class ProximityTests(unittest.TestCase):
             match = nearby_reports("u", [report(450, accuracy=accuracy)], saved)[0]
             self.assertIs(match.boundary_uncertain, expected)
         self.assertFalse(nearby_reports("u", [report(501, accuracy=150)], saved))
+
+    def test_invalid_official_pair_never_falls_back_to_old_point(self):
+        for correction in (
+            {"officialLatitude": 0},
+            {"officialLongitude": 0},
+            {"officialLatitude": 91, "officialLongitude": 0},
+            {"officialLatitude": 0, "officialLongitude": math.nan},
+        ):
+            with self.subTest(correction=correction):
+                self.assertFalse(nearby_reports("u", [report(0, **correction)], [place()]))
+                self.assertEqual(match_approved_report(
+                    report(0, status="pending", **correction), [place()]), {})
+
+    def test_invalid_accuracy_does_not_establish_certainty(self):
+        saved = [place(point=Point(0, 0, 2))]
+        for accuracy in (-1, True, math.nan, math.inf, "7"):
+            with self.subTest(accuracy=accuracy):
+                original = nearby_reports("u", [report(450, accuracy=accuracy)], saved)
+                corrected = nearby_reports("u", [report(
+                    900, officialLatitude=0, officialLongitude=0,
+                    officialAccuracy=accuracy, accuracy=1)], saved)
+                self.assertIsNone(original[0].boundary_uncertain)
+                self.assertIsNone(corrected[0].boundary_uncertain)
+
+    def test_approval_candidates_one_nearest_place_per_owner(self):
+        places = [
+            place("farther", point=Point(.003, 0)),
+            place("b", point=Point(0, 0)),
+            place("a", point=Point(0, 0)),
+            place("disabled", enabled=False),
+            place("school", owner_id="v"),
+            place("far", owner_id="w", point=Point(1, 0)),
+            place("off", owner_id="z", enabled=False),
+        ]
+        row = report(0, status="pending")
+        result = match_approved_report(row, places)
+        self.assertEqual(list(result), ["u", "v"])
+        self.assertEqual(result["u"].place_id, "a")
+        self.assertEqual(result["v"].place_id, "school")
+        self.assertEqual(result["u"].report_id, "r")
+        self.assertEqual(result, match_approved_report(row, reversed(places)))
+
+    def test_approval_candidate_radius_and_status(self):
+        for distance, expected in [(499.99, True), (500, True), (500.01, False)]:
+            with self.subTest(distance=distance):
+                self.assertEqual(bool(match_approved_report(
+                    report(distance, status="In Progress"), [place()])), expected)
+        for review in ("rejected", "awaiting_review", None):
+            self.assertEqual(match_approved_report(
+                report(status="pending", reviewStatus=review), [place()]), {})
+        for status in ("resolved", "unknown", None):
+            self.assertEqual(match_approved_report(report(status=status), [place()]), {})
+        self.assertEqual(match_approved_report(report(status="pending", reportId=""), [place()]), {})
+        with self.assertRaises(ValueError):
+            match_approved_report(report(status="pending"), [dict()])
 
     def test_category_contract(self):
         self.assertEqual(VALID_CATEGORIES, set(get_args(Category)) - {"unknown"})

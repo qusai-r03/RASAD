@@ -13,6 +13,7 @@ import '../core/services/local_report_submission_service.dart';
 import '../shared/widgets/employee_shell.dart';
 import '../features/profile/profile_screen.dart';
 import '../features/map/map_screen.dart';
+import '../features/map/shared_map.dart';
 import '../features/map/route_check.dart';
 import '../features/map/route_check_screen.dart';
 import '../features/complaints/screens/reports_screen.dart';
@@ -171,7 +172,12 @@ final GoRouter appRouter = GoRouter(
               );
             }
 
-            return MapScreen(key: ValueKey(viewerId), viewerId: viewerId);
+            final targetReportId = mapTargetReportId(state.uri);
+            return MapScreen(
+              key: ValueKey((viewerId, targetReportId)),
+              viewerId: viewerId,
+              targetReportId: targetReportId,
+            );
           },
         ),
 
