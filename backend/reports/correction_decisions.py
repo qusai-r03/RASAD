@@ -2,6 +2,7 @@
 
 from datetime import datetime
 
+from backend.alerts.events import enqueue
 from fastapi import HTTPException
 from firebase_admin import firestore
 from google.api_core.exceptions import AlreadyExists
@@ -251,6 +252,7 @@ def apply_decision(
 
     if report_update:
         transaction.update(report_ref, report_update)
+        enqueue(transaction, db, report_id, "reopened")
 
     transaction.create(audit_ref, audit)
 

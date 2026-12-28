@@ -1,4 +1,5 @@
-﻿from fastapi import HTTPException
+﻿from backend.alerts.events import enqueue
+from fastapi import HTTPException
 from firebase_admin import firestore
 
 from backend.reports.employee_authorization import (
@@ -217,6 +218,7 @@ def review_complaint(
 
         transaction.update(reference, changes)
         transaction.create(audit_reference, audit)
+        enqueue(transaction, db, report_id, decision)
 
         return {
             "success": True,

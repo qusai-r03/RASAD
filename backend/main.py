@@ -1,3 +1,4 @@
+import asyncio
 import os
 from contextlib import asynccontextmanager
 
@@ -5,6 +6,8 @@ import firebase_admin
 from firebase_admin import credentials, firestore
 from fastapi import FastAPI
 
+from backend.alerts.events import worker
+from backend.alerts.routes import router as alerts_router
 from backend.cors import configure_cors
 from backend.auth.routes import router as auth_router
 from backend.auth.session import router as session_router
@@ -64,7 +67,12 @@ async def lifespan(app: FastAPI):
     print("RASD Firebase connected")
     print("Government Firebase connected")
 
-    yield
+    task = asyncio.create_task(worker(rasd_db))
+    try:
+        yield
+    finally:
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
 
 
 app = FastAPI(
@@ -76,6 +84,7 @@ app = FastAPI(
 configure_cors(app)
 
 app.include_router(auth_router)
+app.include_router(alerts_router)
 app.include_router(shared_map_router)
 app.include_router(routing_router)
 app.include_router(session_router)
