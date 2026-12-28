@@ -43,7 +43,7 @@ void main() {
     await tester.pumpWidget(MaterialApp.router(routerConfig: router));
     await tester.pumpAndSettle();
 
-    final shortcut = find.widgetWithText(FilledButton, 'فحص الطريق');
+    final shortcut = find.text('فحص الطريق');
     await tester.scrollUntilVisible(shortcut, 150);
     await tester.tap(shortcut);
     await tester.pumpAndSettle();

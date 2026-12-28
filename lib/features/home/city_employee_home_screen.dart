@@ -160,11 +160,11 @@ class _CityEmployeeHomeScreenState extends State<CityEmployeeHomeScreen> {
                           ],
                         ),
                 ),
-                second: Container(
-                  decoration: BoxDecoration(
-                    color: Colors.white,
+                second: Material(
+                  color: Colors.white,
+                  shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(18),
-                    border: Border.all(color: AppColors.border),
+                    side: const BorderSide(color: AppColors.border),
                   ),
                   child: Theme(
                     data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
