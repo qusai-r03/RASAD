@@ -300,6 +300,7 @@ class DecisionTests(unittest.TestCase):
         db.collection.side_effect = {
             "employees": employees,
             "reports": reports,
+            "reportAlertJobs": MagicMock(),
         }.__getitem__
 
         profile = employees.document.return_value.get.return_value

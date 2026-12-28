@@ -1,5 +1,6 @@
 ﻿from datetime import datetime
 
+from backend.alerts.events import enqueue
 from fastapi import HTTPException
 from firebase_admin import firestore
 
@@ -198,6 +199,8 @@ def apply_edit(
     )
 
     transaction.create(audit_ref, event)
+    if field == "status":
+        enqueue(transaction, db, report_id, value)
 
     return {
         "success": True,
