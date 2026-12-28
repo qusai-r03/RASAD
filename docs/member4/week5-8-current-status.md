@@ -1,8 +1,9 @@
 # Member 4 — Week 5–8 status and acceptance record
 
-Date: 2026-12-28
+Date: 2026-12-29
 Branch: `RASAD-mohammad-week7-8`
-Status: implementation scaffold and evidence review; end-to-end acceptance is not complete.
+Status: client implementation and offline verification complete; shared backend
+contracts and end-to-end acceptance remain blocked.
 
 ## AI evaluation
 
@@ -33,14 +34,13 @@ near-total obstruction or a clear major hazard. Unknown or insufficient
 evidence is ungraded. This is a visible-severity proxy, not official municipal
 priority.
 
-## FCM implementation review
+## FCM implementation and integration blockers
 
-Current local changes add `firebase_messaging: ^17.2.0`, Android 13+
-`POST_NOTIFICATIONS`, disabled automatic messaging initialization, and Android
-Firebase Installation ID support. `lib/core/services/fcm_service.dart` exposes
-foreground/opened streams, initial-message lookup, explicit permission,
-registration and unregistration using the current FID API. `README.md` records
-that the backend must store FIDs and use the Admin SDK `fid` target.
+The FCM foundation is in local commit `0429638`. It adds
+`firebase_messaging: ^17.2.0`, Android 13+ `POST_NOTIFICATIONS`, disabled
+automatic messaging initialization, and Firebase Installation ID support.
+`lib/core/services/fcm_service.dart` exposes foreground/opened streams,
+initial-message lookup, explicit permission, registration and unregistration.
 
 The app now subscribes to opened messages and initial launch messages. It
 queues a validated `report_update` or `nearby_alert` target until the restored
@@ -48,49 +48,60 @@ session is ready, then routes to the report detail or the existing targeted
 shared map helper. Foreground notification payloads show an in-app SnackBar;
 its View action uses the same validated routing path.
 
-This is still not a verified working end-to-end delivery integration. A
-repository review found no backend endpoint or schema for registering,
-updating, or removing FIDs, and no agreed client preference contract. Do not
-persist FIDs in client-owned preferences or invent a second storage path;
-backend-owned persistence is blocked until the backend owner defines an
-authenticated endpoint, account binding/ownership, authorization, and removal
-semantics. The app currently does not consume the registration streams or
-bind registration to sign-in/sign-out.
+This is not a verified end-to-end delivery integration. The app does not yet
+consume the FID streams or bind registration to sign-in/sign-out. The backend
+has no endpoint or schema for registering, updating, or removing FIDs; it also
+has no notification-preferences API or delivery enforcement. Firestore rules
+deny direct client writes to account profiles, and the existing authentication
+service can resolve UID/role from a verified Firebase token. Do not persist
+FIDs in client-owned preferences or invent parallel storage.
 
-The local payload contract currently expects `type` to be `report_update` or
-`nearby_alert` and a `reportId`; confirm those names with the backend/UI owners.
-FID sending support also needs confirmation against the team's installed Admin
-SDK version before backend implementation. Real-device delivery remains open.
+The client currently expects `type` to be `report_update` or `nearby_alert`
+and a valid `reportId`; these values are not yet approved as a shared payload
+contract. It derives routes and ignores a supplied `destination`. See
+`notification-contract.md` for the observed payload behavior and the exact
+backend/UI decisions required. Real-device delivery remains open.
+
+## Acceptance state
+
+- **Implemented:** FCM client scaffold, validated payload-to-route mapping,
+  foreground message action, and deferred tap routing until session restore.
+- **Tested:** Flutter analysis/full tests and offline AI service, route,
+  evaluator, and report tests; exact results follow.
+- **Integration pending:** Authenticated backend FID lifecycle, notification
+  preferences, and backend/UI approval of payload types and destinations.
+- **Requires physical device:** Android permission prompt, FID registration,
+  actual message delivery, and foreground/background/terminated tap flows.
+- **Blocked by external dependencies:** Backend/UI contract decisions, Android
+  SDK/device availability, and an approved dataset/key/quota for live Gemini.
 
 ## Verification attempted
 
 | Check | Result |
 |---|---|
-| Git branch/status | Confirmed `mohammad-week7-8`; existing local edits preserved |
+| Git branch/status | Confirmed `RASAD-mohammad-week7-8`; generated Linux/Windows registrant files remain modified locally and are excluded |
 | `git diff --check` | No whitespace errors; Git reports LF-to-CRLF notices for generated platform files |
-| `flutter analyze` | Passed with no issues after notification routing changes |
-| `flutter test` | 796 passed |
-| Focused notification destination + shared map tests | 13 passed |
-| `py -3 -m unittest backend.ai.test_evaluation_report -v` | 5 passed |
-| `py -3 -m unittest backend.ai.test_evaluation -v` | Blocked: missing `Pillow` (`ModuleNotFoundError`) |
-| Live Gemini / FastAPI | Not run: no approved independent dataset/confirmed live endpoint and quota evidence in this session |
-| Real Android FCM | Not run: no device-delivery evidence captured |
+| `flutter analyze` | Passed; no issues found |
+| `flutter test` | 797 passed, 0 failed |
+| Focused notification destination tests | 6 passed, 0 failed |
+| Offline AI service/routes/evaluation/report tests | 48 passed, 0 failed in a temporary Python 3.12 environment |
+| Live Gemini | Not run: no `GEMINI_API_KEY`, hosted-AI flag unset, and no approved independent dataset/quota evidence |
+| Android Firebase configuration | Google Services file exists and matches the Android application ID |
+| Real Android FCM | Not run: no Android SDK, `adb`, device, or emulator; Flutter exposes desktop/browser devices only |
 
 ## Integration acceptance still required
 
-- Run `flutter analyze` and the complete Flutter suite and preserve exact output.
-- Run the evaluator's unit tests with the project's Python environment.
-- Wire FCM registration and message streams into authenticated account lifecycle;
-  remove the old account's registration on sign-out/account switch and handle
-  registration changes.
-- Confirm backend FID storage, authorization, deduplication, and status/nearby
-  payload contracts with the responsible member.
-- Validate notification settings and navigation (report detail and targeted
-  map) with the UI owner, including cold start after auth restoration.
+- Agree an authenticated FID endpoint and backend-owned multi-device storage,
+  including account-switch/logout, registration changes, reinstall, and
+  account-deletion behavior.
+- Agree preference categories, user/role applicability, storage, and delivery
+  enforcement with backend/UI owners.
+- Approve payload fields/type strings with backend/UI owners and validate
+  report-detail/map navigation on a cold start after auth restoration.
 - Run the independently labeled Gemini pilot within provider quotas and publish
   metrics only from recorded live results.
 - Run the integrated flows on a real Android device and attach screenshots/logs
   as evidence. No APK/demo build or real notification evidence is claimed here.
 
-The FCM foundation is preserved in local commit `0429638`. No merge, reset,
-or clean was performed during this handoff.
+The FCM foundation is preserved in commit `0429638`; the current branch head
+before this update is `65be4b4`. No merge, reset, or clean was performed.

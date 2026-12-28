@@ -18,15 +18,27 @@ samples, guidance on mobile development, and a full API reference.
 
 ## FCM Backend integration
 
-The Android client registers explicitly with `FcmService.register()`. Store IDs
-received from `registeredFids` as Firebase Installation IDs (FIDs), and remove
-them when received from `unregisteredFids`. Do not store them as legacy FCM
-registration tokens. Send to a device using the Firebase Admin SDK's `fid`
-target, for example:
+The Android client has an FCM registration scaffold. `FcmService.register()`
+explicitly registers the app instance; `registeredFids` and `unregisteredFids`
+expose Firebase Installation ID (FID) lifecycle events. FIDs are not persisted
+by the client, and this repository does not yet contain a backend registration
+endpoint or notification-preferences contract.
+
+Before integration, the backend must define an authenticated endpoint that
+derives the account UID from a verified Firebase ID token rather than trusting
+a client-supplied UID. It must define multi-device upsert/removal, account
+switch/logout, reinstall, and account-deletion behavior. Do not write FIDs to
+client preferences or directly to Firestore user profiles. See
+`docs/member4/notification-contract.md` for current behavior and integration
+decisions still requiring owner approval.
+
+After that contract is approved, send to a device using the Firebase Admin
+SDK's FID target. This illustrates the current Flutter route fields only; it
+is not an approved production payload contract:
 
 ```python
 message = messaging.Message(
-    data={"type": "report_update"},
+    data={"type": "report_update", "reportId": validated_report_id},
     fid=fid,
 )
 messaging.send(message)

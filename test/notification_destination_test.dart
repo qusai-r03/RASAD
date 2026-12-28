@@ -73,4 +73,17 @@ void main() {
       isNull,
     );
   });
+
+  test('route is derived from validated fields, not optional payload data', () {
+    expect(
+      notificationDestination({
+        'type': 'report_update',
+        'reportId': 'abc123',
+        'destination': '/admin',
+        'notificationId': 'notification-1',
+        'additionalData': {'screen': '/admin'},
+      }),
+      '/reports/abc123',
+    );
+  });
 }

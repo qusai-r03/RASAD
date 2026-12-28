@@ -1,6 +1,6 @@
 import '../../features/map/shared_map.dart';
 
-/// Resolve the two notification types agreed with the backend to app routes.
+/// Resolve the notification types currently handled by the app to routes.
 String? notificationDestination(Map<String, dynamic> data) {
   final reportId = data['reportId'];
   if (reportId is! String || !isValidMapReportId(reportId)) {
