@@ -47,9 +47,15 @@ void main() {
       await t.tap(button);
       await t.pumpAndSettle();
       expect(find.byType(RouteCheckScreen), findsOneWidget);
-      await t.pageBack();
+      final back = find.descendant(
+        of: find.byType(RouteCheckScreen),
+        matching: find.byType(BackButton),
+      );
+      expect(back, findsOneWidget);
+      await t.tap(back);
       await t.pumpAndSettle();
       expect(find.byType(RouteCheckScreen), findsNothing);
+      expect(find.byType(MapScreen), findsOneWidget);
     }
   });
   test('distance to middle, end caps and repeated points', () {
