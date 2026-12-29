@@ -207,7 +207,7 @@ class ApiNotifications implements NotificationsRepository {
       final page = await api._request(
         'GET',
         'notifications',
-        query: {'limit': '100', if (after != null) 'after': after},
+        query: {'limit': '100', 'after': ?after},
       );
       for (final row in (page['items'] as List).cast<_Json>()) {
         final item = _parse(row);

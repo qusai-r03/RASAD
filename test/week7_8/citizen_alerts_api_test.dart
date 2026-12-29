@@ -44,14 +44,16 @@ void main() {
     final places = ApiSavedPlaces(
       api((r) {
         calls.add('${r.method} ${r.url.path}');
-        if (r.method == 'GET')
+        if (r.method == 'GET') {
           return reply({
             'items': [
               {'id': id, ...place},
             ],
           });
-        if (r.method != 'DELETE')
+        }
+        if (r.method != 'DELETE') {
           expect(jsonDecode(utf8.decode(r.bodyBytes)), place);
+        }
         return reply({'id': id}, r.method == 'POST' ? 201 : 200);
       }),
     );
@@ -70,8 +72,9 @@ void main() {
   test('settings preserve both switches', () async {
     final client = api((r) {
       expect(r.url.path, '/me/notification-settings');
-      if (r.method == 'GET')
+      if (r.method == 'GET') {
         return reply({'reportUpdates': true, 'nearbyAlerts': false});
+      }
       expect(r.method, 'PUT');
       return reply(jsonDecode(r.body));
     });
