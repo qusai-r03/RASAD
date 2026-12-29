@@ -11,6 +11,7 @@ import '../core/config/city_runtime.dart';
 import '../core/services/report_submission_service.dart';
 import '../core/services/local_report_submission_service.dart';
 import '../shared/widgets/employee_shell.dart';
+import '../features/alerts/citizen_alerts.dart';
 import '../features/profile/profile_screen.dart';
 import '../features/map/map_screen.dart';
 import '../features/map/shared_map.dart';
@@ -166,7 +167,11 @@ final GoRouter appRouter = GoRouter(
           return const Scaffold();
         }
 
-        return NotificationSettingsScreen(key: ValueKey(uid), citizenId: uid);
+        return NotificationSettingsScreen(
+          key: ValueKey(uid),
+          citizenId: uid,
+          api: CitizenAlerts.forUser(roleService, uid),
+        );
       },
     ),
 

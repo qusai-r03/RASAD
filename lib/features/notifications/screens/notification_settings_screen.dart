@@ -4,10 +4,18 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../../core/l10n/ui_language.dart';
 import '../../../core/theme/app_theme.dart';
 
+import '../../alerts/citizen_alerts.dart';
+
 class NotificationSettingsScreen extends StatefulWidget {
   final String citizenId;
 
-  const NotificationSettingsScreen({super.key, required this.citizenId});
+  final CitizenAlerts? api;
+
+  const NotificationSettingsScreen({
+    super.key,
+    required this.citizenId,
+    this.api,
+  });
 
   @override
   State<NotificationSettingsScreen> createState() =>
@@ -38,6 +46,16 @@ class _NotificationSettingsScreenState
     });
 
     try {
+      final api = widget.api;
+      if (api != null) {
+        final settings = await api.settings();
+        if (!mounted) return;
+        setState(() {
+          _reportUpdates = settings.reportUpdates;
+          _nearbyAlerts = settings.nearbyAlerts;
+        });
+        return;
+      }
       final prefs = await SharedPreferences.getInstance();
 
       if (!mounted) return;
@@ -63,6 +81,19 @@ class _NotificationSettingsScreenState
     setState(() => _saving = true);
 
     try {
+      final api = widget.api;
+      if (api != null) {
+        final settings = await api.settings((
+          reportUpdates: name == 'report_updates' ? value : _reportUpdates,
+          nearbyAlerts: name == 'nearby_alerts' ? value : _nearbyAlerts,
+        ));
+        if (!mounted) return;
+        setState(() {
+          _reportUpdates = settings.reportUpdates;
+          _nearbyAlerts = settings.nearbyAlerts;
+        });
+        return;
+      }
       final prefs = await SharedPreferences.getInstance();
       final saved = await prefs.setBool(_key(name), value);
 
@@ -175,10 +206,15 @@ class _NotificationSettingsScreenState
                 ),
                 const SizedBox(height: 16),
                 Text(
-                  context.bi(
-                    'تُحفظ التفضيلات على هذا الجهاز. لم يتم ربط خدمة إرسال الإشعارات بعد.',
-                    'Preferences are saved on this device. Notification delivery is not connected yet.',
-                  ),
+                  widget.api != null
+                      ? context.bi(
+                          'تُحفظ التفضيلات في حسابك وتتحكم بإشعارات التطبيق.',
+                          'These preferences control your in-app inbox across devices.',
+                        )
+                      : context.bi(
+                          'تُحفظ التفضيلات على هذا الجهاز. لم يتم ربط خدمة إرسال الإشعارات بعد.',
+                          'Preferences are saved on this device. Notification delivery is not connected yet.',
+                        ),
                   style: const TextStyle(color: AppColors.muted),
                 ),
               ],

@@ -3,50 +3,12 @@ import 'package:flutter/material.dart';
 
 import '../../saved_places/saved_places_preview.dart';
 import '../../saved_places/screens/saved_places_page.dart';
-import '../../saved_places/screens/saved_place_editor_screen.dart';
+import '../../../app/router.dart';
+import '../../alerts/citizen_alerts.dart';
 import '../../notifications/screens/notifications_page.dart';
-import '../../notifications/screens/notifications_screen.dart';
 
 const _previewEnabled =
     kDebugMode && bool.fromEnvironment('ENABLE_WEEK78_PREVIEW');
-
-class PendingSavedPlacesRepository implements SavedPlacesRepository {
-  const PendingSavedPlacesRepository();
-
-  @override
-  Future<List<SavedPlaceRecord>> load() async {
-    throw StateError('Saved places backend is not connected');
-  }
-
-  @override
-  Future<void> add(SavedPlaceDraft draft) async {
-    throw StateError('Saved places backend is not connected');
-  }
-
-  @override
-  Future<void> update(String id, SavedPlaceDraft draft) async {
-    throw StateError('Saved places backend is not connected');
-  }
-
-  @override
-  Future<void> delete(String id) async {
-    throw StateError('Saved places backend is not connected');
-  }
-}
-
-class PendingNotificationsRepository implements NotificationsRepository {
-  const PendingNotificationsRepository();
-
-  @override
-  Future<List<RasdNotificationViewData>> load() async {
-    throw StateError('Notifications backend is not connected');
-  }
-
-  @override
-  Future<void> markAsRead(String notificationId) async {
-    throw StateError('Notifications backend is not connected');
-  }
-}
 
 class Week78SavedPlacesPage extends StatefulWidget {
   final bool isArabic;
@@ -60,7 +22,12 @@ class Week78SavedPlacesPage extends StatefulWidget {
 class _Week78SavedPlacesPageState extends State<Week78SavedPlacesPage> {
   late final SavedPlacesRepository _repository = _previewEnabled
       ? PreviewSavedPlacesRepository()
-      : const PendingSavedPlacesRepository();
+      : ApiSavedPlaces(
+          CitizenAlerts.forUser(
+            roleService,
+            roleService.getCurrentUser()?.id ?? '',
+          ),
+        );
 
   @override
   Widget build(BuildContext context) {
@@ -92,7 +59,11 @@ class Week78NotificationsPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return NotificationsPage(
-      repository: const PendingNotificationsRepository(),
+      key: ValueKey((citizenId, isArabic)),
+      repository: ApiNotifications(
+        CitizenAlerts.forUser(roleService, citizenId),
+        arabic: isArabic,
+      ),
       citizenId: citizenId,
       isArabic: isArabic,
     );

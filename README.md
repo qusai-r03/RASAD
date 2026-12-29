@@ -32,7 +32,13 @@ URLs. See [alert APIs](docs/member2/saved-places-and-alerts.md) for the
 authenticated saved places, preferences and inbox endpoints. The Member 4
 handoff documents reflect the source branch before integration.
 
-Remaining work includes connecting the Flutter repositories and settings,
-binding device registrations to verified sessions and removing them on
-sign-out, and sending eligible notifications from the backend. Verify push
-delivery on Android in foreground, background and cold-start scenarios.
+The citizen routes use the authenticated /me APIs for saved places, inbox
+and notification preferences. The home panel reloads after returning from
+saved places or the inbox. Run without ENABLE_WEEK78_PREVIEW and use the
+hosted Firebase project. The backend must include the alert routes and
+allow the web origin and PUT/DELETE preflights. Server settings are authoritative.
+Existing device-only preferences are not uploaded automatically.
+
+Remaining work includes binding device registrations to verified sessions,
+removing them on sign-out, and sending eligible notifications from the backend.
+Verify push delivery on Android in foreground, background and cold-start scenarios.

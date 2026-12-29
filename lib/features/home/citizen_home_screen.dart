@@ -5,6 +5,9 @@ import '../../core/l10n/ui_language.dart';
 import 'package:go_router/go_router.dart';
 
 import '../map/route_check.dart';
+import '../map/shared_map.dart';
+import '../alerts/citizen_alerts.dart';
+import '../notifications/screens/notifications_screen.dart';
 import '../../app/router.dart';
 import '../../core/services/report_submission_service.dart';
 import '../../core/services/local_report_submission_service.dart';
@@ -15,6 +18,12 @@ import '../../shared/widgets/rasd_logo.dart';
 import '../../shared/widgets/widgets.dart';
 import 'widgets/home_layout.dart';
 import 'widgets/nearby_alerts_panel.dart';
+
+typedef _AlertSummary = ({
+  int places,
+  int unread,
+  RasdNotificationViewData? latest,
+});
 
 class CitizenHomeScreen extends StatefulWidget {
   const CitizenHomeScreen({super.key, this.homeData});
@@ -40,6 +49,87 @@ class _CitizenHomeScreenState extends State<CitizenHomeScreen> {
     _homeData = uid == null
         ? Future.error(StateError('Citizen not authenticated'))
         : CitizenHomeService().load(uid);
+  }
+
+  Future<_AlertSummary>? _summary;
+  String? _owner;
+  bool? _arabic;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final uid = roleService.getCurrentUser()?.id;
+    final arabic = context.isArabic;
+    if (uid == _owner && arabic == _arabic) return;
+    _owner = uid;
+    _arabic = arabic;
+    _summary = null;
+  }
+
+  Future<_AlertSummary> _loadSummary(String uid, bool arabic) async {
+    final api = CitizenAlerts.forUser(roleService, uid);
+    final (places, inbox) = await (
+      ApiSavedPlaces(api).load(),
+      ApiNotifications(api, arabic: arabic).load(),
+    ).wait;
+    return (
+      places: places.length,
+      unread: inbox.where((item) => !item.isRead).length,
+      latest: inbox
+          .where((item) => item.type == RasdNotificationType.nearbyReport)
+          .firstOrNull,
+    );
+  }
+
+  Future<void> _openPage(String path) async {
+    await context.push<void>(path);
+    if (mounted) setState(() => _summary = null);
+  }
+
+  Future<void> _openNearby(RasdNotificationViewData alert) async {
+    final user = roleService.getCurrentUser();
+    if (user == null || user.id != _owner) return;
+    try {
+      if (!alert.isRead) {
+        await ApiNotifications(
+          CitizenAlerts.forUser(roleService, user.id),
+          arabic: context.isArabic,
+        ).markAsRead(alert.id);
+      }
+      if (!mounted || !identical(user, roleService.getCurrentUser())) return;
+      context.go(reportMapLocation(alert.reportId));
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(context.bi('تعذر فتح التنبيه', 'Unable to open alert')),
+        ),
+      );
+    }
+  }
+
+  Widget _alerts() {
+    final uid = _owner;
+    if (uid != null &&
+        widget.homeData == null &&
+        !const bool.fromEnvironment('ENABLE_WEEK78_PREVIEW')) {
+      _summary ??= _loadSummary(uid, context.isArabic);
+    }
+    return FutureBuilder<_AlertSummary>(
+      key: ValueKey((uid, _arabic)),
+      future: _summary,
+      builder: (context, snapshot) => NearbyAlertsPanel(
+        savedPlacesCount: snapshot.data?.places,
+        unreadCount: snapshot.data?.unread,
+        latestNearbyAlert: snapshot.data?.latest,
+        isLoading: snapshot.connectionState == ConnectionState.waiting,
+        hasError: snapshot.hasError || _summary == null,
+        isArabic: context.isArabic,
+        onOpenSavedPlaces: () => _openPage('/saved-places'),
+        onOpenNotifications: () => _openPage('/notifications'),
+        onOpenAlert: _openNearby,
+      ),
+    );
   }
 
   void _comingSoon() => showSoon(context);
@@ -104,7 +194,7 @@ class _CitizenHomeScreenState extends State<CitizenHomeScreen> {
                       Icons.notifications_none,
                       color: AppColors.primary,
                     ),
-                    onPressed: () => context.push('/notifications'),
+                    onPressed: () => _openPage('/notifications'),
                   ),
                 ],
               ),
@@ -144,15 +234,7 @@ class _CitizenHomeScreenState extends State<CitizenHomeScreen> {
                   ),
                 ),
               ),
-              NearbyAlertsPanel(
-                savedPlacesCount: null,
-                unreadCount: null,
-                hasError: true,
-                isArabic: context.isArabic,
-                onOpenSavedPlaces: () => context.push('/saved-places'),
-                onOpenNotifications: () => context.push('/notifications'),
-                onOpenAlert: (alert) => context.push('/notifications'),
-              ),
+              _alerts(),
               HomeColumns(
                 first: HomePanel(
                   title: context.bi('الخريطة والطريق', 'Map and route'),

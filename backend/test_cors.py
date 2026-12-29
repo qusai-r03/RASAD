@@ -49,11 +49,18 @@ class CorsTests(unittest.TestCase):
 
     def test_allowed_browser_preflight(self):
         with self.client(self.origin) as client:
-            for method in ("GET", "POST", "PATCH"):
+            for method in ("GET", "POST", "PATCH", "PUT", "DELETE"):
                 response = self.preflight(client, self.origin, method, "authorization,content-type")
                 self.assertEqual(response.status_code, 200)
                 self.assertEqual(response.headers["access-control-allow-origin"], self.origin)
                 self.assertNotIn("access-control-allow-credentials", response.headers)
+
+    def test_place_mutations_require_an_allowed_origin(self):
+        with self.client(self.origin) as client:
+            for method in ("PUT", "DELETE"):
+                response = self.preflight(client, "http://localhost:7358", method)
+                self.assertEqual(response.status_code, 400)
+                self.assertNotIn("access-control-allow-origin", response.headers)
 
     def test_other_origins_rejected(self):
         with self.client(self.origin) as client:
@@ -70,7 +77,7 @@ class CorsTests(unittest.TestCase):
 
     def test_disallowed_methods_and_headers(self):
         with self.client(self.origin) as client:
-            self.assertEqual(self.preflight(client, self.origin, "DELETE").status_code, 400)
+            self.assertEqual(self.preflight(client, self.origin, "TRACE").status_code, 400)
             self.assertEqual(self.preflight(client, self.origin, headers="x-unapproved").status_code, 400)
 
     def test_cors_does_not_bypass_auth(self):
