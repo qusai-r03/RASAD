@@ -1,6 +1,6 @@
 fastapi
 uvicorn[standard]
-firebase-admin
+firebase-admin>=7.5.0,<8
 cloudinary==1.47.0
 python-multipart==0.0.34
 shapely>=2.0,<3

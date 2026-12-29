@@ -2,6 +2,7 @@ import '../../features/map/shared_map.dart';
 
 /// Resolve the notification types currently handled by the app to routes.
 String? notificationDestination(Map<String, dynamic> data) {
+  if (data['type'] == 'inbox') return '/notifications';
   final reportId = data['reportId'];
   if (reportId is! String || !isValidMapReportId(reportId)) {
     return null;

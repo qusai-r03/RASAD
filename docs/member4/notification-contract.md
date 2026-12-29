@@ -1,5 +1,8 @@
 # Notification integration contract (draft)
 
+> Historical Member 4 handoff. The subsequent integration, API and device acceptance
+> checklist are documented in [FCM integration](../member3/fcm-integration.md).
+
 This document records the client behavior that exists in this branch and the
 backend/UI decisions still needed. It is not an approved cross-team API
 contract. No FID endpoint, preference store, or notification delivery API was

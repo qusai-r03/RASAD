@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Path, Query, Resp
 from firebase_admin import firestore
 from pydantic import BaseModel, ConfigDict, Field
 
+from backend.alerts import push
 from backend.auth.session import verify_session_token, load_account_profiles, resolve_account_role
 
 router = APIRouter(prefix="/me", tags=["Citizen alerts"])
@@ -19,6 +20,11 @@ class Place(BaseModel):
     latitude: float = Field(ge=-90, le=90, allow_inf_nan=False)
     longitude: float = Field(ge=-180, le=180, allow_inf_nan=False)
     alertsEnabled: bool = True
+
+
+class PushDevice(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    fid: str = Field(pattern=r"^[A-Za-z0-9_-]{22}$")
 
 
 class Settings(BaseModel):
@@ -125,3 +131,16 @@ def mark_read(owner: Owner, event_id: EventId):
         raise HTTPException(404, "Notification not found")
     item.update({"isRead": True})
     return {"id": event_id, "isRead": True}
+
+@router.put("/push-device")
+def register_push_device(owner: Owner, body: PushDevice):
+    if not push.enabled():
+        raise HTTPException(503, "Push delivery unavailable")
+    push.register_device(firestore.client(), owner.id, body.fid)
+    return {"registered": True}
+
+
+@router.delete("/push-device")
+def unregister_push_device(owner: Owner, body: PushDevice):
+    push.remove_device(firestore.client(), owner.id, body.fid)
+    return {"registered": False}

@@ -2,6 +2,18 @@ import 'package:city_issue_reporter/core/services/notification_destination.dart'
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('generic push opens the authenticated inbox only', () {
+    expect(notificationDestination({'type': 'inbox'}), '/notifications');
+    expect(
+      notificationDestination({
+        'type': 'inbox',
+        'reportId': '../other',
+        'destination': '/admin',
+      }),
+      '/notifications',
+    );
+  });
+
   test('backend alert types match the corresponding push routes', () {
     const aliases = {
       'nearbyReport': 'nearby_alert',

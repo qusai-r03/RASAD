@@ -6,6 +6,7 @@ from datetime import datetime
 
 from firebase_admin import firestore
 
+from backend.alerts.push import notify
 from backend.alerts.routes import public_place, DEFAULTS
 from backend.reports import proximity
 
@@ -98,7 +99,9 @@ def deliver(db, job, uid, nearby):
             "reportId": report_id, "type": kind, "title": title, "message": message,
             "state": data["state"], "isRead": False, "createdAt": data["createdAt"],
         })
-    write(db.transaction())
+        return True
+    if write(db.transaction()):
+        notify(db, uid, nearby)
 
 
 def dispatch(db, job):

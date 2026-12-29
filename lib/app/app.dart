@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:firebase_messaging/firebase_messaging.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
@@ -20,7 +19,7 @@ class RasdApp extends StatefulWidget {
   State<RasdApp> createState() => _RasdAppState();
 }
 
-class _RasdAppState extends State<RasdApp> {
+class _RasdAppState extends State<RasdApp> with WidgetsBindingObserver {
   bool hasRestoreError = false;
   bool _sessionRestoreInProgress = false;
   final List<StreamSubscription<RemoteMessage>> _messageSubscriptions = [];
@@ -32,7 +31,8 @@ class _RasdAppState extends State<RasdApp> {
   @override
   void initState() {
     super.initState();
-    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+    if (FcmService.supported) {
+      WidgetsBinding.instance.addObserver(this);
       _listenForNotifications();
     }
     restoreUserSession();
@@ -71,6 +71,7 @@ class _RasdAppState extends State<RasdApp> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     roleService.removeListener(_onSessionChanged);
     for (final subscription in _messageSubscriptions) {
       subscription.cancel();
@@ -145,7 +146,25 @@ class _RasdAppState extends State<RasdApp> {
     );
   }
 
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && FcmService.supported) {
+      _syncPushSession();
+    }
+  }
+
+  void _syncPushSession() {
+    if (roleService.isRestoringSession) return;
+    final user = roleService.getCurrentUser();
+    if (user != null && user.role == UserRole.citizen) {
+      unawaited(FcmService.instance.syncCitizen(user.id));
+    } else {
+      unawaited(FcmService.instance.detach());
+    }
+  }
+
   void _onSessionChanged() {
+    _syncPushSession();
     _notificationRevision++;
     _messengerKey.currentState?.clearSnackBars();
     _openPendingNotification();

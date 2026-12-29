@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 
 import '../config/city_runtime.dart';
 import 'session_api_service.dart';
+import 'fcm_service.dart';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -105,7 +106,7 @@ class AuthService {
 
       throw StateError('RASD account not found');
     } catch (_) {
-      await _auth.signOut();
+      await signOut();
       rethrow;
     }
   }
@@ -126,7 +127,7 @@ class AuthService {
             error.code == 'invalid_session' ||
             error.code == 'invalid_role') {
           if (_auth.currentUser?.uid == user.uid) {
-            await _auth.signOut();
+            await signOut();
           }
           return null;
         }
@@ -168,6 +169,9 @@ class AuthService {
   }
 
   Future<void> signOut() async {
+    if (FcmService.supported) {
+      await FcmService.instance.detach();
+    }
     await _auth.signOut();
   }
 }
