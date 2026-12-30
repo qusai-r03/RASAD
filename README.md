@@ -16,6 +16,38 @@ For help getting started with Flutter development, view the
 [online documentation](https://docs.flutter.dev/), which offers tutorials,
 samples, guidance on mobile development, and a full API reference.
 
+## Windows quick commands (PowerShell)
+
+Run these from the repository root with Python and Flutter on PATH. Use the
+intended Python environment first (an activated virtual environment is
+recommended). The scripts use the installed tools, stop on nonzero exit codes,
+and do not change Git branches or deploy the backend.
+
+| Command | Purpose |
+| --- | --- |
+| `./setup.ps1` | Install backend/evaluation Python dependencies and Flutter packages |
+| `./run.ps1` | Run on Chrome on port 7357 with hosted AI and driving routes |
+| `./analyze.ps1` | Flutter static analysis |
+| `./test.ps1` | Backend tests, AI evaluation tooling tests, analysis, and Flutter tests |
+| `./health.ps1` | Check the new hosted backend health and OpenAPI route registration |
+| `./build.ps1` | Build the web app in build/web |
+| `./build.ps1 -Target apk` | Build an Android APK (Android SDK required) |
+| `./run-android.ps1 -DeviceId <id>` | Run on a selected Android device; find IDs with flutter devices |
+
+If Windows blocks a trusted repository script, run just that script in a new
+process, for example:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\run.ps1
+```
+
+The default backend is the new RASD Render service
+(https://rasd-backend-vlz7.onrender.com). Port 7357 matches the configured browser
+CORS origin. For the optional Android FCM pilot, pass `-EnableFcm` to
+`run-android.ps1` or the APK build only after the backend has been configured
+and enabled. Actual Android push delivery still requires device acceptance.
+No script includes API keys or Firebase service-account files.
+
 ## Week 7–8 notification integration
 
 The Android client listens for foreground messages and notification taps.
