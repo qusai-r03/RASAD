@@ -11,7 +11,7 @@ class CityRuntime {
   static const emulatorProjectId = 'demo-rasd';
 
   // Shared RASD HTTPS backend.
-  static const hostedBackendUrl = 'https://rasd-backend-j22d.onrender.com';
+  static const hostedBackendUrl = 'https://rasd-backend-vlz7.onrender.com';
 
   static const useEmulators = bool.fromEnvironment('USE_FIREBASE_EMULATORS');
 
