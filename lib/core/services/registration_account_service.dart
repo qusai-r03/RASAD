@@ -187,6 +187,24 @@ class FirebaseRegistrationAccountGateway implements RegistrationAccountGateway {
   }) async {
     final user = _requireUser(uid);
 
+    if (user.email == null) {
+      // Admin password updates may invalidate refresh tokens. Sign in again
+      // on the isolated auth instance and require the original phone UID.
+      final phone = user.phoneNumber;
+      final result = await _auth.signInWithEmailAndPassword(
+        email: email,
+        password: password,
+      );
+      final current = _requireUser(uid);
+      if (result.user?.uid != uid ||
+          phone == null ||
+          current.phoneNumber != phone ||
+          current.email != email ||
+          !current.providerData.any((p) => p.providerId == 'password')) {
+        throw const RegistrationAccountException('session_changed');
+      }
+      return;
+    }
     if (user.email != email ||
         !user.providerData.any(
           (provider) => provider.providerId == 'password',
@@ -420,7 +438,14 @@ class RegistrationAccountService {
         phone: normalizedPhone,
       );
 
-      final needsLink = account.isNew || resumePhoneOnly;
+      // Only the trusted hosted API may assess a previously interrupted
+      // phone-only signup. Existing password accounts still require reauth.
+      final serverLink =
+          !emulator &&
+          baseUrl == CityRuntime.hostedBackendUrl &&
+          !account.hasPassword &&
+          account.email == null;
+      final needsLink = account.isNew || resumePhoneOnly || serverLink;
 
       if (needsLink) {
         if (account.hasPassword || account.email != null) {
@@ -449,12 +474,13 @@ class RegistrationAccountService {
         identity: identity,
         phoneNumber: normalizedPhone,
         token: phoneToken,
+        initialPassword: serverLink ? password : null,
         emulator: emulator,
         android: android,
         baseUrl: baseUrl,
       );
 
-      if (needsLink) {
+      if (needsLink && !serverLink) {
         final linked = await gateway.linkPassword(
           uid: account.uid,
           email: email,

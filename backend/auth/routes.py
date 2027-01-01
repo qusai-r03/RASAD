@@ -1,5 +1,7 @@
 from datetime import datetime, timezone
 
+from pydantic import SecretStr, Field, field_validator
+from google.api_core.exceptions import AlreadyExists
 from fastapi import APIRouter, Header, HTTPException
 from fastapi.exceptions import RequestValidationError
 from fastapi.routing import APIRoute
@@ -24,6 +26,7 @@ from fastapi import Response
 
 from backend.auth.registration_store import (
     RegistrationConflict,
+    phone_variants,
     register_citizen,
 )
 
@@ -109,12 +112,107 @@ def verify_citizen(data: CitizenRegistrationRequest):
     }
 
 
+class LinkCitizenRequest(CompleteCitizenRegistrationRequest):
+    password: SecretStr = Field(repr=False)
+
+    @field_validator("password")
+    @classmethod
+    def check_password(cls, value):
+        raw = value.get_secret_value()
+        if not 8 <= len(raw) <= 128 or not raw.strip():
+            raise ValueError("Invalid password")
+        return value
+
+
+def _conflict():
+    raise HTTPException(status_code=409, detail="Registration unavailable")
+
+
+def _check_unlinked(user, phone):
+    if (
+        user.disabled or user.email is not None or user.custom_claims
+        or user.phone_number != phone
+        or [item.provider_id for item in user.provider_data] != ["phone"]
+    ):
+        _conflict()
+
+
+def _link_unregistered(db, uid, user, data, password):
+    """Only provision a recently created phone identity or a pending signup."""
+    _check_unlinked(user, data.phoneNumber)
+    created = user.user_metadata.creation_timestamp / 1000
+    age = datetime.now(timezone.utc).timestamp() - created
+    if not 0 <= age <= 7 * 86400:
+        _conflict()
+    if age > 300:
+        # Previous versions wrote this server-only marker before linking.
+        # It is evidence of an interrupted flow, never an OTP substitute.
+        prior = authorization_reference(db, uid).get().to_dict() or {}
+        issued = prior.get("issuedAt")
+        if (
+            prior.get("purpose") != "citizen-registration"
+            or prior.get("consumed") is not False
+            or not isinstance(issued, datetime)
+            or not 0 <= issued.timestamp() - created <= 300
+        ):
+            _conflict()
+
+    for name in ("citizens", "employees"):
+        matches = db.collection(name).where(
+            filter=FieldFilter("phoneNumber", "in", list(phone_variants(data.phoneNumber)))
+        ).limit(1).stream()
+        if next(matches, None) is not None:
+            _conflict()
+
+    # Firestore create is exclusive across workers. Never retry a credential
+    # write with an uncertain outcome. A linked user can finish via reauth.
+    lock = db.collection("_registrationLocks").document(
+        "link-" + authorization_reference(db, uid).id
+    )
+    try:
+        lock.create({"startedAt": firestore.SERVER_TIMESTAMP})
+    except AlreadyExists:
+        _conflict()
+
+    try:
+        current = auth.get_user(uid)
+        _check_unlinked(current, data.phoneNumber)
+        if current.user_metadata.creation_timestamp != user.user_metadata.creation_timestamp:
+            _conflict()
+        email = f"{data.nationalId}@rasd.invalid"
+        linked = auth.update_user(
+            uid, email=email, password=password.get_secret_value(),
+            email_verified=False,
+        )
+    except auth.EmailAlreadyExistsError:
+        lock.delete()
+        _conflict()
+    if linked.uid != uid or linked.phone_number != data.phoneNumber or linked.email != email:
+        _conflict()
+
+
+@router.post("/link-citizen")
+def link_citizen(
+    data: LinkCitizenRequest,
+    response: Response,
+    authorization: str = Header(...),
+):
+    identity = CompleteCitizenRegistrationRequest(
+        **data.model_dump(exclude={"password"})
+    )
+    return _authorize(identity, response, authorization, data.password)
+
+
 @router.post("/authorize-citizen")
 def authorize_citizen(
     data: CompleteCitizenRegistrationRequest,
     response: Response,
     authorization: str = Header(...),
 ):
+    return _authorize(data, response, authorization)
+
+
+def _authorize(data, response, authorization, password=None):
     response.headers["Cache-Control"] = "no-store"
     response.headers["Pragma"] = "no-cache"
 
@@ -214,6 +312,9 @@ def authorize_citizen(
                 status_code=409,
                 detail="Registration could not be authorized",
             )
+
+        if password is not None:
+            _link_unregistered(db, uid, firebase_user, data, password)
 
         registration_token, record = create_authorization(
             uid,

@@ -122,6 +122,92 @@ class AuthorizationEndpointTests(unittest.TestCase):
         self.user.email = "0123456789@rasd.invalid"
         self.token["firebase"]["sign_in_provider"] = "password"
 
+    def prepare_link(self):
+        self.user.disabled = False
+        self.user.custom_claims = {}
+        self.user.provider_data = [SimpleNamespace(provider_id="phone")]
+        self.user.user_metadata = SimpleNamespace(creation_timestamp=int(time()*1000))
+        self.reference.id = "pending-example"
+        self.db.collection.return_value.where.return_value.limit.return_value.stream.side_effect = lambda: iter(())
+        self.lock = self.db.collection.return_value.document.return_value
+        self.update = self.enterContext(patch.object(routes.auth, "update_user"))
+        self.update.return_value = SimpleNamespace(
+            uid="test-user", phone_number=self.data["phoneNumber"],
+            email="0123456789@rasd.invalid",
+        )
+
+    def link(self, **changes):
+        return self.client.post(
+            "/auth/link-citizen",
+            json={**self.data, "password": "Demo-only123", **changes},
+            headers={"Authorization": "Bearer test-token"},
+        )
+
+    def test_link_new_phone_and_complete(self):
+        self.prepare_link()
+        result = self.link()
+        self.assertEqual(result.status_code, 200)
+        self.update.assert_called_once_with(
+            "test-user", email="0123456789@rasd.invalid",
+            password="Demo-only123", email_verified=False,
+        )
+        self.assertNotIn("Demo-only123", result.text + str(self.reference.set.call_args))
+        self.linked_user()
+        self.assertEqual(self.complete(result.json()["registrationAuthorization"]).status_code, 200)
+
+    def test_link_recovery_needs_previous_pending_record_and_new_otp(self):
+        self.prepare_link()
+        self.user.user_metadata.creation_timestamp -= 3600000
+        previous = self.reference.get.return_value
+        previous.to_dict.return_value = None
+        self.assertEqual(self.link().status_code, 409)
+        from datetime import datetime, timezone
+        previous.to_dict.return_value = {
+            "purpose": "citizen-registration", "consumed": True,
+            "issuedAt": datetime.fromtimestamp(time()-3590, timezone.utc),
+        }
+        self.assertEqual(self.link().status_code, 409)
+        previous.to_dict.return_value["consumed"] = False
+        self.token["auth_time"] -= 600
+        self.assertEqual(self.link().status_code, 403)
+        self.update.assert_not_called()
+        self.token["auth_time"] = int(time())
+        self.assertEqual(self.link().status_code, 200)
+
+    def test_link_rejects_bad_data_and_unauthorized_updates(self):
+        self.prepare_link()
+        for changes in ({"uid": "other"}, {"password": "abc"}, {"email": "fake"}):
+            response = self.link(**changes)
+            self.assertEqual(response.status_code, 422)
+            self.assertNotIn("Demo-only123", response.text)
+        self.assertEqual(self.link(phoneNumber="+962790000001").status_code, 403)
+        self.government.return_value = False
+        self.assertEqual(self.link().status_code, 400)
+        self.government.return_value = True
+        self.duplicate.return_value = True
+        self.assertEqual(self.link().status_code, 409)
+        self.duplicate.return_value = False
+        self.user.email = "0123456789@rasd.invalid"
+        self.assertEqual(self.link().status_code, 409)
+        self.user.email = None
+        self.user.provider_data.append(SimpleNamespace(provider_id="password"))
+        self.assertEqual(self.link().status_code, 409)
+        self.update.assert_not_called()
+
+    def test_link_exclusive_claim(self):
+        self.prepare_link()
+        self.lock.create.side_effect = routes.AlreadyExists("concurrent request")
+        self.assertEqual(self.link().status_code, 409)
+        self.update.assert_not_called()
+
+    def test_link_ambiguous_write_keeps_lock(self):
+        self.prepare_link()
+        self.update.side_effect = TimeoutError("Demo-only123")
+        response = self.link()
+        self.assertEqual(response.status_code, 503)
+        self.assertNotIn("Demo-only123", response.text)
+        self.lock.delete.assert_not_called()
+
     def test_authorization_success(self):
         response = self.authorize()
         self.assertEqual(response.status_code, 200)
