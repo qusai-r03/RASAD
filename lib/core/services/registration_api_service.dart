@@ -203,7 +203,7 @@ class RegistrationApiService {
 
     final response = await _post(endpoint, {
       ...identity.toJson(),
-      if (initialPassword != null) 'password': initialPassword,
+      'password': ?initialPassword,
       'phoneNumber': normalizePhone(phoneNumber),
     }, token: token);
 

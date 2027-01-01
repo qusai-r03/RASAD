@@ -516,8 +516,9 @@ class _SignupScreenState extends State<SignupScreen> {
               cancelled ||
               opened ||
               _finishing ||
-              finished.isCompleted)
+              finished.isCompleted) {
             return;
+          }
           _registrationMessage(_registrationError(error));
           endFlow();
         }),
