@@ -11,6 +11,7 @@ import 'package:http/http.dart' as http;
 
 import '../../models/report_categories.dart';
 import 'shared_map.dart';
+import 'viewer_location.dart';
 import 'route_check.dart';
 import 'route_check_screen.dart';
 
@@ -44,8 +45,7 @@ class _MapScreenState extends State<MapScreen> {
   bool _loading = false,
       _failed = false,
       _isSearching = false,
-      _isLocating = false,
-      _hot = false;
+      _isLocating = false;
   bool get _filtered =>
       _categories.isNotEmpty ||
       _visible.length != statusLabels.length ||
@@ -60,11 +60,43 @@ class _MapScreenState extends State<MapScreen> {
       )
       .toList();
 
+  bool _moved = false;
   @override
   void initState() {
     super.initState();
     _pendingTargetId = widget.targetReportId;
+    if (widget.loader == null) _startHere();
     _reload();
+  }
+
+  Future<void> _startHere() async {
+    final here = await viewerPosition();
+    if (!mounted || here == null || _isLocating || _myLocation != null) return;
+    setState(() => _myLocation = here);
+    if (widget.targetReportId == null &&
+        !_loading &&
+        !_moved &&
+        !_filtered &&
+        _selectedId == null) {
+      _nearby(here);
+    }
+  }
+
+  void _nearby(LatLng here) {
+    final nearby = _pins
+        .where((pin) => const DistanceHaversine()(here, pin.point) <= 5000)
+        .map((p) => p.point);
+    if (nearby.isEmpty) {
+      _mapController.move(here, 12);
+      return;
+    }
+    _mapController.fitCamera(
+      CameraFit.coordinates(
+        coordinates: [here, ...nearby],
+        padding: const EdgeInsets.all(42),
+        maxZoom: 13,
+      ),
+    );
   }
 
   Future<void> _reload() async {
@@ -98,7 +130,11 @@ class _MapScreenState extends State<MapScreen> {
         }
       });
       if (target == null) {
-        _fit();
+        if (!_moved && !_filtered && _myLocation != null) {
+          _nearby(_myLocation!);
+        } else if (!_moved) {
+          _fit();
+        }
       } else {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted && _selectedId == target.id) {
@@ -120,6 +156,10 @@ class _MapScreenState extends State<MapScreen> {
   void _fit() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
+      if (_searchedLocation != null) {
+        _mapController.move(_searchedLocation!, 13);
+        return;
+      }
       final points = _shown.map((p) => p.point).toSet();
       if (points.length == 1) {
         _mapController.move(points.first, 15);
@@ -299,6 +339,8 @@ class _MapScreenState extends State<MapScreen> {
       final point = LatLng(position.latitude, position.longitude);
       if (!mounted) return;
       setState(() {
+        _searchController.clear();
+        _searchedLocation = null;
         _myLocation = point;
         _selectedId = null;
       });
@@ -325,6 +367,10 @@ class _MapScreenState extends State<MapScreen> {
     final query = _searchController.text.trim();
     if (_isSearching || query.isEmpty) return;
 
+    if (_shown.isNotEmpty && _searchedLocation == null) {
+      _fit();
+      return;
+    }
     setState(() => _isSearching = true);
     try {
       final uri = Uri.https('nominatim.openstreetmap.org', '/search', {
@@ -352,7 +398,7 @@ class _MapScreenState extends State<MapScreen> {
         _searchedLocation = point;
         _selectedId = null;
       });
-      _mapController.move(point, 16);
+      _mapController.move(point, 12);
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -558,6 +604,7 @@ class _MapScreenState extends State<MapScreen> {
                   final screen = RouteCheckScreen(
                     center: _mapController.camera.center,
                     location: _myLocation,
+                    locateOnOpen: _myLocation == null && widget.loader == null,
                     viewerId: widget.viewerId,
                     loader: widget.loader,
                     showTiles: widget.showTiles,
@@ -594,12 +641,13 @@ class _MapScreenState extends State<MapScreen> {
                       _selectedId = null;
                       _searchedLocation = null;
                     });
+                    _fit();
                   },
-                  onSubmitted: (_) => _fit(),
+                  onSubmitted: (_) => _searchLocation(),
                   decoration: InputDecoration(
                     hintText: context.bi(
-                      'ابحث بالمنطقة أو التصنيف',
-                      'Search by area or category',
+                      'ابحث عن مدينة أو منطقة أو تصنيف',
+                      'Search city, area or category',
                     ),
                     prefixIcon: const Icon(Icons.search),
                     suffixIcon: Row(
@@ -713,8 +761,11 @@ class _MapScreenState extends State<MapScreen> {
                       child: FlutterMap(
                         mapController: _mapController,
                         options: MapOptions(
-                          initialCenter: const LatLng(32.5525, 35.8493),
-                          initialZoom: 13,
+                          initialCenter: const LatLng(31.3, 36.4),
+                          initialZoom: 7,
+                          onPositionChanged: (_, gesture) {
+                            if (gesture) _moved = true;
+                          },
                           minZoom: 2,
                           maxZoom: 19,
                           onTap: (_, point) =>
@@ -723,9 +774,7 @@ class _MapScreenState extends State<MapScreen> {
                         children: [
                           if (widget.showTiles)
                             TileLayer(
-                              urlTemplate: _hot
-                                  ? 'https://tile.openstreetmap.fr/hot/{z}/{x}/{y}.png'
-                                  : 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                              urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
                               userAgentPackageName: 'com.example.rasd',
                               maxNativeZoom: 19,
                             ),
@@ -752,14 +801,7 @@ class _MapScreenState extends State<MapScreen> {
                                       : Icons.my_location,
                                 ),
                               ),
-                              IconButton(
-                                tooltip: context.bi(
-                                  'تغيير طبقة الخريطة',
-                                  'Change map layer',
-                                ),
-                                onPressed: () => setState(() => _hot = !_hot),
-                                icon: const Icon(Icons.layers_outlined),
-                              ),
+
                               IconButton(
                                 tooltip: context.bi(
                                   'عرض النتائج',

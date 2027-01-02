@@ -218,15 +218,11 @@ class _SignupScreenState extends State<SignupScreen> {
           'Unable to connect to the server. Check your internet connection.',
         );
       case 'configuration':
-        return _t(
-          'التسجيل غير مفعّل في إعدادات هذه النسخة.',
-          'Registration is not enabled in this build.',
-        );
       case 'app_configuration':
       case 'phone_auth_disabled':
         return _t(
-          'تحقق من إعدادات التحقق بالهاتف في Firebase.',
-          'Check Firebase phone authentication settings.',
+          'تعذر التحقق من رقم الهاتف حالياً. يرجى المحاولة لاحقاً.',
+          'Phone verification is unavailable. Please try again later.',
         );
       case 'quota_exceeded':
         return _t(
@@ -281,16 +277,24 @@ class _SignupScreenState extends State<SignupScreen> {
 
       final api = RegistrationApiService();
 
-      await api.verifyCitizen(
-        identity: identity,
-        emulator: CityRuntime.useEmulators,
-        android: android,
-        baseUrl: CityRuntime.apiBaseUrl,
-      );
+      await api
+          .verifyCitizen(
+            identity: identity,
+            emulator: CityRuntime.useEmulators,
+            android: android,
+            baseUrl: CityRuntime.apiBaseUrl,
+          )
+          .timeout(
+            const Duration(seconds: 100),
+            onTimeout: () => throw const RegistrationApiException('timeout'),
+          );
 
       if (!mounted) return;
 
-      final gateway = await FirebaseRegistrationAccountGateway.create();
+      final gateway = await FirebaseRegistrationAccountGateway.create().timeout(
+        const Duration(seconds: 30),
+        onTimeout: () => throw const RegistrationApiException('timeout'),
+      );
 
       if (!mounted) return;
 
@@ -473,7 +477,7 @@ class _SignupScreenState extends State<SignupScreen> {
         endFlow();
       }
 
-      await otp.send(
+      final sending = otp.send(
         phoneNumber: phone,
         onCodeSent: () => unawaited(openOtp()),
         onAutomatic: (credential) {
@@ -499,6 +503,21 @@ class _SignupScreenState extends State<SignupScreen> {
             endFlow();
           }
         },
+      );
+
+      // Start the watchdog even if the native phone SDK never returns.
+      unawaited(
+        sending.catchError((Object error) {
+          if (!mounted ||
+              cancelled ||
+              opened ||
+              _finishing ||
+              finished.isCompleted) {
+            return;
+          }
+          _registrationMessage(_registrationError(error));
+          endFlow();
+        }),
       );
 
       if (!opened && !_finishing && !finished.isCompleted) {

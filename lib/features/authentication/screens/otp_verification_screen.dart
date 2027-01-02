@@ -135,8 +135,8 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
       } else {
         _showMessage(
           _t(
-            'وضع تجريبي: تم إدخال 6 أرقام، لكن لم يتم التحقق من الرمز عبر Firebase.',
-            'Demo mode: Six digits entered, but Firebase verification was not performed.',
+            'وضع تجريبي: لم يتم التحقق من رقم الهاتف.',
+            'Demo mode: Your phone number has not been verified.',
           ),
         );
       }
@@ -146,8 +146,8 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
     if (widget.onVerify == null) {
       _showMessage(
         _t(
-          'خدمة التحقق غير مربوطة بعد.',
-          'Verification service is not connected yet.',
+          'تعذر التحقق حالياً. يرجى المحاولة لاحقاً.',
+          'Verification is unavailable. Please try again later.',
         ),
       );
       return;
@@ -200,8 +200,8 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
     if (widget.onResend == null) {
       _showMessage(
         _t(
-          'خدمة إعادة الإرسال غير مربوطة بعد.',
-          'Resend service is not connected yet.',
+          'تعذرت إعادة إرسال الرمز. يرجى المحاولة لاحقاً.',
+          'Unable to resend the code. Please try again later.',
         ),
       );
       return;

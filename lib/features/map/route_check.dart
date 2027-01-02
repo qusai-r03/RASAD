@@ -6,8 +6,14 @@ import 'package:latlong2/latlong.dart';
 
 import 'shared_map.dart';
 
-const routeCheckEnabled = bool.fromEnvironment('ENABLE_ROUTE_CHECK');
-const hostedRoutingEnabled = bool.fromEnvironment('ENABLE_HOSTED_ROUTING');
+const routeCheckEnabled = bool.fromEnvironment(
+  'ENABLE_ROUTE_CHECK',
+  defaultValue: true,
+);
+const hostedRoutingEnabled = bool.fromEnvironment(
+  'ENABLE_HOSTED_ROUTING',
+  defaultValue: true,
+);
 const routingBase = String.fromEnvironment('RASD_ROUTING_URL');
 const corridorMetres = 50.0;
 const _earth = 6371008.8;

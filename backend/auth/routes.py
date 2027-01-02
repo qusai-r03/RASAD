@@ -1,5 +1,8 @@
+import logging
 from datetime import datetime, timezone
 
+from pydantic import SecretStr, Field, field_validator
+from google.api_core.exceptions import AlreadyExists, FailedPrecondition
 from fastapi import APIRouter, Header, HTTPException
 from fastapi.exceptions import RequestValidationError
 from fastapi.routing import APIRoute
@@ -24,8 +27,35 @@ from fastapi import Response
 
 from backend.auth.registration_store import (
     RegistrationConflict,
+    phone_variants,
     register_citizen,
 )
+
+
+_registration_log = logging.getLogger("uvicorn.error")
+
+
+def _registration_result(route, status, failure=None):
+    # Never log a URL, body, exception message, token or identity. Only
+    # collect locations inside this module, even for suppressed SDK errors.
+    location = "handler"
+    cause = "none"
+    if failure is not None:
+        error = failure
+        for _ in range(5):
+            frame = error.__traceback__
+            while frame is not None:
+                if frame.tb_frame.f_globals is globals():
+                    location = f"{frame.tb_frame.f_code.co_name}:{frame.tb_lineno}"
+                frame = frame.tb_next
+            cause = type(error).__name__
+            if error.__context__ is None:
+                break
+            error = error.__context__
+    _registration_log.info(
+        "RASD_REG route=%s status=%s at=%s cause=%s",
+        route, status, location, cause,
+    )
 
 
 class RegistrationRoute(APIRoute):
@@ -34,12 +64,23 @@ class RegistrationRoute(APIRoute):
 
         async def protected_handler(request):
             try:
-                return await handler(request)
-            except RequestValidationError:
+                result = await handler(request)
+            except RequestValidationError as exc:
+                _registration_result(self.path, 422, exc)
                 raise HTTPException(
                     status_code=422,
                     detail="Invalid registration request",
                 ) from None
+
+            except HTTPException as exc:
+                _registration_result(self.path, exc.status_code, exc)
+                raise
+            except Exception as exc:
+                _registration_result(self.path, 500, exc)
+                raise
+
+            _registration_result(self.path, result.status_code)
+            return result
 
         return protected_handler
 
@@ -109,12 +150,190 @@ def verify_citizen(data: CitizenRegistrationRequest):
     }
 
 
+class LinkCitizenRequest(CompleteCitizenRegistrationRequest):
+    password: SecretStr = Field(repr=False)
+
+    @field_validator("password")
+    @classmethod
+    def check_password(cls, value):
+        raw = value.get_secret_value()
+        if not 8 <= len(raw) <= 128 or not raw.strip():
+            raise ValueError("Invalid password")
+        return value
+
+
+def _conflict():
+    raise HTTPException(status_code=409, detail="Registration unavailable")
+
+
+def _check_unlinked(user, phone):
+    if (
+        user.disabled or user.email is not None or user.custom_claims
+        or user.phone_number != phone
+        or [item.provider_id for item in user.provider_data] != ["phone"]
+    ):
+        _conflict()
+
+
+def _claim_link(db, lock, created, now, pending):
+    """Only one worker may claim an eligible, still-unlinked identity."""
+    if pending:
+        try:
+            lock.create({"startedAt": firestore.SERVER_TIMESTAMP, "state": "writing"})
+            return
+        except AlreadyExists:
+            _registration_log.info("RASD_REG stage=claim cause=AlreadyExists")
+
+    snapshot = lock.get()
+    record = snapshot.to_dict() if snapshot.exists else None
+    if not isinstance(record, dict):
+        _conflict()
+    started = record.get("startedAt")
+    if not isinstance(started, datetime) or not snapshot.update_time:
+        _conflict()
+
+    # Older builds created this server-owned marker before updating Auth.
+    # Only reclaim a legacy lock after a cooldown and a new phone sign-in.
+    legacy = set(record) == {"startedAt"}
+    if legacy:
+        if now - started.timestamp() < 600:
+            _conflict()
+    elif record.get("state") != "rejected":
+        # Unknown outcome (including network timeouts): fail closed.
+        _conflict()
+    if not pending and not 0 <= started.timestamp() - created <= 300:
+        _conflict()
+
+    try:
+        lock.update(
+            {"state": "writing"},
+            option=db.write_option(last_update_time=snapshot.update_time),
+        )
+    except FailedPrecondition:
+        _conflict()
+
+
+def _link_error(exc):
+    # Only emit fixed provider codes, never messages, headers or request data.
+    response = getattr(exc, "http_response", None)
+    status = getattr(response, "status_code", None)
+    reason = "UNKNOWN"
+    allowed = {
+        "PERMISSION_DENIED", "INSUFFICIENT_PERMISSION", "UNAUTHENTICATED",
+        "INVALID_ARGUMENT", "OPERATION_NOT_ALLOWED", "INVALID_EMAIL",
+        "EMAIL_EXISTS", "WEAK_PASSWORD", "PASSWORD_DOES_NOT_MEET_REQUIREMENTS",
+        "USER_NOT_FOUND", "PROJECT_NOT_FOUND", "CONFIGURATION_NOT_FOUND",
+        "SERVICE_DISABLED", "ACCESS_TOKEN_SCOPE_INSUFFICIENT", "IAM_PERMISSION_DENIED",
+        "TOO_MANY_ATTEMPTS_TRY_LATER", "QUOTA_EXCEEDED", "RESOURCE_EXHAUSTED",
+        "INVALID_PASSWORD", "INVALID_LOCAL_ID", "INVALID_PHONE_NUMBER",
+    }
+    if response is not None:
+        try:
+            error = response.json()["error"]
+            codes = [error.get("status"), error.get("message", "").split(" ")[0]]
+            codes.extend(d.get("reason") for d in error.get("details", []) if isinstance(d, dict))
+            for code in codes:
+                if isinstance(code, str) and code in allowed:
+                    reason = code
+        except (ValueError, KeyError, TypeError, AttributeError):
+            pass
+    _registration_log.warning(
+        "RASD_REG stage=admin_update firebase_http=%s reason=%s sdk=%s",
+        status if type(status) is int else "unknown", reason, type(exc).__name__,
+    )
+    return status
+
+
+def _link_unregistered(db, uid, user, data, password):
+    """Only provision a recently created phone identity or a pending signup."""
+    _check_unlinked(user, data.phoneNumber)
+    created = user.user_metadata.creation_timestamp / 1000
+    now = datetime.now(timezone.utc).timestamp()
+    age = now - created
+    if not 0 <= age <= 7 * 86400:
+        _conflict()
+    pending = age <= 300
+    if age > 300:
+        # Previous versions wrote this server-only marker before linking.
+        # It is evidence of an interrupted flow, never an OTP substitute.
+        prior = authorization_reference(db, uid).get().to_dict() or {}
+        issued = prior.get("issuedAt")
+        if prior and (
+            prior.get("purpose") != "citizen-registration"
+            or prior.get("consumed") is not False
+            or not isinstance(issued, datetime)
+            or not 0 <= issued.timestamp() - created <= 300
+        ):
+            _conflict()
+
+        pending = bool(prior)
+
+    for name in ("citizens", "employees"):
+        matches = db.collection(name).where(
+            filter=FieldFilter("phoneNumber", "in", list(phone_variants(data.phoneNumber)))
+        ).limit(1).stream()
+        if next(matches, None) is not None:
+            _conflict()
+
+    # Firestore create is exclusive across workers. Never retry a credential
+    # write with an uncertain outcome. A linked user can finish via reauth.
+    lock = db.collection("_registrationLocks").document(
+        "link-" + authorization_reference(db, uid).id
+    )
+    _claim_link(db, lock, created, now, pending)
+
+    try:
+        current = auth.get_user(uid)
+    except Exception:
+        lock.update({"state": "rejected"})
+        raise
+    try:
+        _check_unlinked(current, data.phoneNumber)
+        if current.user_metadata.creation_timestamp != user.user_metadata.creation_timestamp:
+            _conflict()
+        email = f"{data.nationalId}@rasd.invalid"
+        linked = auth.update_user(
+            uid, email=email, password=password.get_secret_value(),
+            email_verified=False,
+        )
+    except auth.EmailAlreadyExistsError:
+        lock.update({"state": "rejected"})
+        _conflict()
+    except HTTPException:
+        raise
+    except Exception as exc:
+        status = _link_error(exc)
+        # A returned client rejection is distinct from a lost response.
+        # A retry still needs OTP, government checks and a fresh Auth read.
+        if status in (400, 401, 403, 422, 429):
+            lock.update({"state": "rejected"})
+        raise
+    if linked.uid != uid or linked.phone_number != data.phoneNumber or linked.email != email:
+        _conflict()
+
+
+@router.post("/link-citizen")
+def link_citizen(
+    data: LinkCitizenRequest,
+    response: Response,
+    authorization: str = Header(...),
+):
+    identity = CompleteCitizenRegistrationRequest(
+        **data.model_dump(exclude={"password"})
+    )
+    return _authorize(identity, response, authorization, data.password)
+
+
 @router.post("/authorize-citizen")
 def authorize_citizen(
     data: CompleteCitizenRegistrationRequest,
     response: Response,
     authorization: str = Header(...),
 ):
+    return _authorize(data, response, authorization)
+
+
+def _authorize(data, response, authorization, password=None):
     response.headers["Cache-Control"] = "no-store"
     response.headers["Pragma"] = "no-cache"
 
@@ -214,6 +433,9 @@ def authorize_citizen(
                 status_code=409,
                 detail="Registration could not be authorized",
             )
+
+        if password is not None:
+            _link_unregistered(db, uid, firebase_user, data, password)
 
         registration_token, record = create_authorization(
             uid,

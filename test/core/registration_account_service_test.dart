@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
+import 'package:city_issue_reporter/core/config/city_runtime.dart';
 import 'package:city_issue_reporter/core/services/registration_account_service.dart';
 import 'package:city_issue_reporter/core/services/registration_api_service.dart';
 
@@ -231,6 +232,57 @@ void main() {
       password: password,
       confirmPassword: confirmation,
       credential: credential,
+    );
+  }
+
+  for (final fresh in [true, false]) {
+    test(
+      'Hosted phone registration reauthenticates after server link (new=$fresh)',
+      () async {
+        gateway.account = RegistrationAccount(
+          uid: 'citizen-1',
+          phoneNumber: '+962790000000',
+          email: null,
+          isNew: fresh,
+          hasPassword: false,
+        );
+        final paths = <String>[];
+        service = RegistrationAccountService(
+          gateway: gateway,
+          emulator: false,
+          android: true,
+          baseUrl: CityRuntime.hostedBackendUrl,
+          api: RegistrationApiService(
+            clientFactory: () => MockClient((request) async {
+              paths.add(request.url.path);
+              final payload = jsonDecode(request.body) as Map<String, dynamic>;
+              if (request.url.path == '/auth/link-citizen') {
+                expect(
+                  request.headers['Authorization'],
+                  'Bearer firebase-test-token',
+                );
+                expect(payload['password'], 'Example123!');
+                expect(payload.containsKey('uid'), isFalse);
+                return http.Response(
+                  jsonEncode({
+                    'authorized': true,
+                    'registrationAuthorization': ticket,
+                    'expiresIn': 300,
+                  }),
+                  200,
+                );
+              }
+              expect(payload.containsKey('password'), isFalse);
+              expect(request.headers['X-Registration-Authorization'], ticket);
+              return http.Response(body, 200);
+            }),
+          ),
+        );
+        expect(await register(), 'citizen-1');
+        expect(paths, ['/auth/link-citizen', '/auth/complete-citizen']);
+        expect(gateway.linkCalls, 0);
+        expect(gateway.recoveryCalls, 1);
+      },
     );
   }
 

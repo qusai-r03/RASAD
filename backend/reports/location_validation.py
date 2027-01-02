@@ -22,14 +22,15 @@ from backend.geography.service import (
 
 def get_geographic_service():
     """
-    Correction validation uses LocationIQ exclusively until
-    authoritative administrative boundaries are approved.
+    LocationIQ validates the city. Only the bundled ADM3 dataset can
+    supply a statistical area for official corrections.
 
     Synthetic GeoJSON fixtures must never provide official
     geographic assignments for correction proposals.
     """
     return LocationIQGeographicAssignmentService(
         geojson_path=None,
+        use_jordan_areas=True,
     )
 
 

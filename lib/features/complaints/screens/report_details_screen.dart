@@ -434,7 +434,7 @@ class _ReportDetailsScreenState extends State<ReportDetailsScreen> {
                           'طلب تصحيح المعلومات',
                           'Request information correction',
                         ),
-                  initiallyExpanded: !_isEmployee,
+                  initiallyExpanded: false,
                 ),
               ),
 
@@ -462,7 +462,7 @@ class _ReportDetailsScreenState extends State<ReportDetailsScreen> {
                 if (_isEmployee)
                   ReportLocationPreview(report: report)
                 else
-                  ReportGeographicDetails(report: report),
+                  ReportGeographicDetails(report: report, showMaps: true),
                 if (_isEmployee) ...[
                   if (CityRuntime.location) ...[
                     if (report.reviewStatus == 'approved' &&

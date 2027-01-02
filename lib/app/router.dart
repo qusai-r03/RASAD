@@ -16,6 +16,7 @@ import '../features/profile/profile_screen.dart';
 import '../features/map/map_screen.dart';
 import '../features/map/shared_map.dart';
 import '../features/map/route_check.dart';
+import '../features/map/explore_reports.dart';
 import '../features/map/route_check_screen.dart';
 import '../features/complaints/screens/reports_screen.dart';
 import '../shared/widgets/citizen_shell.dart';
@@ -152,7 +153,8 @@ final GoRouter appRouter = GoRouter(
           return const Scaffold(body: Center(child: Text('Not authenticated')));
         }
         return RouteCheckScreen(
-          center: const LatLng(32.5525, 35.8493),
+          center: const LatLng(31.3, 36.4),
+          locateOnOpen: true,
           viewerId: viewerId,
         );
       },
@@ -272,9 +274,10 @@ final GoRouter appRouter = GoRouter(
         GoRoute(
           path: '/reports',
           builder: (context, state) {
-            final role = roleService.getCurrentUserRole();
+            final viewer = roleService.getCurrentUser();
+            final role = viewer?.role;
 
-            if (role == null) {
+            if (viewer == null || role == null) {
               return const Scaffold(
                 body: Center(child: Text('Not authenticated')),
               );
@@ -287,7 +290,14 @@ final GoRouter appRouter = GoRouter(
             return RoleGuard(
               roleService: roleService,
               requiredPermission: permission,
-              child: const ReportsScreen(),
+              child:
+                  role == UserRole.citizen &&
+                      state.uri.queryParameters['view'] != 'mine'
+                  ? ExploreReports(
+                      viewerId: viewer.id,
+                      key: ValueKey(viewer.id),
+                    )
+                  : const ReportsScreen(),
             );
           },
         ),

@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
+import '../config/city_runtime.dart';
 import 'session_api_service.dart';
 
 class RegistrationApiException implements Exception {
@@ -161,6 +162,7 @@ class RegistrationApiService {
     required CitizenIdentity identity,
     required String phoneNumber,
     required String token,
+    String? initialPassword,
     required bool emulator,
     required bool android,
     required String baseUrl,
@@ -187,10 +189,21 @@ class RegistrationApiService {
       completion.path.length - suffix.length,
     );
 
-    final endpoint = completion.replace(path: '$prefix/auth/authorize-citizen');
+    final linking = initialPassword != null;
+    if (linking &&
+        (emulator ||
+            baseUrl != CityRuntime.hostedBackendUrl ||
+            completion.scheme != 'https' ||
+            completion.origin !=
+                Uri.parse(CityRuntime.hostedBackendUrl).origin)) {
+      throw const RegistrationApiException('configuration');
+    }
+    final operation = linking ? 'link-citizen' : 'authorize-citizen';
+    final endpoint = completion.replace(path: '$prefix/auth/$operation');
 
     final response = await _post(endpoint, {
       ...identity.toJson(),
+      'password': ?initialPassword,
       'phoneNumber': normalizePhone(phoneNumber),
     }, token: token);
 

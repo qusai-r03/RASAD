@@ -122,6 +122,183 @@ class AuthorizationEndpointTests(unittest.TestCase):
         self.user.email = "0123456789@rasd.invalid"
         self.token["firebase"]["sign_in_provider"] = "password"
 
+    def prepare_link(self):
+        self.user.disabled = False
+        self.user.custom_claims = {}
+        self.user.provider_data = [SimpleNamespace(provider_id="phone")]
+        self.user.user_metadata = SimpleNamespace(creation_timestamp=int(time()*1000))
+        self.reference.id = "pending-example"
+        self.db.collection.return_value.where.return_value.limit.return_value.stream.side_effect = lambda: iter(())
+        self.lock = self.db.collection.return_value.document.return_value
+        self.update = self.enterContext(patch.object(routes.auth, "update_user"))
+        self.update.return_value = SimpleNamespace(
+            uid="test-user", phone_number=self.data["phoneNumber"],
+            email="0123456789@rasd.invalid",
+        )
+
+    def link(self, **changes):
+        return self.client.post(
+            "/auth/link-citizen",
+            json={**self.data, "password": "Demo-only123", **changes},
+            headers={"Authorization": "Bearer test-token"},
+        )
+
+    def test_link_new_phone_and_complete(self):
+        self.prepare_link()
+        result = self.link()
+        self.assertEqual(result.status_code, 200)
+        self.update.assert_called_once_with(
+            "test-user", email="0123456789@rasd.invalid",
+            password="Demo-only123", email_verified=False,
+        )
+        self.assertNotIn("Demo-only123", result.text + str(self.reference.set.call_args))
+        self.linked_user()
+        self.assertEqual(self.complete(result.json()["registrationAuthorization"]).status_code, 200)
+
+    def test_link_recovery_needs_previous_pending_record_and_new_otp(self):
+        self.prepare_link()
+        self.user.user_metadata.creation_timestamp -= 3600000
+        previous = self.reference.get.return_value
+        previous.to_dict.return_value = None
+        self.assertEqual(self.link().status_code, 409)
+        from datetime import datetime, timezone
+        previous.to_dict.return_value = {
+            "purpose": "citizen-registration", "consumed": True,
+            "issuedAt": datetime.fromtimestamp(time()-3590, timezone.utc),
+        }
+        self.assertEqual(self.link().status_code, 409)
+        previous.to_dict.return_value["consumed"] = False
+        self.token["auth_time"] -= 600
+        self.assertEqual(self.link().status_code, 403)
+        self.update.assert_not_called()
+        self.token["auth_time"] = int(time())
+        self.assertEqual(self.link().status_code, 200)
+
+    def test_link_rejects_bad_data_and_unauthorized_updates(self):
+        self.prepare_link()
+        for changes in ({"uid": "other"}, {"password": "abc"}, {"email": "fake"}):
+            response = self.link(**changes)
+            self.assertEqual(response.status_code, 422)
+            self.assertNotIn("Demo-only123", response.text)
+        self.assertEqual(self.link(phoneNumber="+962790000001").status_code, 403)
+        self.government.return_value = False
+        self.assertEqual(self.link().status_code, 400)
+        self.government.return_value = True
+        self.duplicate.return_value = True
+        self.assertEqual(self.link().status_code, 409)
+        self.duplicate.return_value = False
+        self.user.email = "0123456789@rasd.invalid"
+        self.assertEqual(self.link().status_code, 409)
+        self.user.email = None
+        self.user.provider_data.append(SimpleNamespace(provider_id="password"))
+        self.assertEqual(self.link().status_code, 409)
+        self.update.assert_not_called()
+
+    def test_link_exclusive_claim(self):
+        self.prepare_link()
+        self.lock.create.side_effect = routes.AlreadyExists("concurrent request")
+        self.assertEqual(self.link().status_code, 409)
+        self.update.assert_not_called()
+
+    def test_link_ambiguous_write_keeps_lock(self):
+        self.prepare_link()
+        self.update.side_effect = TimeoutError("Demo-only123")
+        response = self.link()
+        self.assertEqual(response.status_code, 503)
+        self.assertNotIn("Demo-only123", response.text)
+        self.lock.delete.assert_not_called()
+
+    def test_link_diagnostic_identifies_failure_without_secrets(self):
+        self.prepare_link()
+        self.update.side_effect = TimeoutError("private-provider-message")
+        with self.assertLogs("uvicorn.error", level="INFO") as logs:
+            self.assertEqual(self.link().status_code, 503)
+            self.assertEqual(self.link(uid="user-input").status_code, 422)
+        output = " ".join(logs.output)
+        self.assertIn("RASD_REG route=/auth/link-citizen status=503", output)
+        self.assertIn("at=_link_unregistered:", output)
+        self.assertIn("cause=TimeoutError", output)
+        self.assertIn("status=422", output)
+        for secret in [*self.data.values(), "Demo-only123", "private-provider-message",
+                       "test-token", "test-user", "user-input"]:
+            self.assertNotIn(secret, output)
+
+    def test_signup_logs_distinguish_routes(self):
+        self.prepare_link()
+        with self.assertLogs("uvicorn.error", level="INFO") as logs:
+            self.assertEqual(self.authorize().status_code, 200)
+            self.lock.create.side_effect = routes.AlreadyExists("in progress")
+            self.assertEqual(self.link().status_code, 409)
+        output = " ".join(logs.output)
+        self.assertIn("/authorize-citizen status=200", output)
+        self.assertIn("/link-citizen status=409", output)
+        self.assertIn("cause=AlreadyExists", output)
+
+    def old_lock(self, seconds=1200):
+        from datetime import datetime, timezone
+        self.prepare_link()
+        self.user.user_metadata.creation_timestamp -= seconds * 1000
+        self.reference.get.return_value.to_dict.return_value = None
+        snapshot = MagicMock(exists=True)
+        snapshot.to_dict.return_value = {
+            "startedAt": datetime.fromtimestamp(time()-seconds+4, timezone.utc)
+        }
+        # Citizen, employee, then lock read.
+        self.lock.get.side_effect = [MagicMock(exists=False), MagicMock(exists=False), snapshot]
+        return snapshot
+
+    def test_old_lock_recovers_only_with_version_precondition(self):
+        snapshot = self.old_lock()
+        self.assertEqual(self.link().status_code, 200)
+        self.db.write_option.assert_called_once_with(last_update_time=snapshot.update_time)
+        self.lock.update.assert_called_once_with(
+            {"state": "writing"}, option=self.db.write_option.return_value
+        )
+        self.update.assert_called_once()
+
+    def test_old_lock_refuses_concurrent_change(self):
+        self.old_lock()
+        self.lock.update.side_effect = routes.FailedPrecondition("another worker")
+        self.assertEqual(self.link().status_code, 409)
+        self.update.assert_not_called()
+
+    def test_old_lock_requires_cooldown(self):
+        self.old_lock(seconds=450)
+        self.assertEqual(self.link().status_code, 409)
+        self.update.assert_not_called()
+
+    def test_unknown_write_outcome_is_never_reclaimed(self):
+        snapshot = self.old_lock()
+        snapshot.to_dict.return_value["state"] = "writing"
+        self.assertEqual(self.link().status_code, 409)
+        self.update.assert_not_called()
+
+    def test_rejected_signup_rechecks_firebase_before_update(self):
+        snapshot = self.old_lock()
+        snapshot.to_dict.return_value["state"] = "rejected"
+        self.get_user.side_effect = [self.user, SimpleNamespace(
+            **{**vars(self.user), "email": "existing@example.org"}
+        )]
+        self.assertEqual(self.link().status_code, 409)
+        self.update.assert_not_called()
+
+    def test_provider_rejection_sanitized_and_recoverable(self):
+        from firebase_admin.exceptions import PermissionDeniedError
+        self.prepare_link()
+        response = MagicMock(status_code=403)
+        response.json.return_value = {"error": {
+            "message": "sensitive details", "status": "PERMISSION_DENIED",
+            "details": [{"reason": "IAM_PERMISSION_DENIED"}],
+        }}
+        self.update.side_effect = PermissionDeniedError("private", http_response=response)
+        with self.assertLogs("uvicorn.error", level="INFO") as logs:
+            self.assertEqual(self.link().status_code, 503)
+        output = " ".join(logs.output)
+        self.assertIn("firebase_http=403 reason=IAM_PERMISSION_DENIED", output)
+        self.assertNotIn("sensitive details", output)
+        self.assertNotIn("private", output)
+        self.lock.update.assert_called_once_with({"state": "rejected"})
+
     def test_authorization_success(self):
         response = self.authorize()
         self.assertEqual(response.status_code, 200)

@@ -1,3 +1,5 @@
+import 'city_names.dart' as cities;
+
 import 'package:flutter/material.dart';
 
 import '../../models/report_categories.dart';
@@ -29,35 +31,5 @@ extension UiLanguage on BuildContext {
 }
 
 extension CityNameLocalization on BuildContext {
-  String cityLabel(String? name) {
-    final value = name?.trim() ?? '';
-
-    return switch (value.toLowerCase()) {
-      'عمان' || 'عمّان' || 'amman' => bi('عمّان', 'Amman'),
-
-      'إربد' || 'اربد' || 'irbid' => bi('إربد', 'Irbid'),
-
-      'الزرقاء' || 'zarqa' => bi('الزرقاء', 'Zarqa'),
-
-      'السلط' || 'salt' => bi('السلط', 'Salt'),
-
-      'مادبا' || 'مأدبا' || 'madaba' => bi('مادبا', 'Madaba'),
-
-      'المفرق' || 'mafraq' => bi('المفرق', 'Mafraq'),
-
-      'جرش' || 'jerash' => bi('جرش', 'Jerash'),
-
-      'عجلون' || 'ajloun' => bi('عجلون', 'Ajloun'),
-
-      'الكرك' || 'karak' => bi('الكرك', 'Karak'),
-
-      'الطفيلة' || 'tafilah' => bi('الطفيلة', 'Tafilah'),
-
-      'معان' || 'maan' || "ma'an" => bi('معان', "Ma'an"),
-
-      'العقبة' || 'aqaba' => bi('العقبة', 'Aqaba'),
-
-      _ => value,
-    };
-  }
+  String cityLabel(String? name) => cities.localizedCity(name, isArabic);
 }
