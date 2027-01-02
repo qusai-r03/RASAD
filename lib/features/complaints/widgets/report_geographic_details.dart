@@ -3,13 +3,22 @@ import '../../../core/l10n/ui_language.dart';
 import 'package:flutter/material.dart';
 
 import '../../../models/report_model.dart';
+import 'report_gps_mini_map.dart';
 
 /// Read-only geographic assignment from the stored report.
 /// Never derives a city from the legacy municipality or changes original GPS.
 class ReportGeographicDetails extends StatelessWidget {
   final ReportModel report;
 
-  const ReportGeographicDetails({super.key, required this.report});
+  final bool showMaps;
+  final bool showTiles;
+
+  const ReportGeographicDetails({
+    super.key,
+    required this.report,
+    this.showMaps = false,
+    this.showTiles = true,
+  });
 
   String? _validId(String? value) =>
       value == null || value.isEmpty || value.trim() != value ? null : value;
@@ -86,14 +95,24 @@ class ReportGeographicDetails extends StatelessWidget {
                     style: const TextStyle(fontWeight: FontWeight.bold),
                   ),
                 ),
-                _row(
-                  context.bi('خط العرض', 'Latitude'),
-                  report.latitude.toString(),
-                ),
-                _row(
-                  context.bi('خط الطول', 'Longitude'),
-                  report.longitude.toString(),
-                ),
+                if (showMaps) ...[
+                  const SizedBox(height: 12),
+                  ReportGpsMiniMap(
+                    key: const Key('original-gps-map'),
+                    latitude: report.latitude,
+                    longitude: report.longitude,
+                    showTiles: showTiles,
+                  ),
+                ] else ...[
+                  _row(
+                    context.bi('خط العرض', 'Latitude'),
+                    report.latitude.toString(),
+                  ),
+                  _row(
+                    context.bi('خط الطول', 'Longitude'),
+                    report.longitude.toString(),
+                  ),
+                ],
                 if (report.hasOfficialLocation) ...[
                   const Divider(),
                   Align(
@@ -103,14 +122,24 @@ class ReportGeographicDetails extends StatelessWidget {
                       style: const TextStyle(fontWeight: FontWeight.bold),
                     ),
                   ),
-                  _row(
-                    context.bi('خط العرض', 'Latitude'),
-                    report.officialLatitude.toString(),
-                  ),
-                  _row(
-                    context.bi('خط الطول', 'Longitude'),
-                    report.officialLongitude.toString(),
-                  ),
+                  if (showMaps) ...[
+                    const SizedBox(height: 12),
+                    ReportGpsMiniMap(
+                      key: const Key('official-gps-map'),
+                      latitude: report.officialLatitude,
+                      longitude: report.officialLongitude,
+                      showTiles: showTiles,
+                    ),
+                  ] else ...[
+                    _row(
+                      context.bi('خط العرض', 'Latitude'),
+                      report.officialLatitude.toString(),
+                    ),
+                    _row(
+                      context.bi('خط الطول', 'Longitude'),
+                      report.officialLongitude.toString(),
+                    ),
+                  ],
                   _row(
                     context.bi('المنطقة المعتمدة', 'Official area'),
                     cityId == null || officialAreaId == null

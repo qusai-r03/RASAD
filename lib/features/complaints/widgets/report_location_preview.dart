@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_map/flutter_map.dart';
 import 'package:go_router/go_router.dart';
 import 'package:latlong2/latlong.dart';
 
@@ -8,6 +7,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../../models/report_model.dart';
 import '../../map/shared_map.dart';
 import 'report_geographic_details.dart';
+import 'report_gps_mini_map.dart';
 
 class ReportLocationPreview extends StatelessWidget {
   final ReportModel report;
@@ -125,58 +125,11 @@ class ReportLocationPreview extends StatelessWidget {
             ),
           )
         else ...[
-          ClipRRect(
-            borderRadius: BorderRadius.circular(16),
-            child: SizedBox(
-              height: 210,
-              child: Stack(
-                children: [
-                  FlutterMap(
-                    key: ValueKey('${point.latitude}_${point.longitude}'),
-                    options: MapOptions(
-                      initialCenter: point,
-                      initialZoom: 16,
-                      interactionOptions: const InteractionOptions(
-                        flags: InteractiveFlag.none,
-                      ),
-                    ),
-                    children: [
-                      if (showTiles)
-                        TileLayer(
-                          urlTemplate:
-                              'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                          userAgentPackageName: 'com.rasd.city_issue_reporter',
-                        ),
-                      MarkerLayer(
-                        markers: [
-                          Marker(
-                            point: point,
-                            width: 45,
-                            height: 45,
-                            child: const Icon(
-                              Icons.location_on,
-                              size: 42,
-                              color: AppColors.primary,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                  const Positioned(
-                    bottom: 0,
-                    left: 0,
-                    child: ColoredBox(
-                      color: Colors.white,
-                      child: Text(
-                        '© OpenStreetMap contributors',
-                        style: TextStyle(fontSize: 10),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
+          ReportGpsMiniMap(
+            latitude: point.latitude,
+            longitude: point.longitude,
+            showTiles: showTiles,
+            height: 210,
           ),
 
           const SizedBox(height: 12),
