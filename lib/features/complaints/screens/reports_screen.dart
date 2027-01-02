@@ -8,6 +8,7 @@ import '../../../app/router.dart';
 import '../../../core/services/report_service.dart';
 import '../../../core/config/city_runtime.dart';
 import '../../../models/report_model.dart';
+import '../../../models/user_role.dart';
 
 import '../widgets/report_card.dart';
 import '../logic/reports_access_loader.dart';
@@ -82,11 +83,22 @@ class _ReportsScreenState extends State<ReportsScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final citizen = roleService.getCurrentUserRole() == UserRole.citizen;
     return Scaffold(
       appBar: AppBar(
-        title: Text(context.bi('البلاغات', 'Reports')),
+        title: Text(
+          citizen
+              ? context.bi('بلاغاتي', 'My reports')
+              : context.bi('البلاغات', 'Reports'),
+        ),
         centerTitle: false,
         actions: [
+          if (citizen)
+            TextButton.icon(
+              onPressed: () => context.go('/reports'),
+              icon: const Icon(Icons.explore_outlined),
+              label: Text(context.bi('استكشف', 'Explore')),
+            ),
           IconButton(
             tooltip: context.bi('تحديث البلاغات', 'Refresh reports'),
             icon: const Icon(Icons.refresh),

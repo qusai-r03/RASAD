@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:latlong2/latlong.dart';
 
 import '../../core/config/city_runtime.dart';
+import '../../core/l10n/city_names.dart';
 import '../../core/services/report_submission_service.dart';
 import '../../models/report_categories.dart';
 
@@ -93,14 +94,14 @@ class MapPin {
   bool matches(Set<String> statuses, Set<String> categories, String query) =>
       statuses.contains(status) &&
       (categories.isEmpty || categories.contains(category)) &&
-      [
-        city,
-        area,
-        ReportCategories.label(category),
-        statusLabels[status]!,
-        category,
-        id,
-      ].any((v) => v.toLowerCase().contains(query.trim().toLowerCase()));
+      (matchesCity(city, query) ||
+          [
+            area,
+            ReportCategories.label(category),
+            statusLabels[status]!,
+            category,
+            id,
+          ].any((v) => normalizeSearch(v).contains(normalizeSearch(query))));
 }
 
 Future<List<MapPin>> readMapPages(

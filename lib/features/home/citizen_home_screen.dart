@@ -203,7 +203,7 @@ class _CitizenHomeScreenState extends State<CitizenHomeScreen> {
                 second: HomePanel(
                   title: context.tr('mySummary'),
                   actionLabel: context.tr('viewAllMine'),
-                  onAction: () => context.go('/reports'),
+                  onAction: () => context.go('/reports?view=mine'),
                   child: HomeStatGrid(
                     items: [
                       HomeStat(
@@ -212,7 +212,7 @@ class _CitizenHomeScreenState extends State<CitizenHomeScreen> {
                         icon: Icons.schedule,
                         color: AppColors.newFg,
                         background: AppColors.newBg,
-                        onTap: () => context.go('/reports'),
+                        onTap: () => context.go('/reports?view=mine'),
                       ),
                       HomeStat(
                         value: data.inProgressCount,
@@ -220,7 +220,7 @@ class _CitizenHomeScreenState extends State<CitizenHomeScreen> {
                         icon: Icons.timelapse,
                         color: const Color(0xFF8A5800),
                         background: AppColors.progressBg,
-                        onTap: () => context.go('/reports'),
+                        onTap: () => context.go('/reports?view=mine'),
                       ),
                       HomeStat(
                         value: data.resolvedCount,
@@ -228,7 +228,7 @@ class _CitizenHomeScreenState extends State<CitizenHomeScreen> {
                         icon: Icons.check_circle_outline,
                         color: const Color(0xFF166534),
                         background: AppColors.doneBg,
-                        onTap: () => context.go('/reports'),
+                        onTap: () => context.go('/reports?view=mine'),
                       ),
                     ],
                   ),

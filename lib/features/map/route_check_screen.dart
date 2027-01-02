@@ -12,6 +12,9 @@ import '../../core/services/report_submission_service.dart';
 import '../../models/report_categories.dart';
 import 'route_check.dart';
 import 'shared_map.dart';
+import 'viewer_location.dart';
+
+import 'package:geocoding/geocoding.dart';
 
 class RouteCheckScreen extends StatefulWidget {
   const RouteCheckScreen({
@@ -19,12 +22,14 @@ class RouteCheckScreen extends StatefulWidget {
     required this.center,
     required this.viewerId,
     this.location,
+    this.locateOnOpen = false,
     this.loader,
     this.showTiles = true,
     this.baseUrl = routingBase,
   });
   final LatLng center;
   final LatLng? location;
+  final bool locateOnOpen;
   final String viewerId, baseUrl;
   final Future<List<MapPin>> Function()? loader;
   final bool showTiles;
@@ -49,6 +54,77 @@ class _RouteCheckScreenState extends State<RouteCheckScreen> {
     baseUrl: CityRuntime.apiBaseUrl,
     android: !kIsWeb && defaultTargetPlatform == TargetPlatform.android,
   ).resolve('route-check');
+
+  LatLng? _here;
+  bool _moved = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _here = widget.location;
+    if (widget.locateOnOpen) _locate();
+  }
+
+  Future<void> _locate() async {
+    final point = await viewerPosition();
+    if (!mounted || point == null) return;
+    setState(() => _here = point);
+    if (!_moved && _points.isEmpty) _controller.move(point, 13);
+  }
+
+  Future<void> _findPlace() async {
+    var query = '';
+    final place = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(context.bi('البحث في الأردن', 'Search Jordan')),
+        content: TextField(
+          autofocus: true,
+          decoration: InputDecoration(
+            hintText: context.bi('مدينة أو عنوان', 'City or address'),
+          ),
+          onChanged: (s) => query = s,
+          onSubmitted: (s) => Navigator.pop(ctx, s),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: Text(context.bi('إلغاء', 'Cancel')),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, query),
+            child: Text(context.bi('بحث', 'Search')),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || place == null || place.trim().isEmpty) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final results = await Geocoding()
+          .locationFromAddress('${place.trim()}, Jordan')
+          .timeout(const Duration(seconds: 10));
+      if (!mounted) return;
+      final point = LatLng(results.first.latitude, results.first.longitude);
+      if (!validPoint(point)) throw const FormatException();
+      _moved = true;
+      _controller.move(point, 12);
+    } catch (_) {
+      if (mounted) {
+        setState(
+          () => _error = context.bi(
+            'تعذر العثور على المكان. حدده على الخريطة.',
+            'Place unavailable. Select it on the map.',
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
 
   @override
   void dispose() {
@@ -359,6 +435,11 @@ class _RouteCheckScreenState extends State<RouteCheckScreen> {
           ),
           actions: [
             IconButton(
+              tooltip: context.bi('البحث عن مكان', 'Find place'),
+              onPressed: _busy ? null : _findPlace,
+              icon: const Icon(Icons.search),
+            ),
+            IconButton(
               tooltip: context.bi('تراجع', 'Undo'),
               onPressed: _busy || _points.isEmpty
                   ? null
@@ -386,7 +467,10 @@ class _RouteCheckScreenState extends State<RouteCheckScreen> {
                           mapController: _controller,
                           options: MapOptions(
                             initialCenter: widget.center,
-                            initialZoom: 14,
+                            initialZoom: widget.locateOnOpen ? 7 : 14,
+                            onPositionChanged: (_, gesture) {
+                              if (gesture) _moved = true;
+                            },
                             minZoom: 2,
                             maxZoom: 19,
                             onTap: (_, p) => _add(p),
@@ -548,11 +632,11 @@ class _RouteCheckScreenState extends State<RouteCheckScreen> {
                             ),
                             style: const TextStyle(fontSize: 12),
                           ),
-                        if (_points.isEmpty && widget.location != null)
+                        if (_points.isEmpty && _here != null)
                           TextButton.icon(
                             onPressed: () {
-                              _add(widget.location!);
-                              _controller.move(widget.location!, 15);
+                              _add(_here!);
+                              _controller.move(_here!, 15);
                             },
                             icon: const Icon(Icons.my_location),
                             label: Text(

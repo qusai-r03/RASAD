@@ -218,15 +218,11 @@ class _SignupScreenState extends State<SignupScreen> {
           'Unable to connect to the server. Check your internet connection.',
         );
       case 'configuration':
-        return _t(
-          'التسجيل غير مفعّل في إعدادات هذه النسخة.',
-          'Registration is not enabled in this build.',
-        );
       case 'app_configuration':
       case 'phone_auth_disabled':
         return _t(
-          'تحقق من إعدادات التحقق بالهاتف في Firebase.',
-          'Check Firebase phone authentication settings.',
+          'تعذر التحقق من رقم الهاتف حالياً. يرجى المحاولة لاحقاً.',
+          'Phone verification is unavailable. Please try again later.',
         );
       case 'quota_exceeded':
         return _t(
