@@ -234,6 +234,71 @@ class AuthorizationEndpointTests(unittest.TestCase):
         self.assertIn("/link-citizen status=409", output)
         self.assertIn("cause=AlreadyExists", output)
 
+    def old_lock(self, seconds=1200):
+        from datetime import datetime, timezone
+        self.prepare_link()
+        self.user.user_metadata.creation_timestamp -= seconds * 1000
+        self.reference.get.return_value.to_dict.return_value = None
+        snapshot = MagicMock(exists=True)
+        snapshot.to_dict.return_value = {
+            "startedAt": datetime.fromtimestamp(time()-seconds+4, timezone.utc)
+        }
+        # Citizen, employee, then lock read.
+        self.lock.get.side_effect = [MagicMock(exists=False), MagicMock(exists=False), snapshot]
+        return snapshot
+
+    def test_old_lock_recovers_only_with_version_precondition(self):
+        snapshot = self.old_lock()
+        self.assertEqual(self.link().status_code, 200)
+        self.db.write_option.assert_called_once_with(last_update_time=snapshot.update_time)
+        self.lock.update.assert_called_once_with(
+            {"state": "writing"}, option=self.db.write_option.return_value
+        )
+        self.update.assert_called_once()
+
+    def test_old_lock_refuses_concurrent_change(self):
+        self.old_lock()
+        self.lock.update.side_effect = routes.FailedPrecondition("another worker")
+        self.assertEqual(self.link().status_code, 409)
+        self.update.assert_not_called()
+
+    def test_old_lock_requires_cooldown(self):
+        self.old_lock(seconds=450)
+        self.assertEqual(self.link().status_code, 409)
+        self.update.assert_not_called()
+
+    def test_unknown_write_outcome_is_never_reclaimed(self):
+        snapshot = self.old_lock()
+        snapshot.to_dict.return_value["state"] = "writing"
+        self.assertEqual(self.link().status_code, 409)
+        self.update.assert_not_called()
+
+    def test_rejected_signup_rechecks_firebase_before_update(self):
+        snapshot = self.old_lock()
+        snapshot.to_dict.return_value["state"] = "rejected"
+        self.get_user.side_effect = [self.user, SimpleNamespace(
+            **{**vars(self.user), "email": "existing@example.org"}
+        )]
+        self.assertEqual(self.link().status_code, 409)
+        self.update.assert_not_called()
+
+    def test_provider_rejection_sanitized_and_recoverable(self):
+        from firebase_admin.exceptions import PermissionDeniedError
+        self.prepare_link()
+        response = MagicMock(status_code=403)
+        response.json.return_value = {"error": {
+            "message": "sensitive details", "status": "PERMISSION_DENIED",
+            "details": [{"reason": "IAM_PERMISSION_DENIED"}],
+        }}
+        self.update.side_effect = PermissionDeniedError("private", http_response=response)
+        with self.assertLogs("uvicorn.error", level="INFO") as logs:
+            self.assertEqual(self.link().status_code, 503)
+        output = " ".join(logs.output)
+        self.assertIn("firebase_http=403 reason=IAM_PERMISSION_DENIED", output)
+        self.assertNotIn("sensitive details", output)
+        self.assertNotIn("private", output)
+        self.lock.update.assert_called_once_with({"state": "rejected"})
+
     def test_authorization_success(self):
         response = self.authorize()
         self.assertEqual(response.status_code, 200)
