@@ -45,8 +45,7 @@ class _MapScreenState extends State<MapScreen> {
   bool _loading = false,
       _failed = false,
       _isSearching = false,
-      _isLocating = false,
-      _hot = false;
+      _isLocating = false;
   bool get _filtered =>
       _categories.isNotEmpty ||
       _visible.length != statusLabels.length ||
@@ -775,9 +774,7 @@ class _MapScreenState extends State<MapScreen> {
                         children: [
                           if (widget.showTiles)
                             TileLayer(
-                              urlTemplate: _hot
-                                  ? 'https://tile.openstreetmap.fr/hot/{z}/{x}/{y}.png'
-                                  : 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                              urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
                               userAgentPackageName: 'com.example.rasd',
                               maxNativeZoom: 19,
                             ),
@@ -804,14 +801,7 @@ class _MapScreenState extends State<MapScreen> {
                                       : Icons.my_location,
                                 ),
                               ),
-                              IconButton(
-                                tooltip: context.bi(
-                                  'تغيير طبقة الخريطة',
-                                  'Change map layer',
-                                ),
-                                onPressed: () => setState(() => _hot = !_hot),
-                                icon: const Icon(Icons.layers_outlined),
-                              ),
+
                               IconButton(
                                 tooltip: context.bi(
                                   'عرض النتائج',
