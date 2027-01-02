@@ -208,6 +208,32 @@ class AuthorizationEndpointTests(unittest.TestCase):
         self.assertNotIn("Demo-only123", response.text)
         self.lock.delete.assert_not_called()
 
+    def test_link_diagnostic_identifies_failure_without_secrets(self):
+        self.prepare_link()
+        self.update.side_effect = TimeoutError("private-provider-message")
+        with self.assertLogs("uvicorn.error", level="INFO") as logs:
+            self.assertEqual(self.link().status_code, 503)
+            self.assertEqual(self.link(uid="user-input").status_code, 422)
+        output = " ".join(logs.output)
+        self.assertIn("RASD_REG route=/auth/link-citizen status=503", output)
+        self.assertIn("at=_link_unregistered:", output)
+        self.assertIn("cause=TimeoutError", output)
+        self.assertIn("status=422", output)
+        for secret in [*self.data.values(), "Demo-only123", "private-provider-message",
+                       "test-token", "test-user", "user-input"]:
+            self.assertNotIn(secret, output)
+
+    def test_signup_logs_distinguish_routes(self):
+        self.prepare_link()
+        with self.assertLogs("uvicorn.error", level="INFO") as logs:
+            self.assertEqual(self.authorize().status_code, 200)
+            self.lock.create.side_effect = routes.AlreadyExists("in progress")
+            self.assertEqual(self.link().status_code, 409)
+        output = " ".join(logs.output)
+        self.assertIn("/authorize-citizen status=200", output)
+        self.assertIn("/link-citizen status=409", output)
+        self.assertIn("cause=AlreadyExists", output)
+
     def test_authorization_success(self):
         response = self.authorize()
         self.assertEqual(response.status_code, 200)

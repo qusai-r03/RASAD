@@ -1,3 +1,4 @@
+import logging
 from datetime import datetime, timezone
 
 from pydantic import SecretStr, Field, field_validator
@@ -31,18 +32,55 @@ from backend.auth.registration_store import (
 )
 
 
+_registration_log = logging.getLogger("uvicorn.error")
+
+
+def _registration_result(route, status, failure=None):
+    # Never log a URL, body, exception message, token or identity. Only
+    # collect locations inside this module, even for suppressed SDK errors.
+    location = "handler"
+    cause = "none"
+    if failure is not None:
+        error = failure
+        for _ in range(5):
+            frame = error.__traceback__
+            while frame is not None:
+                if frame.tb_frame.f_globals is globals():
+                    location = f"{frame.tb_frame.f_code.co_name}:{frame.tb_lineno}"
+                frame = frame.tb_next
+            cause = type(error).__name__
+            if error.__context__ is None:
+                break
+            error = error.__context__
+    _registration_log.info(
+        "RASD_REG route=%s status=%s at=%s cause=%s",
+        route, status, location, cause,
+    )
+
+
 class RegistrationRoute(APIRoute):
     def get_route_handler(self):
         handler = super().get_route_handler()
 
         async def protected_handler(request):
             try:
-                return await handler(request)
-            except RequestValidationError:
+                result = await handler(request)
+            except RequestValidationError as exc:
+                _registration_result(self.path, 422, exc)
                 raise HTTPException(
                     status_code=422,
                     detail="Invalid registration request",
                 ) from None
+
+            except HTTPException as exc:
+                _registration_result(self.path, exc.status_code, exc)
+                raise
+            except Exception as exc:
+                _registration_result(self.path, 500, exc)
+                raise
+
+            _registration_result(self.path, result.status_code)
+            return result
 
         return protected_handler
 
