@@ -13,6 +13,7 @@ from urllib.request import urlopen
 
 from shapely.geometry import Point, shape
 
+from backend.geography.jordan_areas import area_at
 from backend.geography.municipal_localities import governorate_city_ids, locality_city_ids
 
 
@@ -474,6 +475,7 @@ class LocationIQGeographicAssignmentService:
         api_key: str | None = None,
         timeout: float = 7.0,
         opener: Callable | None = None,
+        use_jordan_areas: bool = False,
     ):
 
         self.api_key = (
@@ -500,6 +502,7 @@ class LocationIQGeographicAssignmentService:
                 "LocationIQ timeout must be positive"
             )
 
+        self.use_jordan_areas = use_jordan_areas
         self.timeout = timeout
         self._opener = opener or urlopen
 
@@ -749,16 +752,20 @@ class LocationIQGeographicAssignmentService:
                     "on the city"
                 )
 
-            return polygon_assignment
+            if polygon_assignment.area_id or not self.use_jordan_areas:
+                return polygon_assignment
 
-        # Step 8: Return known city without guessing area.
-        #
-        # suburb/neighbourhood are not automatically
-        # verified administrative areas.
+        # Only enrich an independently verified city. An ADM3 polygon is
+        # never a fallback for a failed or ambiguous LocationIQ decision.
+        area = None
+        if self.use_jordan_areas:
+            try:
+                area = area_at(city_id, latitude, longitude)
+            except (OSError, ValueError, KeyError, TypeError) as exc:
+                raise GeographicConfigurationError("Invalid area data") from exc
         return GeographicAssignment(
             city_id=city_id,
             city_name=city_name,
-            area_id=None,
-            area_name=None,
+            area_id=area[0] if area else None,
+            area_name=area[1] if area else None,
         )
-

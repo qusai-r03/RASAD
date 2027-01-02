@@ -73,6 +73,9 @@ def get_geographic_service():
     locationiq_key = os.getenv("LOCATIONIQ_API_KEY")
 
     if locationiq_key:
+        # The bundled demo is synthetic and must not override a live city lookup.
+        if configured_path and Path(configured_path).name == "demo_boundaries.geojson":
+            configured_path = None
         return LocationIQGeographicAssignmentService(
             geojson_path=(
                 Path(configured_path)
@@ -80,6 +83,7 @@ def get_geographic_service():
                 else None
             ),
             api_key=locationiq_key,
+            use_jordan_areas=True,
         )
 
     if configured_path:

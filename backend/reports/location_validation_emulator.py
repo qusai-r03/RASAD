@@ -457,13 +457,13 @@ class GeographicIntegration(unittest.TestCase):
 
         self.lookup.assert_called_once()
 
-    def test_02_unknown_area_remains_null(self):
+    def test_02_uses_bundled_area_instead_of_unverified_suburb(self):
         result = self.verify_result(SAME_CITY)
 
         assignment = result["resolvedAssignment"]
 
-        self.assertIsNone(assignment["areaId"])
-        self.assertIsNone(assignment["areaName"])
+        self.assertEqual(assignment["areaId"], "JO11011")
+        self.assertEqual(assignment["areaName"], "قصبة عمان")
 
     def test_03_cross_city_requires_transfer_review(self):
         self.address["city"] = "Irbid"
